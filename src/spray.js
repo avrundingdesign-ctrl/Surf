@@ -48,10 +48,12 @@ export class Spray {
     const along = (key, perM, fn) => this.rate(key, perM * 62, dt, () => { const z = zb - 26 + R() * 62; fn(z, w.sAt(z)); });
     // Wind reißt feine Gischt von der Kante
     along('lip', 13, (z, s) => { if (s < -10 || s > 1) return; at(P.uTip - 6 + R() * 12, z, s); this.add(o[0], o[1] + 0.05, z, -2.5 - R() * 3, 1.2 + R() * 2.2, (R() - 0.5), 0.10 + R() * 0.16, 0.20, 0.7 + R() * 0.7, 3); });
-    // Lippe schlägt ein
+    // Lippe schlägt ein, danach die Walze: aus der Simulation, sonst gewürfelt
+    if (this.sim) this.sim(this, along); else {
     along('hit', 105, (z, s) => { if (s < -0.4 || s > w.param(z, 'bore', 0) + 2.4) return; const k = R(); at(P.uTip, z, Math.min(s, 0.2)); this.add(o[0] + R() * 1.0, Math.max(0, o[1]) + 0.1 + R() * 0.4, z, 0.5 + R() * 3.4, 2.2 + k * 4.6, (R() - 0.6) * 3, 0.16 + R() * 0.42, 0.62, 0.6 + k * 0.6, 1.8); });
     // Walze
     along('roll', 62, (z, s) => { const d = s - w.param(z, 'bore', 0) - 1.2; if (d < 0 || R() > Math.exp(-d / 11)) return; const y = R(); this.add(5.0 - y * 1.6 + R() * 0.5, y * 1.75, z, 0.4 + R() * 2.4, 0.5 + R() * 2.9, (R() - 0.5) * 1.6, 0.30 + R() * 0.70, 0.55, 0.45 + R() * 0.55, 1.6); });
+    }
     // Board
     if (surfer.status === 'ride' && !surfer.air) {
       const s = surfer, side = Math.abs(s.side), dir = Math.sign(s.side) || 1, f = s.f, power = Math.max(0, side + 9 * s.skid - 5.5) * Math.min(1.4, s.w / 8);

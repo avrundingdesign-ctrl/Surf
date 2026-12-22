@@ -1,0 +1,6 @@
+// Prüft eine Weißwasser-Datei: node werkzeug/weisspruefen.mjs public/weisswasser.bin
+// Sucht Sprünge zwischen Nachbarbildern je Aufnahme und prüft, dass alle Werte gültig sind (Format mit mehreren Aufnahmen)
+import { readFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib';
+const b = gunzipSync(readFileSync(process.argv[2])), n = b.readUInt32LE(0), k = JSON.parse(b.subarray(4, 4 + n)), buf = b.buffer.slice(b.byteOffset + 4 + n, b.byteOffset + b.length), nC = k.nv * k.nt * 4, C = new Float32Array(buf, 0, nC), soll = nC * 4 + k.nt * k.ng * 12 + 2 * k.nv * k.nz * k.nt * 4;
+console.log(process.argv[2].split(/[\\/]/).pop(), 'Größe', buf.byteLength === soll ? 'stimmt' : `FALSCH ${buf.byteLength} statt ${soll}`, 'ungültige Werte', C.reduce((a, v) => a + !Number.isFinite(v), 0));
+for (const A of k.aufnahmen) { const out = []; for (let t = A.ab + 1; t < A.ab + A.nt; t++) { let L = 0; for (let v = 0; v < k.nv; v++) { const o = (t * k.nv + v) * 4; L = Math.max(L, Math.hypot(C[o] - C[o - k.nv * 4], C[o + 1] - C[o + 1 - k.nv * 4])); } out.push([L, t - A.ab]); } out.sort((a, b) => b[0] - a[0]); console.log(' ', A.typ.padEnd(6), `ab ${A.ab}, ${A.nt} Bilder, größte Sprünge:`, out.slice(0, 4).map(([l, t]) => `${l.toFixed(2)} m (t ${(A.t0 + t * A.dt).toFixed(2)})`).join(', ')); }

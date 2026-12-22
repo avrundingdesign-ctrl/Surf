@@ -1,0 +1,55 @@
+# Szurf
+
+Surfdemo aus der Ich-Perspektive im Browser: Three.js, eigene GLSL-Shader, reines JavaScript, Vite. Ziel: extrem realistisch in Aussehen und Fahrgefühl, dabei 60 Bilder pro Sekunde auf einem Notebook ohne eigene Grafikkarte. Oberfläche, Kommentare und Commits sind deutsch.
+
+## Starten und prüfen
+
+- `npm install`, dann `npm run dev` (http://localhost:5173), `npm test`, `npm run build`
+- Adresszusätze: `?spot=saint-leu` echter Spot (Branch `saint-leu`), `?nur=hohl|steil|zu|weich` hält eine Sektion fest, `?skala=0.75` feste Auflösung, `?schaum=alt` altes Weißwasser, `?fenster=1` kein Vollbild. Dazu `?fps` für die Bildrate, `?brett=` (Branch Surfbretter) und `?form=` (Saint-Leu)
+- `werkzeug/` fernsteuert ein unsichtbares Chrome: `bilder.mjs` (welle, fahrt, tube, uebergang), `bildrate.mjs`, `weisspruefen.mjs`, `notebook_probe.py`. Aufruf steht jeweils oben in der Datei, die Adresse des Spiels in der Variablen `SPIEL`
+- Änderungen am Aussehen immer mit `bilder.mjs` ansehen, Shaderfehler erscheinen dort als FEHLER. Die Warnung X3595 unter Windows ist harmlos
+
+## Steuerung (Vorgabe des Nutzers)
+
+Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in die Knie und bringt am richtigen Punkt Tempo, `S` dreht zurück. Cutback: `D`+`S`, dann `S`+`A`. Mit den Brettern: im Turn mit `S` kurz `Strg` antippen löst das Heck.
+
+## Aufbau
+
+- Bezugssystem der Welle: x zum Strand, y nach oben, gefahren wird nach -z. `s` = Meter bis zum Einschlag der Lippe, 0 ist der Einschlag, positiv dahinter
+- `profile.js` baut die Wellentabelle je Sektionstyp, `wave.js` ist die Wasseroberfläche für die Physik, `water.js` rechnet **dieselben Formeln** im Shader. Beides immer zusammen ändern
+- `surfer.js` Physik, `autopilot.js` fährt für Startbild und Tests, `rig.js` Kamera und Körper, `spray.js` Gischt, `sky.js`, `audio.js`, `input.js`
+- `weisswasser.js`: 3D-Weißwasser aus der Simulation. Zeit wird zu Ort: Die Stelle z zeigt das Bild zur Zeit t = s / perT. Jeder Sektionstyp nimmt seine eigene Aufnahme, fehlt sie, springt „hohl" ein
+- Branch `saint-leu`: `spot.js` (Sektionen aus 54 gerechneten Swells, `PASSUNG` = bewusste Abweichungen, damit die Tube fahrbar ist), `land.js` (Küste, Ort, Berge)
+- Branch `claude/surfbretter-3939ce`: `boards.js` (Fahrwerte aus Maßen), `boardmenu.js`, `tests/boards.mjs`
+
+## Colab
+
+Nur zum Vorausberechnen, das Spiel selbst läuft lokal. Der Nutzer hat Colab Pro und startet die Notebooks selbst.
+
+- `colab/szurf_voll.ipynb`: Weißwasser je Sektion, gebaut von `bauen_voll.py` aus `wasser.py`, `ablauf.py`, `voll.py`, `bilder.py`. Notebook nie von Hand ändern, sondern neu bauen
+- Gemessen auf einer T4: „hohl" in Feinheit 64 dauerte 29 Minuten. Standard ist jetzt 48, geschätzt 10 bis 15 Minuten. Der Rechner darf dabei nicht in den Standby gehen
+- Ergebnis einbauen: `node colab/weisswasser.mjs szurf_voll_hohl.szurf szurf_voll_steil.szurf szurf_voll_zu.szurf szurf_voll_weich.szurf` schreibt `public/weisswasser.bin`. Danach `weisspruefen.mjs`, Bilder aller vier Sektionen und der Übergänge
+- `colab/szurf_saintleu.ipynb` (Branch `saint-leu`): Swells über dem Riff, ist gelaufen und eingebaut
+
+Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Leu von Shom, IGN und Copernicus). Zum Spielen und Entwickeln nicht nötig, nur um Boden, Land und Wellenformen neu zu berechnen.
+
+## Regeln
+
+- 60 Bilder pro Sekunde halten. Nur Werte aus derselben Fahrt vergleichen und nur messen, wenn nichts anderes die Grafikkarte nutzt. Zuletzt gemessen (Intel-Notebook, Auflösung 0,75): 60 fps ohne verpasstes Bild. Auf einem Mac noch nie gemessen
+- Das Shortboard ist der Maßstab und muss genau so fahren wie bisher
+- Beim echten Spot immer sagen, was gemessen, gerechnet, geschätzt oder angepasst ist
+- Vor jedem Download fragen: Datei, Quelle, Größe
+
+## Stand 22.12.2026
+
+Drei Stände, alle vom gemeinsamen Anfang `main` aus, noch nicht zusammengeführt:
+
+| Branch | Inhalt | Stand |
+|---|---|---|
+| `saint-leu` | echter Spot | fertig, vom Nutzer abgenommen |
+| `claude/surfbretter-3939ce` | Shortboard, Fish, Longboard, Versuch „Fish 3× dick" | wartet auf Rückmeldung vom Probefahren |
+| `weisswasser` | 3D-Weißwasser, diese Datei, `werkzeug/` | Aussehen abgenommen, wartet auf die vollen Aufnahmen |
+
+Beim Zusammenführen von `saint-leu` und den Brettern gibt es zwei Konflikte: `package.json` (beide Tests aufrufen) und `src/autopilot.js`. Danach prüfen: Bretter in Saint-Leu (dort 6 bis 9 m/s Wellentempo statt immer 8), Weißwasser mit den eigenen Sektionstypen des Spots, ruckartiges Aufsetzen in `src/surfer.js` (2 von 216 Testfahrten).
+
+Offen: volle Colab-Aufnahmen, eigenes Brett des Nutzers, Arme und Füße, besserer Ton. Ungeprüft: Ton, Vollbild mit Tastatursperre. Bekannt: Der Schaum wirkt ganz nah eher wie Schnee oder Fels, und die 3D-Aufnahme „hohl" aus dem Testlauf wird bisher für alle Sektionen verwendet.
