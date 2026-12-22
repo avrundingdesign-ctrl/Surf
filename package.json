@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
     "build": "vite build",
-    "test": "node tests/ride.mjs && node tests/spot.mjs"
+    "test": "node tests/ride.mjs && node tests/spot.mjs && node tests/boards.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

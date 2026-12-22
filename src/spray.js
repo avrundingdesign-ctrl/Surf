@@ -54,9 +54,9 @@ export class Spray {
     along('roll', 62, (z, s) => { const d = s - w.param(z, 'bore', 0) - 1.2; if (d < 0 || R() > Math.exp(-d / 11)) return; const y = R(); this.add(5.0 - y * 1.6 + R() * 0.5, y * 1.75, z, 0.4 + R() * 2.4, 0.5 + R() * 2.9, (R() - 0.5) * 1.6, 0.30 + R() * 0.70, 0.55, 0.45 + R() * 0.55, 1.6); });
     // Board
     if (surfer.status === 'ride' && !surfer.air) {
-      const s = surfer, side = Math.abs(s.side), dir = Math.sign(s.side) || 1, f = s.f, power = Math.max(0, side - 5.5) * Math.min(1.4, s.w / 8);
+      const s = surfer, side = Math.abs(s.side), dir = Math.sign(s.side) || 1, f = s.f, power = Math.max(0, side + 9 * s.skid - 5.5) * Math.min(1.4, s.w / 8);
       const emit = (n, str) => this.rate('b' + n, str, dt, () => {
-        const l = -0.75 + R() * 0.7, e = 0.22, k = R();
+        const l = 0.09 - 0.46 * s.board.length + R() * 0.7, e = s.board.width / 2 - 0.025, k = R();
         const out = 0.8 + side * 0.20 * (0.4 + k), up = 0.7 + side * 0.13 * (0.3 + R());
         const q = (c) => s.p[c] + s.h[c] * l - s.right[c] * dir * e + f.n[c] * 0.04;
         const vv = (c) => s.v[c] * 0.55 + f.up[c] * f.q * 0.35 - s.right[c] * dir * out + f.n[c] * up + (R() - 0.5) * 1.1;
@@ -106,7 +106,7 @@ export class Trail {
     const w = this.wave; this.acc += dt;
     if (this.acc > 0.045 && s.status === 'ride') {
       this.acc = 0; this.run = (this.run || 0) + s.w * 0.045;
-      if (!s.air) this.pts.unshift({ u: s.u, z: s.z - s.h[2] * 0.7, r: [...s.right], t: 0, d: this.run, k: Math.min(1, 0.45 + Math.abs(s.side) * 0.045) });
+      if (!s.air) this.pts.unshift({ u: s.u, z: s.z - s.h[2] * (0.46 * s.board.length - 0.14), r: [...s.right], t: 0, d: this.run, k: Math.min(1, 0.45 + Math.abs(s.side) * 0.045) });
       if (this.pts.length > this.n) this.pts.pop();
     }
     const c = this.pts.length;

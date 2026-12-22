@@ -17,7 +17,7 @@ export class Sound {
     this.set(this.roar, 0.55 + near * 1.1, under ? 120 : 170 + near * 260, pan);
     this.set(this.wash, under ? 0 : near * 0.34 + s.f.white * 0.5, 700 + near * 700, pan);
     const side = Math.abs(s.side), wet = s.air || under ? 0 : 1;
-    this.set(this.hiss, wet * (0.02 + clamp((s.w - 4) / 10) * 0.10 + clamp((side - 5) / 14) * 0.34), 1700 + s.w * 130 + side * 40);
+    this.set(this.hiss, wet * (0.02 + clamp((s.w - 4) / 10) * 0.10 + clamp((side - 5) / 14) * 0.34 + s.skid * 0.30), (1700 + s.w * 130 + side * 40) * (1 - 0.35 * s.skid));   // rutscht das Heck, rauscht es tiefer und lauter
     this.set(this.wind, under ? 0 : clamp((s.w - 5) / 10) * 0.20, 380 + s.w * 32);
   }
 }
