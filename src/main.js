@@ -11,6 +11,7 @@ import { createSky, SUN } from './sky.js';
 import { createWater } from './water.js';
 import { createBoard } from './board.js';
 import { Spray, Trail } from './spray.js';
+import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
 import { clamp, WAVE } from './profile.js';
 
 const $ = (q) => document.querySelector(q), opt = new URLSearchParams(location.search);
@@ -26,12 +27,14 @@ const wave = new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot =
 const shared = {
   uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
-  uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uSpray: { value: 0 },
+  uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uSpray: { value: 0 }, uWeiss: { value: 0 },
 };
 const water = createWater(wave.P, shared), board = createBoard(), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
 scene.add(createSky(shared), water, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
 const rig = new Rig(camera, board);
+const wwDaten = opt.get('schaum') === 'alt' ? null : await ladeWeisswasser(), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
+if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
 
 // --- Ablauf ---
 let mode = 'menu', oz = 0, acc = 0, last = 0, endT = 0, hints = true, external = null, forced = null;
@@ -70,7 +73,7 @@ function advance(dt) {
   if (secAt !== oz) { secAt = oz; const t = water.material.uniforms.tS.value; wave.fill(oz, t.image.data); t.needsUpdate = true; }
   shared.uBoard.value.set(surfer.p[0], surfer.p[1], surfer.p[2] - oz); shared.uBoardH.value.fromArray(surfer.h);
   shared.uSpray.value = surfer.air ? 0 : clamp(Math.abs(surfer.side) / 16);
-  water.material.uniforms.uGridZ.value = camera.position.z;
+  water.material.uniforms.uGridZ.value = camera.position.z; schaum?.userData.update(oz);
   hud(cmd, dt);
   sound.update(surfer, rig.yaw, mode === 'ride' || mode === 'end');
 }

@@ -13,7 +13,7 @@ export const WAVE_GLSL = /* glsl */`
 #define SECN ${SEC_N}.
 #define SECZ ${SEC_Z}.
 uniform highp sampler2D tA; uniform highp sampler2D tB; uniform highp sampler2D tS; uniform highp vec4 uTab;
-uniform highp float uOz, uProg, uXt; uniform float uT;
+uniform highp float uOz, uProg, uXt; uniform float uT, uWeiss;
 ${CHOP_GLSL}
 float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
@@ -36,9 +36,10 @@ vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){
   if (m > .001 && m < .999){ vec4 a2, b2; tab(i, s, ty.y, a2, b2); a = mix(a, a2, m); b = mix(b, b2, m); }
   vec3 p = vec3(a.xy, z); vec2 n = normalize(b.xy + 1e-5);
   float d = chop(vec2(a.z + uXt, z + uOz));
+  float tief = uWeiss * b.w * smoothstep(-.5, 2., s) * (1. - smoothstep(26., 44., s)) * smoothstep(-5., -1., a.x); p.y *= 1. - .74 * tief;      // liegt das 3D-Weißwasser darüber, macht die alte Walze Platz
   if (b.w > .02){
     vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9, (z + uOz) * .75);
-    d += b.w * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42);
+    d += b.w * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42) * (1. - .8 * tief);
   }
   p.xy += n * d; return p;
 }`;
