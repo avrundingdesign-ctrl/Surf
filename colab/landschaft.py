@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boden import WURZEL, NX, NY, bilinear, litto, utm
 
 MITTE = (1960.0, 3640.0)                                       # Mittelpunkt des Netzes: auf dem flachen Riff neben der Fahrt
-VON, BIS, SCHRITT = -28.0, 208.0, 0.5                          # Himmelsrichtungen in Grad, im Uhrzeigersinn ab Nord
+VON, BIS, SCHRITT = -45.0, 208.0, 0.5                          # Himmelsrichtungen in Grad, im Uhrzeigersinn ab Nord
 RINGE = np.r_[40 * 1.034 ** np.arange(196)]                    # Abstände 40 m bis gut 27 km
 
 

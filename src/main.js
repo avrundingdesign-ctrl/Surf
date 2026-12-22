@@ -139,11 +139,11 @@ function adapt(ms) {
   load.t += ms; if (++load.n < 45) return;
   const avg = load.t / load.n; load.t = load.n = 0;
   if (load.before) {                                    // hat die letzte Senkung etwas gebracht?
-    const helped = avg < load.before * 0.94; load.before = 0;
+    const helped = avg < load.before * 0.94 || avg < 17.1; load.before = 0;
     if (!helped && ++load.tried >= 2) { scale = load.start; load.fixed = true; resize(); return; }
     if (helped) load.tried = 0;
   }
-  if (avg > 19 && scale > 0.5) { if (!load.tried) load.start = scale; load.before = avg; load.max = scale - 0.03; scale = Math.max(0.5, scale * 0.88); load.good = 0; resize(); }
+  if (avg > 17.6 && scale > 0.5) { if (!load.tried) load.start = scale; load.before = avg; load.max = scale - 0.03; scale = Math.max(0.5, scale * 0.88); load.good = 0; resize(); }
   else if (mode !== 'ride' && avg < 17.5 && ++load.good > 3 && scale + 0.05 <= load.max) { scale += 0.05; load.good = 0; resize(); }
 }
 if (opt.has('fps')) $('#fps').style.display = 'block';

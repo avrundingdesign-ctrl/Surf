@@ -25,14 +25,27 @@ function farbe(h, steil, ort, ufer, r) {
 }
 const licht = (n) => { const d = Math.max(n[0] * SONNE[0] + n[1] * SONNE[1] + n[2] * SONNE[2], 0); return [0.30 + 2.1 * d, 0.36 + 1.75 * d, 0.46 + 1.32 * d].map((a) => a * (0.75 + 0.25 * n[1])); };
 
-function gelaende({ kopf, H, ort, ufer }) {
+// Was sieht man vom Wasser aus? Je Himmelsrichtung der höchste Blickwinkel bis zu jeder Entfernung. Der Fahrer ist bis zu
+// 230 m vom Mittelpunkt weg und höchstens 6 m hoch, dafür bleibt ein Rand stehen. Alles darunter ist immer verdeckt.
+export function sichtbar({ kopf, H }) {
+  const R = kopf.ringe, m = kopf.richtungen, n = R.length, hori = new Float32Array(n * m), winkel = (h, r) => (h / 10 - 6) / (h > 60 ? r + 230 : Math.max(r - 230, 50));      // immer die vorsichtige Seite
+  for (let j = 0; j < m; j++) { let w = -1; for (let i = 0; i < n; i++) { hori[i * m + j] = w; w = Math.max(w, winkel(H[i * m + j], R[i])); } }
+  return (e, s, h) => {                                                    // Ost und Süd ab Mittelpunkt, Höhe der Oberkante
+    const r = Math.hypot(e, s); if (r < 700) return true; let a = Math.atan2(e, -s) / RAD; if (a < kopf.von - 1) a += 360;
+    const dreh = Math.ceil(Math.asin(Math.min(1, 230 / r)) / RAD / kopf.schritt) + 1, j = Math.round((a - kopf.von) / kopf.schritt); let i = 0; while (i < n - 1 && R[i + 1] < r - 240) i++;
+    let tief = 9; for (let k = -dreh; k <= dreh; k++) { const q = j + k; tief = q >= 0 && q < m ? Math.min(tief, hori[i * m + q]) : -1; if (tief < -0.5) return true; } return h / Math.max(r - 230, 50) > tief - 0.002;
+  };
+}
+
+function gelaende({ kopf, H, ort, ufer }, sicht) {
   const R = kopf.ringe, m = kopf.richtungen, n = R.length, pos = new Float32Array(n * m * 3), col = new Float32Array(n * m * 3), idx = [];
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = (kopf.von + j * kopf.schritt) * RAD, o = (i * m + j) * 3; pos[o] = R[i] * Math.sin(a); pos[o + 1] = H[i * m + j] / 10; pos[o + 2] = -R[i] * Math.cos(a); }
   const P = (i, j) => { const o = (clamp(i, 0, n - 1) * m + clamp(j, 0, m - 1)) * 3; return [pos[o], pos[o + 1], pos[o + 2]]; }, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const da = new Uint8Array(n * m); for (let o = 0; o < n * m; o++) da[o] = sicht(pos[o * 3], pos[o * 3 + 2], pos[o * 3 + 1]) ? 1 : 0;
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     const u = sub(P(i + 1, j), P(i - 1, j)), v = sub(P(i, j + 1), P(i, j - 1)); let N = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]]; const l = Math.hypot(...N) || 1; N = N.map((a) => a / l); if (N[1] < 0) N = N.map((a) => -a);
     const o = i * m + j, h = pos[o * 3 + 1] + (R[i] ** 2 * 0.87) / 12742000, c = farbe(h, Math.sqrt(1 - N[1] * N[1]) / Math.max(N[1], 0.1), ort[o] / 255, ufer[o], zufall(o)), L = licht(N); for (let d = 0; d < 3; d++) col[o * 3 + d] = c[d] * L[d];
-    if (i < n - 1 && j < m - 1 && Math.max(H[o], H[o + 1], H[o + m], H[o + m + 1]) > 0) idx.push(o, o + 1, o + m, o + m, o + 1, o + m + 1);
+    if (i < n - 1 && j < m - 1 && Math.max(H[o], H[o + 1], H[o + m], H[o + m + 1]) > 0 && da[o] + da[o + 1] + da[o + m] + da[o + m + 1]) idx.push(o, o + 1, o + m, o + m, o + 1, o + m + 1);
   }
   return { pos, col, idx };
 }
@@ -57,8 +70,9 @@ const ENDE = `c = mix(c, haze(D / dist), 1. - exp(-dist / 15000.)); gl_FragColor
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 
-export function createLand(land, shared) {
-  const g = gelaende(land), h = haeuser(land.haus), gruppe = new THREE.Group(), netz = (pos, col, idx) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (idx) q.setIndex(idx); return q; };
+export function createLand(land, shared, alles = false) {
+  const sicht = alles ? () => true : sichtbar(land), nur = (a, k, hoch) => { const o = []; for (let i = 0; i < a.length; i += k) if (sicht(a[i] / 4, -a[i + 1] / 4, a[i + 2] / 10 + hoch(i))) for (let d = 0; d < k; d++) o.push(a[i + d]); return Int16Array.from(o); };
+  const baum = nur(land.baum, 4, (i) => land.baum[i + 3] / 10), g = gelaende(land, sicht), h = haeuser(nur(land.haus, 7, (i) => land.haus[i + 6] / 10 + 5)), gruppe = new THREE.Group(), netz = (pos, col, idx) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (idx) q.setIndex(idx); return q; };
   const boden = new THREE.ShaderMaterial({ uniforms: shared, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 color; varying vec3 vC, vW, vL; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vC = color; vL = position; vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     fragmentShader: `varying vec3 vC, vW, vL; ${SKY_GLSL} void main(){ vec3 D = vW - cameraPosition; float dist = length(D), alpha = 1.;
@@ -69,8 +83,8 @@ export function createLand(land, shared) {
   const mB = new THREE.Mesh(netz(g.pos, g.col, g.idx), boden), mH = new THREE.Mesh(netz(h.pos, h.col), haus);
 
   // Bäume: aufrechte Flächen, die sich zur Kamera drehen. Am Strand hohe Kronen und ein paar Palmen
-  const n = land.baum.length / 4, fuss = new Float32Array(n * 12), eck = new Float32Array(n * 16), ix = []; for (let i = 0; i < n; i++) {
-    const [e, no, z, hh] = land.baum.subarray(i * 4, i * 4 + 4), hoch = hh / 10, palme = hoch > 9 && zufall(i) < 0.28 ? 1 : 0, breit = palme ? hoch * 0.42 : hoch * (0.42 + 0.3 * zufall(i + 0.3));
+  const n = baum.length / 4, fuss = new Float32Array(n * 12), eck = new Float32Array(n * 16), ix = []; for (let i = 0; i < n; i++) {
+    const [e, no, z, hh] = baum.subarray(i * 4, i * 4 + 4), hoch = hh / 10, palme = hoch > 9 && zufall(i) < 0.28 ? 1 : 0, breit = palme ? hoch * 0.42 : hoch * (0.42 + 0.3 * zufall(i + 0.3));
     [[-1, 0], [1, 0], [1, 1], [-1, 1]].forEach(([u, v], k) => { fuss.set([e / 4, z / 10 - 0.4, -no / 4], (i * 4 + k) * 3); eck.set([u * breit, v * hoch, zufall(i + 0.7), palme], (i * 4 + k) * 4); }); ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
   }
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(fuss, 3)); bg.setAttribute('eck', new THREE.BufferAttribute(eck, 4)); bg.setIndex(ix);
