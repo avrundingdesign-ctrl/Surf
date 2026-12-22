@@ -125,15 +125,15 @@ export function createWhitewater(d, wave, shared, tS) {
   mesh.userData.update = (oz) => { const z = wave.zAt(-VOR); uniforms.uStart.value = Math.floor(z / DZ) * DZ - oz; };
   // Gischt: lose Tropfen der Simulation, an derselben Stelle und mit derselben Geschwindigkeit wie dort
   const R = Math.random, leer = (q, i) => d.G[(q * d.ng + i) * 6 + 1] === 0;
-  mesh.userData.gischt = (spray, along) => along('gischt', 190, (z, s) => {
+  mesh.userData.gischt = (spray, along) => along('gischt', 135, (z, s) => {
     let t = s / d.perT; if (t < d.t0 + 0.03 || t > 9) return; t += stufe(t) * (0.11 * Math.sin(z * 0.43) + 0.08 * Math.sin(z * 1.07 + 1.3));
     if (t > ende - 0.05) { if (R() > Math.exp((ende - t) * 0.5)) return; t = ende - 1.05 + R(); }
     const q = clamp(Math.round((t - d.t0) / d.dt), 0, d.nt - 1), w = z / d.breite + 0.16 * Math.sin(z * 0.27) + 0.09 * Math.sin(z * 0.71 + 2), zt = (w - Math.floor(w)) * d.breite;
     let best = -1, bd = 9; for (let n = 0; n < 9; n++) { const i = Math.floor(R() * d.ng); if (leer(q, i)) continue; const e = Math.abs(d.G[(q * d.ng + i) * 6 + 2] / 1000 - zt), f = Math.min(e, d.breite - e); if (f < bd) { bd = f; best = i; } }
     if (best < 0) return;
-    const o = (q * d.ng + best) * 6, T = TYPES[wave.typeAt(z)], g = (i) => d.G[o + i] / (i < 3 ? 1000 : 500), frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.30 + 0.25 * frisch;
+    const o = (q * d.ng + best) * 6, T = TYPES[wave.typeAt(z)], g = (i) => d.G[o + i] / (i < 3 ? 1000 : 500), frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.15 + 0.22 * frisch;
     // Tropfen folgen der Simulation, der feine Dunst bleibt in der Luft hängen
-    if (dunst) spray.add(g(0) + lipX(T) - lipX(T0), g(1) * (T.H / T0.H) + 0.1 + R() * 0.5, z, g(3) * 0.45 - 0.6, 0.8 + g(4) * 0.4 + R() * 1.8, g(5) * 0.4 + (R() - 0.5), 0.42 + k * 0.75, 0.17 + 0.20 * frisch, 0.7 + k * 0.8, 1.7);
+    if (dunst) spray.add(g(0) + lipX(T) - lipX(T0), g(1) * (T.H / T0.H) + 0.1 + R() * 0.5, z, g(3) * 0.45 - 0.6, 0.8 + g(4) * 0.4 + R() * 1.8, g(5) * 0.4 + (R() - 0.5), 0.40 + k * 0.62, 0.26 + 0.24 * frisch, 0.6 + k * 0.7, 1.5);
     else spray.add(g(0) + lipX(T) - lipX(T0), g(1) * (T.H / T0.H) + 0.05, z, g(3) + (R() - 0.5), g(4) + R() * 0.9, g(5) + (R() - 0.5), 0.03 + k * k * 0.12, 0.8, 0.4 + k * 0.5, 0.6);
   });
   return mesh;
