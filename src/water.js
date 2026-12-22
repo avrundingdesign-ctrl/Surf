@@ -83,6 +83,7 @@ export function createWater(profile, shared, step = 2) {
       varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec2 vM; varying float vH, vK;
       uniform sampler2D tRip; uniform vec3 uBoard; uniform vec3 uBoardH; uniform float uSpray;
       ${SKY_GLSL}
+      uniform float uWeiss;
       vec2 rip(vec2 m){ return texture2D(tRip, m).rg * 2. - 1.; }
       void main(){
         vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
@@ -103,7 +104,8 @@ export function createWater(profile, shared, step = 2) {
         float fine = texture2D(tFoam, m / 19.7 + .7).b;
         float patches = smoothstep(.50, .72, big * .55 + fine * .45) * .40 + smoothstep(.58, .74, fine) * .12;
         float streak = smoothstep(.50, .78, texture2D(tFoam, m * vec2(.022,.17) + .13).b * .65 + texture2D(tFoam, m * vec2(.05,.47)).b * .35) * face * .46;
-        float cov = max(vA.x, max(patches * (1. - face * .45), streak));
+        float weiss = vA.x * (1. - .46 * uWeiss * smoothstep(-2.5, .5, s) * smoothstep(1., .35, vH) * smoothstep(0., 1.2, vP.x));      // vor dem 3D-Weißwasser nur noch Schaumspitze statt glatter Decke
+        float cov = max(weiss, max(patches * (1. - face * .45), streak));
         float strip = texture2D(tFoam, m * vec2(.045,.62) + .31).b * .6 + texture2D(tFoam, m * vec2(.11,1.7)).a * .4;
         cov = max(cov, smoothstep(-13., -2., s) * vK * smoothstep(.40, .66, strip) * .62);          // Schaumstreifen auf Kante und Lippe
         // Kielwasser direkt am Board
@@ -113,7 +115,7 @@ export function createWater(profile, shared, step = 2) {
         float lace = texture2D(tFoam, m / 3.7).r * .72 + texture2D(tFoam, m / 1.31 + .5).r * .42;
         float bub = texture2D(tFoam, m / 1.7 + vP.y * .13).g * .6 + texture2D(tFoam, m / .61).g * .4;
         float foam = smoothstep(1.0 - cov, 1.28 - cov * .9, lace + cov * .34);
-        foam = mix(foam, 1., smoothstep(.72, .98, vA.x));
+        foam = mix(foam, 1., smoothstep(.72, .98, weiss));
 
         // Wasser: Spiegelung + durchscheinendes Licht
         float nv = max(dot(n, -V), 0.), F = .02 + .98 * pow(1. - nv, 5.);

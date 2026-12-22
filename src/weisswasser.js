@@ -8,6 +8,9 @@ import { TYPES, TYPE, lipX, clamp } from './profile.js';
 import { WAVE_GLSL } from './water.js';
 import { SKY_GLSL } from './sky.js';
 
+// Nur das Nachschlagen der Sektion aus der Wasseroberfläche, für die Bildpunkte
+const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg;\n${WAVE_GLSL.match(/#define SECN.*\n#define SECZ.*\n/)[0]}${WAVE_GLSL.match(/void sec\([\s\S]*?\n\}/)[0]}`;
+
 const DZ = 0.22, VOR = 1.6;                           // Netz: Meter je Reihe, Beginn vor dem Einschlag
 // Reihen entlang der Welle in Vielfachen von DZ: nah jede, weiter hinten jede zweite, dann jede vierte. Spart fast die Hälfte der Dreiecke
 const REIHE = []; for (let j = 0; j < 300; j += j < 92 ? 1 : j < 172 ? 2 : 4) REIHE.push(j);
@@ -16,7 +19,7 @@ const ROWS = REIHE.length;
 export async function ladeWeisswasser(url = 'weisswasser.bin') {
   const r = await fetch(url).catch(() => null); if (!r?.ok || r.headers.get('content-type')?.includes('html')) return null;
   let b = await r.arrayBuffer(); if (new Uint8Array(b, 0, 2)[0] === 0x1f) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const n = new DataView(b).getUint32(0, true), k = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), a = k.nv * k.nt * 4, c = k.nv * k.nz * k.nt * 4; let o = 4 + n;
+  const n = new DataView(b).getUint32(0, true), k = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), a = k.nv * k.nt * 4, c = k.nv * k.nz * k.nt * 4; let o = 4 + n;                      // nt zählt alle Aufnahmen zusammen, sie liegen in der Zeit hintereinander
   const C = new Float32Array(b, o, a); o += a * 4; const G = new Int16Array(b, o, k.nt * k.ng * 6); o += G.byteLength; const D = new Uint8Array(b, o, c); o += c; return { ...k, C, G, D, N: new Uint8Array(b, o, c) };
 }
 
@@ -42,74 +45,89 @@ export function createWhitewater(d, wave, shared, tS) {
   const vol = (data) => { const t = new THREE.Data3DTexture(data, d.nv, d.nz, d.nt); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapT = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const half = new Uint16Array(d.C.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(d.C[i]);
   const tC = new THREE.DataTexture(half, d.nv, d.nt, THREE.RGBAFormat, THREE.HalfFloatType); tC.minFilter = tC.magFilter = THREE.LinearFilter; tC.needsUpdate = true;
-  const T0 = TYPES[TYPE[d.typ]], g = new THREE.BufferGeometry(), pos = new Float32Array(d.nv * ROWS * 3), idx = [];
+  // Jeder Sektionstyp bekommt seine eigene Aufnahme, passend zu seiner Wandhöhe vergrößert (q). Fehlt sie, springt „hohl" ein
+  const typen = (wave.P.typen ?? TYPES).map((T) => {
+    const eigen = d.aufnahmen.find((a) => a.typ === T.id), A = eigen ?? d.aufnahmen.find((a) => a.typ === 'hohl') ?? d.aufnahmen[0], weich = !eigen && T.id === 'weich', q = (T.H / A.kamm) * (weich ? 0.78 : 1);
+    return { T, A, q, x: lipX(T), x0: lipX(TYPES[TYPE[A.typ]]), perT: A.perT * Math.sqrt(T.H / A.kamm), beginn: weich ? -1.4 : 0, ende: A.t0 + A.dt * (A.nt - 1) };
+  });
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(d.nv * ROWS * 3), idx = [], v4 = (f) => ({ value: typen.map((t) => new THREE.Vector4(...f(t))) });
   for (let j = 0; j < ROWS; j++) for (let i = 0; i < d.nv; i++) { const o = (j * d.nv + i) * 3; pos[o] = (i + 0.5) / d.nv; pos[o + 2] = REIHE[j]; }
   for (let j = 0; j < ROWS - 1; j++) for (let i = 0; i < d.nv - 1; i++) { const a = j * d.nv + i, b = a + d.nv; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
-  const ende = d.t0 + d.dt * (d.nt - 1);
   const uniforms = {
     ...shared, tS, tC: { value: tC }, tD: { value: vol(d.D) }, tN: { value: vol(d.N) }, tFein: { value: relief() }, uStart: { value: 0 },
-    uZeit: { value: new THREE.Vector4(d.t0, d.dt * d.nt, d.perT, d.breite) },
-    uKreis: { value: new THREE.Vector3(ende - 1.05, 0.7, 0.35) },                 // ab hier läuft das Weißwasser im Kreis: Beginn, Länge, Überblendung
-    uD: { value: new THREE.Vector2(d.AUS + d.INNEN, d.INNEN) },
-    uTyp: { value: TYPES.map((T) => new THREE.Vector4(lipX(T) - lipX(T0), T.H / T0.H, T.id === 'weich' ? 0.78 : 1, T.id === 'weich' ? -1.4 : 0)) },     // Versatz, Höhe, Kraft, Beginn
-    uLippe: { value: TYPES.map((T) => new THREE.Vector3(0.55 * T.H / 3, T.jetV, T.H)) },                       // Flugbahn der Lippe
-    uZu: { value: TYPES.map((T) => new THREE.Vector2(T.bore[0] + 0.45 * (T.bore[1] - T.bore[0]), T.bore[0] + 0.85 * (T.bore[1] - T.bore[0]))) },   // hier fällt die Tube zusammen
+    uAuf: v4(({ A }) => [A.t0, A.dt, A.nt, A.ab]),                                  // Beginn, Schritt, Zahl der Bilder, erstes Bild im Stapel
+    uKreis: v4(({ A, ende }) => [ende - 1.05, 0.7, 0.35, A.breite]),                // ab hier läuft das Weißwasser im Kreis: Beginn, Länge, Überblendung; dazu die Breite
+    uTyp: v4(({ x, x0, q, beginn }) => [x, x0, q, beginn]),                         // Einschlag im Spiel, in der Aufnahme, Vergrößerung, Beginn
+    uPer: { value: typen.map((t) => t.perT) }, uD: { value: new THREE.Vector2(d.AUS + d.INNEN, d.INNEN) },
+    uLippe: { value: typen.map(({ T }) => new THREE.Vector3(0.55 * T.H / 3, T.jetV, T.H)) },                       // Flugbahn der Lippe
+    uZu: { value: typen.map(({ T }) => new THREE.Vector2(T.bore[0] + 0.45 * (T.bore[1] - T.bore[0]), T.bore[0] + 0.85 * (T.bore[1] - T.bore[0]))) },   // hier fällt die Tube zusammen
   };
   const GEMEINSAM = /* glsl */`
+    #define ARTEN ${typen.length}
     precision highp sampler3D;
-    uniform sampler2D tC; uniform sampler3D tD, tN; uniform vec4 uZeit; uniform vec3 uKreis; uniform vec2 uD;
-    // Zeit -> zwei Bilder und ihr Mischverhältnis. Am Ende der Aufnahme läuft das letzte Stück überblendet weiter
-    vec3 zeit(float t){
-      float a = t - uKreis.x; if (a < uKreis.y) return vec3(t, t, 0.);
-      float n = floor(a / uKreis.y), l = a - n * uKreis.y; return vec3(uKreis.x + l, uKreis.x + uKreis.y + l, 1. - smoothstep(0., uKreis.z, l));
+    uniform sampler2D tC; uniform sampler3D tD, tN; uniform vec4 uAuf[ARTEN], uKreis[ARTEN], uTyp[ARTEN]; uniform float uPer[ARTEN]; uniform vec2 uD;
+    // Zeit und Platz entlang der Aufnahme von Typ k. Leicht verbogen, damit sich nichts sichtbar wiederholt
+    vec2 ort(int k, float s, float za){
+      float t = (s - uTyp[k].w) / uPer[k]; t += smoothstep(.05, .7, t) * (.11 * sin(za * .43) + .08 * sin(za * 1.07 + 1.3));
+      return vec2(t, za / (uKreis[k].w * uTyp[k].z) + .16 * sin(za * .27) + .09 * sin(za * .71 + 2.));
     }
-    float tw(float t){ return (t - uZeit.x) / uZeit.y; }`;
+    // Zeit -> zwei Bilder und ihr Mischverhältnis. Am Ende der Aufnahme läuft das letzte Stück überblendet weiter
+    vec3 zeit(int k, float t){
+      vec4 K = uKreis[k]; t = max(t, uAuf[k].x); float a = t - K.x; if (a < K.y) return vec3(t, t, 0.);
+      float n = floor(a / K.y), l = a - n * K.y; return vec3(K.x + l, K.x + K.y + l, 1. - smoothstep(0., K.z, l));
+    }
+    float tw(int k, float t){ vec4 a = uAuf[k]; return (a.w + clamp((t - a.x) / a.y, 0., a.z - 1.) + .5) / ${d.nt}.; }`;
   const mat = new THREE.ShaderMaterial({
     uniforms, side: THREE.FrontSide,
     vertexShader: /* glsl */`
-      uniform float uStart; uniform vec4 uTyp[4]; uniform vec3 uLippe[4]; uniform vec2 uZu[4]; varying float vI; uniform sampler2D tFoam;
-      varying vec3 vP; varying vec4 vQ; varying highp float vZ; varying float vY;
-      ${WAVE_GLSL} ${GEMEINSAM}
-      void main(){
-        float z = uStart + position.z * ${DZ.toFixed(3)}, s; ivec2 ty; float m; sec(z, s, ty, m);
-        vec4 T = mix(uTyp[ty.x], uTyp[ty.y], m); float za = z + mod(uOz, 4096.);
-        float t = (s - T.w) / uZeit.z, auf = smoothstep(.05, .7, t);
-        t += auf * (.11 * sin(za * .43) + .08 * sin(za * 1.07 + 1.3));                                // nicht überall gleich weit
-        float w = za / uZeit.w + .16 * sin(za * .27) + .09 * sin(za * .71 + 2.);                       // Wiederholung brechen
-        vec3 q = zeit(max(t, uZeit.x + .02)); float v = position.x;
-        vec4 c = texture(tC, vec2(v, tw(q.x))); float d = texture(tD, vec3(v, w, tw(q.x))).r;
-        if (q.z > 0.){ c = mix(c, texture(tC, vec2(v, tw(q.y))), q.z); d = mix(d, texture(tD, vec3(v, w, tw(q.y))).r, q.z); }
+      ${GEMEINSAM}
+      uniform float uStart; uniform vec3 uLippe[ARTEN]; uniform vec2 uZu[ARTEN]; uniform sampler2D tFoam;
+      varying vec3 vP; varying highp float vZ; varying float vV, vY, vI;
+      ${WAVE_GLSL}
+      // Punkt der Hülle für Typ k: x, y und die Höhe ohne Vergrößerung
+      vec3 huelle(int k, float v, float s, float za){
+        vec2 o = ort(k, s, za); vec3 q = zeit(k, o.x); vec4 T = uTyp[k];
+        vec4 c = texture(tC, vec2(v, tw(k, q.x))); float d = texture(tD, vec3(v, o.y, tw(k, q.x))).r;
+        if (q.z > 0.){ c = mix(c, texture(tC, vec2(v, tw(k, q.y))), q.z); d = mix(d, texture(tD, vec3(v, o.y, tw(k, q.y))).r, q.z); }
         float D = d * uD.x - uD.y + .04;
         // Blumenkohl: rollende Knubbel, feiner als die Simulation sie kennt
-        vec2 k = vec2(uT * 1.5 - c.w, za); float b1 = textureLod(tFoam, k / 6.1, 1.).a, b2 = textureLod(tFoam, k.yx / 2.7 + .3, 1.).a;
-        D += (abs(b1 - .5) * -1.3 + .16 + (b2 - .5) * .42) * smoothstep(.1, .8, t) * smoothstep(0., .08, v) * smoothstep(1., .9, v);
-        vec3 p = vec3(c.xy + vec2(cos(c.z), sin(c.z)) * D, z);
-        p.x += T.x; vY = p.y; p.y *= T.y * mix(1., .72, smoothstep(12., 40., s)) * T.z;
+        vec2 b = vec2(uT * 1.5 - c.w, za); float b1 = textureLod(tFoam, b / 6.1, 1.).a, b2 = textureLod(tFoam, b.yx / 2.7 + .3, 1.).a;
+        D += (abs(b1 - .5) * -1.3 + .16 + (b2 - .5) * .42) * smoothstep(.1, .8, o.x) * smoothstep(0., .08, v) * smoothstep(1., .9, v);
+        vec2 p = c.xy + vec2(cos(c.z), sin(c.z)) * D; return vec3(T.x + (p.x - T.y) * T.z, p.y * T.z, p.y);
+      }
+      void main(){
+        float z = uStart + position.z * ${DZ.toFixed(3)}, s; ivec2 ty; float m; sec(z, s, ty, m); float za = z + mod(uOz, 4096.);
+        vec3 h = huelle(ty.x, position.x, s, za); if (m > .001 && ty.x != ty.y) h = mix(h, huelle(ty.y, position.x, s, za), m);       // zwischen zwei Sektionen überblenden
+        vec3 p = vec3(h.x, h.y * mix(1., .72, smoothstep(12., 40., s)), z);
         // Solange die Tube offen ist, bleibt sie frei: alles hinter dem Vorhang der Lippe fällt weg
         vec3 L = mix(uLippe[ty.x], uLippe[ty.y], m); vec2 Z = mix(uZu[ty.x], uZu[ty.y], m);
         float innen = max(p.x - L.x - L.y * sqrt(max(0., L.z - p.y) * .2039), (p.y - L.z) * 3.); vI = mix(innen, 1., smoothstep(Z.x, Z.y, s));
-        vP = p; vQ = vec4(v, w, t, s); vZ = za;
+        vP = p; vV = position.x; vY = h.z; vZ = za;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vP; varying vec4 vQ; varying highp float vZ; varying float vY, vI; uniform sampler2D tFein;
-      ${SKY_GLSL} ${GEMEINSAM}
+      varying vec3 vP; varying highp float vZ; varying float vV, vY, vI; uniform sampler2D tFein;
+      ${SKY_GLSL} ${GEMEINSAM} ${SEC_GLSL}
+      void lies(int k, float s, out vec4 D, out vec4 N){
+        vec2 o = ort(k, s, vZ); vec3 q = zeit(k, o.x), a = vec3(vV, o.y, tw(k, q.x)); D = texture(tD, a); N = texture(tN, a);
+        if (q.z > 0.){ a.z = tw(k, q.y); D = mix(D, texture(tD, a), q.z); N = mix(N, texture(tN, a), q.z); }
+      }
       void main(){
-        vec3 q = zeit(max(vQ.z, uZeit.x + .02)); vec4 D = texture(tD, vec3(vQ.xy, tw(q.x))), N = texture(tN, vec3(vQ.xy, tw(q.x)));
-        if (q.z > 0.){ D = mix(D, texture(tD, vec3(vQ.xy, tw(q.y))), q.z); N = mix(N, texture(tN, vec3(vQ.xy, tw(q.y))), q.z); }
+        float s, m; ivec2 ty; sec(vP.z, s, ty, m); vec4 D, N; lies(ty.x, s, D, N);
+        if (m > .001 && ty.x != ty.y){ vec4 D2, N2; lies(ty.y, s, D2, N2); D = mix(D, D2, m); N = mix(N, N2, m); }
         vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
         // Knubbel aus drei Richtungen aufgetragen, damit sich nichts in die Länge zieht. Sie wandern langsam nach hinten
         vec3 n0 = normalize(N.rgb * 2. - 1.), ng = cross(dFdx(vP), dFdy(vP)), g = abs(ng / max(length(ng), 1e-9)) + abs(n0) * .35; g *= g; g *= g; g /= g.x + g.y + g.z;     // nach der wirklichen Neigung der Fläche
-        vec3 m = vec3(vP.x + uT * 1.5, vP.y + uT * .5, vZ), G = vec3(0.); float hoehe = 0., luecke = 0.;
+        vec3 M = vec3(vP.x + uT * 1.5, vP.y + uT * .5, vZ), G = vec3(0.); float hoehe = 0., luecke = 0.;
         for (int i = 0; i < 2; i++){
-          float k = i == 0 ? .36 : 1.03, w = i == 0 ? .62 : .38; vec3 q = m * k + float(i) * .37;
+          float k = i == 0 ? .36 : 1.03, w = i == 0 ? .62 : .38; vec3 q = M * k + float(i) * .37;
           if (i == 1) q = vec3(.8 * q.x + .6 * q.z, q.y, .8 * q.z - .6 * q.x); vec4 a = texture2D(tFein, q.zy), b = texture2D(tFein, q.xz), c = texture2D(tFein, q.xy); vec2 A = a.rg - .5, B = b.rg - .5, C = c.rg - .5;
           hoehe += w * dot(g, vec3(a.b, b.b, c.b)); luecke += w * dot(g, vec3(a.a, b.a, c.a));
           G += (vec3(0., A.y, A.x) * g.x + vec3(B.x, 0., B.y) * g.y + vec3(C.x, C.y, 0.) * g.z) * (i == 0 ? 1.1 : .9);
         }
         vec3 n = normalize(n0 + (G - n0 * dot(G, n0)) * 1.7 / (1. + dist * .02)); float lace = 1.15 - luecke * 1.1;
-        float deck = N.a * (1. - smoothstep(26., 44., vQ.w)) * smoothstep(-.12, .12, dot(n0, -V) + (hoehe - .45) * .6) * mix(.42, 1., smoothstep(.10, .50, vY));     // Rand und flacher Schaum fransig
+        float deck = N.a * (1. - smoothstep(26., 44., s)) * smoothstep(-.12, .12, dot(n0, -V) + (hoehe - .45) * .6) * mix(.42, 1., smoothstep(.10, .50, vY));     // Rand und flacher Schaum fransig
         deck *= smoothstep(-.12, .10, vI);
         if (deck < .06 || deck * 1.5 + lace * .8 < .86) discard;
         float ao = D.a * D.a * mix(.35, 1.1, smoothstep(.15, .75, hoehe)), sonne = D.b, hell = smoothstep(.10, .50, D.g + (hoehe - .5) * .5);
@@ -127,17 +145,18 @@ export function createWhitewater(d, wave, shared, tS) {
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = -1;      // vor dem Wasser: verdecktes Wasser kostet nichts
   mesh.userData.update = (oz) => { const z = wave.zAt(-VOR); uniforms.uStart.value = Math.floor(z / DZ / 4) * DZ * 4 - oz; };
   // Gischt: lose Tropfen der Simulation, an derselben Stelle und mit derselben Geschwindigkeit wie dort
-  const R = Math.random, leer = (q, i) => d.G[(q * d.ng + i) * 6 + 1] === 0;
+  const R = Math.random;
   mesh.userData.gischt = (spray, along) => along('gischt', 135, (z, s) => {
-    let t = s / d.perT; if (t < d.t0 + 0.03 || t > 9) return; t += stufe(t) * (0.11 * Math.sin(z * 0.43) + 0.08 * Math.sin(z * 1.07 + 1.3));
+    const { A, q: gr, x, x0, perT, beginn, ende } = typen[wave.typeAt(z)], breit = A.breite * gr;
+    let t = (s - beginn) / perT; if (t < A.t0 + 0.03 || t > 9) return; t += stufe(t) * (0.11 * Math.sin(z * 0.43) + 0.08 * Math.sin(z * 1.07 + 1.3));
     if (t > ende - 0.05) { if (R() > Math.exp((ende - t) * 0.5)) return; t = ende - 1.05 + R(); }
-    const q = clamp(Math.round((t - d.t0) / d.dt), 0, d.nt - 1), w = z / d.breite + 0.16 * Math.sin(z * 0.27) + 0.09 * Math.sin(z * 0.71 + 2), zt = (w - Math.floor(w)) * d.breite;
-    let best = -1, bd = 9; for (let n = 0; n < 9; n++) { const i = Math.floor(R() * d.ng); if (leer(q, i)) continue; const e = Math.abs(d.G[(q * d.ng + i) * 6 + 2] / 1000 - zt), f = Math.min(e, d.breite - e); if (f < bd) { bd = f; best = i; } }
+    const q = A.ab + clamp(Math.round((t - A.t0) / A.dt), 0, A.nt - 1), w = z / breit + 0.16 * Math.sin(z * 0.27) + 0.09 * Math.sin(z * 0.71 + 2), zt = (w - Math.floor(w)) * A.breite;
+    let best = -1, bd = 9; for (let n = 0; n < 9; n++) { const i = Math.floor(R() * d.ng), o = (q * d.ng + i) * 6; if (d.G[o + 1] === 0) continue; const e = Math.abs(d.G[o + 2] / 1000 - zt), f = Math.min(e, A.breite - e); if (f < bd) { bd = f; best = o; } }
     if (best < 0) return;
-    const o = (q * d.ng + best) * 6, T = TYPES[wave.typeAt(z)], g = (i) => d.G[o + i] / (i < 3 ? 1000 : 500), frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.15 + 0.22 * frisch;
+    const g = (i) => d.G[best + i] / (i < 3 ? 1000 : 500), X = x + (g(0) - x0) * gr, Y = g(1) * gr, frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.15 + 0.22 * frisch;
     // Tropfen folgen der Simulation, der feine Dunst bleibt in der Luft hängen
-    if (dunst) spray.add(g(0) + lipX(T) - lipX(T0), g(1) * (T.H / T0.H) + 0.1 + R() * 0.5, z, g(3) * 0.45 - 0.6, 0.8 + g(4) * 0.4 + R() * 1.8, g(5) * 0.4 + (R() - 0.5), 0.40 + k * 0.62, 0.26 + 0.24 * frisch, 0.6 + k * 0.7, 1.5);
-    else spray.add(g(0) + lipX(T) - lipX(T0), g(1) * (T.H / T0.H) + 0.05, z, g(3) + (R() - 0.5), g(4) + R() * 0.9, g(5) + (R() - 0.5), 0.03 + k * k * 0.12, 0.8, 0.4 + k * 0.5, 0.6);
+    if (dunst) spray.add(X, Y + 0.1 + R() * 0.5, z, g(3) * 0.45 - 0.6, 0.8 + g(4) * 0.4 + R() * 1.8, g(5) * 0.4 + (R() - 0.5), 0.40 + k * 0.62, 0.26 + 0.24 * frisch, 0.6 + k * 0.7, 1.5);
+    else spray.add(X, Y + 0.05, z, g(3) + (R() - 0.5), g(4) + R() * 0.9, g(5) + (R() - 0.5), 0.03 + k * k * 0.12, 0.8, 0.4 + k * 0.5, 0.6);
   });
   return mesh;
 }

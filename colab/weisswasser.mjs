@@ -1,4 +1,6 @@
-// Macht aus dem 3D-Teil der Colab-Datei das Weißwasser fürs Spiel: node colab/weisswasser.mjs szurf_test.szurf [ziel.bin]
+// Macht aus dem 3D-Teil der Colab-Dateien das Weißwasser fürs Spiel, eine Aufnahme je Sektionstyp:
+//   node colab/weisswasser.mjs szurf_voll_hohl.szurf szurf_voll_steil.szurf ... [ziel.bin]
+// Fehlt ein Typ, nimmt das Spiel dafür die Aufnahme „hohl". Fertig umgerechnete Dateien werden wiederverwendet.
 // Ergebnis: public/weisswasser.bin, gelesen von src/weisswasser.js
 //
 // Zu jedem Zeitpunkt läuft eine Linie von vorn (Strand) über das aufspritzende Wasser bis hinter die Welle.
@@ -7,8 +9,11 @@
 //   G  Gischt:       [t, 160]   x, y, z in mm, Geschwindigkeit in 1/500 m/s, y = 0 heißt leer
 //   D  Oberfläche:   [v, z, t]  Abstand von der Linie, Schaum, Sonne, offener Himmel   je 0..255
 //   N  Richtung:     [v, z, t]  Normale x, y, z und Deckung                            je 0..255
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { deserialize, serialize } from 'node:v8';
 import { gzipSync } from 'node:zlib';
+import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { lesen } from './einlesen.mjs';
@@ -24,7 +29,7 @@ export function weisswasser({ kopf, feld }, { nv = 112, von = 0, bis = Infinity 
   const N = nx * ny * nz, id = (i, j, k) => (i * ny + j) * nz + k, wrap = (k) => ((k % nz) + nz) % nz;
 
   // Tempo der Welle und Ort des Einschlags aus dem 2D-Querschnitt
-  const { tempo, x0 } = bezug(kopf, feld);
+  const { tempo, x0, kamm } = bezug(kopf, feld);
   const NG = 160, G = new Int16Array(nt * NG * 6), C = new Float32Array(nt * nv * 4), D = new Uint8Array(nt * nz * nv * 4), Q = new Uint8Array(nt * nz * nv * 4), tt = [];
   const stats = { max: 0, leer: 0 };
 
@@ -74,21 +79,22 @@ export function weisswasser({ kopf, feld }, { nv = 112, von = 0, bis = Infinity 
       }
     }
   }
-  return { nv, nz, nt, ng: NG, breite: nz * m, m, perT, t0: tt[0], dt: (tt.at(-1) - tt[0]) / (nt - 1), typ: W.typ, C, G, D, N: Q, stats, tempo, x0 };
+  return { nv, nz, nt, ng: NG, breite: nz * m, m, perT, t0: tt[0], dt: (tt.at(-1) - tt[0]) / (nt - 1), typ: W.typ, kamm: kamm * h0, C, G, D, N: Q, stats, tempo, x0 };
 }
 
 const KUGEL = Array.from({ length: 26 }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / 26, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [r * Math.cos(a), y, r * Math.sin(a)]; }).filter((d) => d[1] > -0.5);
 
 // Wie schnell läuft die Welle und wo schlägt die Lippe ein (in h0)
 function bezug(kopf, feld) {
-  const w = kopf.welle, [nt, nx, ny] = feld.f2.form; let sx = 0, st = 0, xx = 0, xt = 0, c = 0, tip = 0;
+  const w = kopf.welle, [nt, nx, ny] = feld.f2.form; let sx = 0, st = 0, xx = 0, xt = 0, c = 0, tip = 0, kamm = 0;
   for (let k = 0; k < nt; k++) {
     const t = feld.t2[k] - w.einschlag; if (t < -1.5 || t > 0.6) continue;
     let bx = 0, by = 0; for (let i = 0; i < nx; i++) for (let j = ny - 1; j > by; j--) if (feld.f2[(k * nx + i) * ny + j] > 128) { by = j; bx = i; break; }
+    if (t < -0.8) kamm = Math.max(kamm, (by + 1) / w.n - 1);                            // Höhe des Kamms über Ruhewasser, bevor die Lippe fällt
     const x = bx / w.n; sx += x; st += t; xx += t * t; xt += x * t; c++;
     if (t <= 0.001) { const j = Math.round(1.1 * w.n); for (let i = nx - 1; i > 0; i--) if (feld.f2[(k * nx + i) * ny + j] > 128) { tip = i / w.n; break; } }
   }
-  return { tempo: (c * xt - sx * st) / (c * xx - st * st), x0: tip };
+  return { tempo: (c * xt - sx * st) / (c * xx - st * st), x0: tip, kamm };
 }
 
 // Hinteres und vorderes Ende des Schaums je Bild, im Bezug der Welle (h0). Zeitlich geglättet, sonst springt die Linie bei jedem Fetzen, der vorauseilt
@@ -145,23 +151,43 @@ function linie(V, nx, ny, nz, i0, i1, boden, R, nv) {
   return out;
 }
 
-export function packen(r) {
-  const { C, G, D, N, stats, ...kopf } = r, h = Buffer.from(JSON.stringify({ ...kopf, AUS, INNEN })), l = Buffer.alloc(4), pad = Buffer.alloc((4 - (h.length % 4)) % 4, 32); l.writeUInt32LE(h.length + pad.length);
-  return gzipSync(Buffer.concat([l, h, pad, Buffer.from(C.buffer), Buffer.from(G.buffer), Buffer.from(D.buffer), Buffer.from(N.buffer)]), { level: 9 });
+// Mehrere Aufnahmen in eine Datei: in der Zeit hintereinander gestapelt. Unterschiedlich viele Zeilen in z werden angeglichen
+export function packen(rs) {
+  const { nv, ng } = rs[0], nz = Math.max(...rs.map((r) => r.nz)); let ab = 0; const aufnahmen = [], teile = { C: [], G: [], D: [], N: [] };
+  for (const r of rs) {
+    const { nv: _, nz: alt, ng: __, C, G, D, N, stats, ...rest } = r; aufnahmen.push({ ...rest, ab }); ab += r.nt; teile.C.push(C); teile.G.push(G);
+    for (const [f, F] of [['D', D], ['N', N]]) {
+      if (alt === nz) { teile[f].push(F); continue; }
+      const X = new Uint8Array(r.nt * nz * nv * 4), z = nv * 4; for (let q = 0; q < r.nt; q++) for (let k = 0; k < nz; k++) { const g = (k * alt) / nz, i = Math.floor(g), u = g - i, a = (q * alt + i) * z, b = (q * alt + ((i + 1) % alt)) * z, o = (q * nz + k) * z; for (let c = 0; c < z; c++) X[o + c] = F[a + c] * (1 - u) + F[b + c] * u; }
+      teile[f].push(X);
+    }
+  }
+  const h = Buffer.from(JSON.stringify({ nv, nz, nt: ab, ng, AUS, INNEN, aufnahmen })), l = Buffer.alloc(4), pad = Buffer.alloc((4 - (h.length % 4)) % 4, 32); l.writeUInt32LE(h.length + pad.length);
+  return gzipSync(Buffer.concat([l, h, pad, ...['C', 'G', 'D', 'N'].flatMap((f) => teile[f].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)))]), { level: 9 });
 }
 
-// Die Zeitpunkte sind unabhängig voneinander und laufen auf mehreren Kernen
-function verteilt(datei) {
-  const nt = lesen(datei).feld.f3.form[0], teile = Math.min(nt, Math.max(1, Math.min(8, availableParallelism() - 4))), g = (i) => Math.round((i * nt) / teile); let ganz = null;
-  return Promise.all(Array.from({ length: teile }, (_, i) => new Promise((ok, nein) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: { datei, von: g(i), bis: g(i + 1) } }); w.on('error', nein);
+// Die Zeitpunkte sind unabhängig voneinander und laufen auf mehreren Kernen. Alle lesen dieselben Daten aus gemeinsamem Speicher
+async function verteilt(datei) {
+  const { kopf, feld } = lesen(datei), nt = feld.f3.form[0], teile = Math.min(nt, Math.max(1, Math.min(8, availableParallelism() - 4))), g = (i) => Math.round((i * nt) / teile), gemeinsam = {}; let ganz = null;
+  for (const f of ['f2', 't2', 'f3', 'foam3', 'tropfen', 't3', 'x3']) { const a = feld[f]; if (!a) continue; const b = new a.constructor(new SharedArrayBuffer(a.byteLength)); b.set(a); gemeinsam[f] = { a: b, form: a.form }; }
+  await Promise.all(Array.from({ length: teile }, (_, i) => new Promise((ok, nein) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { kopf, gemeinsam, von: g(i), bis: g(i + 1) } }); w.on('error', nein);
     w.on('message', (r) => { if (!ganz) ganz = r; else { const z = r.nv * 4; ganz.C.set(r.C.subarray(g(i) * z, g(i + 1) * z), g(i) * z); ganz.G.set(r.G.subarray(g(i) * r.ng * 6, g(i + 1) * r.ng * 6), g(i) * r.ng * 6); for (const f of ['D', 'N']) ganz[f].set(r[f].subarray(g(i) * z * r.nz, g(i + 1) * z * r.nz), g(i) * z * r.nz); ganz.stats.leer += r.stats.leer; ganz.stats.max = Math.max(ganz.stats.max, r.stats.max); } ok(); });
-  }))).then(() => ganz);
+  })));
+  return ganz;
 }
 
-if (!isMainThread) parentPort.postMessage(weisswasser(lesen(workerData.datei), workerData));
+// Umgerechnete Aufnahmen bleiben liegen, bis sich die Quelldatei oder dieses Programm ändert
+async function aufnahme(datei) {
+  const ich = fileURLToPath(import.meta.url), ort = fileURLToPath(new URL('../node_modules/.cache/weisswasser/', import.meta.url)), z = `${ort}${basename(datei, '.szurf')}-${Math.round(statSync(datei).mtimeMs)}-${statSync(datei).size}-${Math.round(statSync(ich).mtimeMs)}.v8`, t0 = Date.now();
+  const alt = existsSync(z), r = alt ? deserialize(readFileSync(z)) : await verteilt(datei); if (!alt) { mkdirSync(ort, { recursive: true }); writeFileSync(z, serialize(r)); }
+  console.log(`${r.typ.padEnd(6)} ${r.nv} x ${r.nz} x ${r.nt}, ${r.breite.toFixed(1)} m breit, ${(r.t0 * r.perT).toFixed(1)}..${((r.t0 + r.dt * (r.nt - 1)) * r.perT).toFixed(1)} m hinter dem Einschlag, Kamm ${r.kamm.toFixed(2)} m, Schaum bis ${r.stats.max.toFixed(1)} m, ${r.stats.leer} leere Strahlen, ${alt ? 'lag schon vor' : ((Date.now() - t0) / 1000).toFixed(0) + ' s'}`);
+  return r;
+}
+
+if (!isMainThread) { const { kopf, gemeinsam, ...teil } = workerData; parentPort.postMessage(weisswasser({ kopf, feld: Object.fromEntries(Object.entries(gemeinsam).map(([f, { a, form }]) => [f, Object.assign(a, { form })])) }, teil)); }
 else if (process.argv[1]?.endsWith('weisswasser.mjs')) {
-  const t0 = Date.now(), r = await verteilt(process.argv[2] ?? 'szurf_test.szurf'), b = packen(r);
-  writeFileSync(process.argv[3] ?? new URL('../public/weisswasser.bin', import.meta.url), b);
-  console.log(`${r.nv} x ${r.nz} x ${r.nt}, ${r.breite.toFixed(1)} m breit, ${(r.t0 * r.perT).toFixed(1)}..${((r.t0 + r.dt * (r.nt - 1)) * r.perT).toFixed(1)} m hinter dem Einschlag, bis ${r.stats.max.toFixed(1)} m hoch, ${r.stats.leer} leere Strahlen, ${(b.length / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  const arg = process.argv.slice(2), ziel = arg.at(-1)?.endsWith('.bin') ? arg.pop() : new URL('../public/weisswasser.bin', import.meta.url), rs = []; if (!arg.length) arg.push('szurf_test.szurf');
+  for (const d of arg) { const r = await aufnahme(d); if (rs.some((x) => x.typ === r.typ)) console.log(`  ${r.typ} gibt es schon, ${d} wird nicht verwendet`); else rs.push(r); }
+  const b = packen(rs); writeFileSync(ziel, b); console.log(`${rs.length} Aufnahme${rs.length > 1 ? 'n' : ''}, ${(b.length / 1e6).toFixed(1)} MB`);
 }
