@@ -126,6 +126,21 @@ function blendSim(sim, s, nu, px, py) {
   for (let i = 0; i < nu; i++) { const a = (j * nu + i) * 2, b = a + nu * 2; px[i] = lerp(px[i], lerp(D[a], D[b], t), w); py[i] = lerp(py[i], lerp(D[a + 1], D[b + 1], t), w); }
 }
 
+// Wellenformen vom echten Riff (public/saint-leu-formen.bin), Längen in Metern
+export function leseFormen(buf) {
+  const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); let o = 4 + n;
+  return h.formen.map((f) => { const m = f.s.length * h.nu * 2, data = Float32Array.from(new Int16Array(buf.slice(o, o + m * 2)), (v) => v / 500); o += m * 2; return { ...f, nu: h.nu, data }; });
+}
+// Dasselbe für eine Form in anderer Größe: Längen wachsen mit q, Zeiten und damit s mit der Wurzel daraus
+// weit: um so viel fliegt die Lippe weiter als gerechnet, heb: um so viel (Anteil der Wandhöhe) bleibt sie beim
+// Einschlag höher, dehn: um so viel länger bleibt die Tube danach offen. 1, 0, 1 = genau wie gerechnet
+function blendRiff(sim, q, { weit = 1, heb = 0, dehn = 1, ab = [-9, -4] }, s, nu, px, py, kOf) {
+  const S = sim.s, r = s / Math.sqrt(q) / (s > 0 ? dehn : 1), end = S[S.length - 1], w = smooth(ab[0], ab[1], r) * (1 - smooth(end - 1.6, end, r)); if (w <= 0) return;
+  const p = clamp(r, S[0], end); let j = 0; while (j < S.length - 2 && S[j + 1] < p) j++;
+  const t = (p - S[j]) / (S[j + 1] - S[j]), D = sim.data; let c = 0; while (kOf[c] < iLip) c++; const kamm = lerp(D[(j * nu + c) * 2], D[(j * nu + nu + c) * 2], t), hoch = heb * sim.H * smooth(-4.5, -1.5, r) * (1 - smooth(0.5, 2.5, r));
+  for (let i = 0; i < nu; i++) { const a = (j * nu + i) * 2, b = a + nu * 2; let x = lerp(D[a], D[b], t); if (x > kamm) x += (weit - 1) * (x - kamm) * smooth(iLip - 1, iLip, kOf[i]); const v = w * (1 - smooth(36, 60, Math.abs(x))); px[i] = lerp(px[i], x * q, v); py[i] = lerp(py[i], (lerp(D[a + 1], D[b + 1], t) + hoch * smooth(iLip - 1.5, iLip + 1, kOf[i]) * (1 - smooth(iBack - 2, iBack + 1, kOf[i]))) * q, v); }
+}
+
 // typen: eigene Sektionstypen statt TYPES, zum Beispiel die eines echten Spots
 export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim = null, only = null, typen = TYPES } = {}) {
   // u-Index -> Spline-Parameter
@@ -152,6 +167,7 @@ export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim =
       px[i] = x; py[i] = y;
     }
     if (sim && types[Math.floor(row / ns)] === typen[sim.type]) blendSim(sim, s, nu, px, py);
+    if (T.sim) blendRiff(T.sim, T.H / T.sim.H, T, s, nu, px, py, kOf);
     const tLip = clamp(1 + s / WAVE.peel / fallTime(T)), bore = boreW(s, T), white = smooth(-0.6, 1.6, s), hit = lipX(T) + 0.5;
     let X0 = px[0];
     for (let i = 0; i < nu; i++) {

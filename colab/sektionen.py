@@ -47,7 +47,10 @@ def ablesen(d, linie):
     ds = np.r_[0, np.hypot(*np.diff(B, axis=0).T)]; V = np.gradient(np.cumsum(ds)) / np.gradient(zeit)      # so schnell läuft die Bruchstelle über Grund
     c = np.sqrt(G * (weich(h, 10) + 0.5 * H)); quer = np.sqrt(np.maximum(V * V - c * c, 0)); nei = weich((hol(d['tiefe'], B + 12 * aussen) - hol(d['tiefe'], B - 12 * aussen)) / 24, 10)
     winkel = np.degrees(np.arctan2(c, quer)); winkel = np.where(V < 0, 180 - winkel, winkel); L0 = G * d['T'] ** 2 / 2 / math.pi
-    return dict(ort=B, bricht=bricht, zeit=zeit, H=H, h=h, V=V, c=c, quer=quer, winkel=winkel, neigung=nei, iribarren=nei / np.sqrt(H / L0), abstand=roh)
+    # Laufrichtung der Welle knapp vor dem Bruch (Grad ab Nord), aus dem Phasengefälle: danach dreht sich im Spiel die Landschaft
+    w = np.exp(1j * 2 * math.pi / d['T'] * d['zeit']); gx, gy = np.gradient(w); kx, ky = (np.conj(w) * gx).imag, (np.conj(w) * gy).imag; k = [np.mean([hol(a, B + s * aussen) for s in (5, 15, 25, 35)], 0) for a in (kx, ky)]
+    v = weich(k[0], 24)[:, None] * f0 + weich(k[1], 24)[:, None] * q0; lauf = np.degrees(np.unwrap(np.arctan2(v[:, 0], v[:, 1])))
+    return dict(ort=B, lauf=lauf, bricht=bricht, zeit=zeit, H=H, h=h, V=V, c=c, quer=quer, winkel=winkel, neigung=nei, iribarren=nei / np.sqrt(H / L0), abstand=roh)
 
 
 # --- Fürs Spiel ---
@@ -71,7 +74,7 @@ def fahrt(r):
     for i, j in zip(g[:-1], g[1:]):
         u = np.concatenate([her[int(b - y0) - 12:int(b - y0) + 13, int(a_ - x0) - 12:int(a_ - x0) + 13].ravel() for a_, b in zip(E[i:j], N[i:j])]); her_ = [round(float((u == k).mean()), 2) for k in range(3)]
         teile.append(dict(art=['weich', 'steil', 'hohl', 'zu'][art[i]], von=round(i * NETZ), bis=round(j * NETZ), H=round(float(H[i:j].mean()), 2), iribarren=round(float(xi[i:j].mean()), 2), tempo=round(float(v[i:j].mean()), 1), gemessen=her_[0], interpoliert=her_[1], geschaetzt=her_[2]))
-    return dict(k=[round(float(a), 3) for a in PEEL / v], ort=[[round(float(a)), round(float(b))] for a, b in zip(E[::5], N[::5])], teile=teile, dauer=round(float(dt.sum()), 1), laenge=round(float(Y[-1])))
+    return dict(k=[round(float(a), 3) for a in PEEL / v], ort=[[round(float(a)), round(float(b))] for a, b in zip(E[::5], N[::5])], lauf=[round(float(a)) for a in hol(r['lauf'])[::5]], teile=teile, dauer=round(float(dt.sum()), 1), laenge=round(float(Y[-1])))
 
 
 if __name__ == '__main__':

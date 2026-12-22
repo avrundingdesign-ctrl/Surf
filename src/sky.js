@@ -51,14 +51,17 @@ vec3 cloudsLite(vec3 d, vec3 c){
   return mix(c, vec3(.92,.90,.88), smoothstep(.46, .72, n) * smoothstep(.03, .25, d.y) * .5);
 }
 vec3 skyFull(vec3 d){
-  vec3 c = coast(d, clouds(d, skyBase(d)));
+  vec3 c = clouds(d, skyBase(d));
+  #ifndef ECHTE_KUESTE
+  c = coast(d, c);
+  #endif
   float s = dot(d, uSun);
   return c + SUNCOL * smoothstep(.99955, .99985, s) * 14.;
 }`;
 
-export function createSky(shared) {
+export function createSky(shared, echteKueste = false) {
   const m = new THREE.ShaderMaterial({
-    uniforms: shared, side: THREE.BackSide, depthWrite: false,
+    uniforms: shared, defines: echteKueste ? { ECHTE_KUESTE: 1 } : {}, side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
     fragmentShader: `varying vec3 vD; ${SKY_GLSL}
       void main(){ vec3 d = normalize(vD); d.y = max(d.y, 0.0005); gl_FragColor = vec4(skyFull(d), 1.);

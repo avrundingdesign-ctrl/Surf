@@ -13,6 +13,7 @@ import { createBoard } from './board.js';
 import { Spray, Trail } from './spray.js';
 import { clamp, WAVE } from './profile.js';
 import { ladeSpot, spotMenue } from './spot.js';
+import { createLand, stelleLand } from './land.js';
 
 const $ = (q) => document.querySelector(q), opt = new URLSearchParams(location.search);
 const canvas = $('#c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: opt.get('msaa') !== '0', powerPreference: 'high-performance' });
@@ -33,7 +34,8 @@ const shared = {
 };
 const water = createWater(wave.P, shared), board = createBoard(), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
-scene.add(createSky(shared), water, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
+const land = spot && createLand(spot.land, shared); if (land) scene.add(land);
+scene.add(createSky(shared, !!spot), water, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
 const rig = new Rig(camera, board);
 
 // --- Ablauf ---
@@ -75,6 +77,7 @@ function advance(dt) {
   rig.update(dt, surfer, cmd, oz, wave.time, external);
   spray.update(dt, surfer, oz); trail.update(dt, surfer, oz);
   shared.uT.value = wave.time; shared.uXt.value = WAVE.c * wave.time; shared.uOz.value = oz; shared.uProg.value = wave.prog; shared.uCoastZ.value = surfer.z;
+  if (land) stelleLand(land, spot.land, wave, surfer.z, oz);
   if (secAt !== oz) { secAt = oz; const t = water.material.uniforms.tS.value; wave.fill(oz, t.image.data); t.needsUpdate = true; }
   shared.uBoard.value.set(surfer.p[0], surfer.p[1], surfer.p[2] - oz); shared.uBoardH.value.fromArray(surfer.h);
   shared.uSpray.value = surfer.air ? 0 : clamp(Math.abs(surfer.side) / 16);

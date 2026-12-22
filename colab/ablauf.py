@@ -1,5 +1,6 @@
 # Ablauf des Testlaufs: Querschnitt brechen lassen, daraus ein Stück Weißwasser in 3D, alles in eine Datei.
 import gzip, json, struct
+if 'xp' not in globals(): from wasser import *          # im Notebook steht wasser.py schon in der Zelle davor
 
 # Riff und Welle je Sektionstyp (Wellenhöhe, Rampe, Wassertiefe auf dem Riff; alles in Vielfachen von h0)
 SEKTION = {

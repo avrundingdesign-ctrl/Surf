@@ -1,6 +1,7 @@
 // Macht aus der Colab-Datei die Wellenform fürs Spiel: node colab/einlesen.mjs szurf_test.szurf
 // Ergebnis: public/welle_colab.bin, im Spiel mit ?welle=colab
-import { readFileSync, writeFileSync } from 'node:fs';
+// node colab/einlesen.mjs --riff liest alle Formen aus daten/formen (colab/riffwellen.py) und schreibt public/saint-leu-formen.bin
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { TYPES, TYPE, WAVE, clamp, lerp, smooth, buildProfile } from '../src/profile.js';
 
@@ -39,18 +40,19 @@ function tube(f, o, nx, ny, nah) {
   return { ...best, rand: umriss(f, o, nx, ny, [i, j - 1]) };
 }
 
-export function wellenform({ kopf, feld }) {
-  const w = kopf.welle, [nt, nx, ny] = feld.f2.form, n = w.n, id = w.typ, T = TYPES[TYPE[id]], P = buildProfile({ only: TYPE[id] }), { nu, ns, sMin, ds } = P;
+// echt: in der wirklichen Größe am Riff statt auf die Wandhöhe des Sektionstyps gebracht
+export function wellenform({ kopf, feld }, echt = false) {
+  const w = kopf.welle, [nt, nx, ny] = feld.f2.form, n = w.n, id = w.typ;
   if (!w.einschlag) throw new Error('In dieser Datei ist die Lippe nicht eingeschlagen');
   // Umrisse holen, in h0, y = 0 ist Ruhewasser
-  const fr = []; let H = 0, tx = null, ts = 0;
+  const fr = []; let H = 0, tx = null, ts = 0, leer = 0;
   for (let k = 0; k < nt; k++) {
     const t = feld.t2[k] - w.einschlag; if (t < -7.5 || t > 1.5) continue;
     const p = umriss(feld.f2, k * nx * ny, nx, ny).map(([x, y]) => [(x + 0.5) / n, (y + 0.5) / n - 1]); let c = 0; p.forEach((q, i) => { if (q[1] > p[c][1]) c = i; });
     let q = p, loop = null;
     if (t > -0.001) {                                                                      // Tube und Außenseite der Lippe zu einer Linie verbinden, der Spritzer davor entfällt
       if (tx === null) { tx = 0; p.forEach((a) => { if (a[1] > 0.12) tx = Math.max(tx, a[0]); }); tx = (tx - 0.2) * n; }
-      const h = tube(feld.f2, k * nx * ny, nx, ny, tx); if (!h || h.size < 0.35 * ts || h.size < 0.006 * n * n) break; ts = Math.max(ts, h.size); tx = h.x + 0.05 * n;
+      const h = tube(feld.f2, k * nx * ny, nx, ny, tx); if (!h || h.size < 0.35 * ts || h.size < 0.006 * n * n) { if (echt && ++leer < 5) continue; break; } leer = 0; ts = Math.max(ts, h.size); tx = h.x + 0.05 * n;
       const r0 = h.rand[0], r1 = h.rand.at(-1); if (Math.hypot(r0[0] - r1[0], r0[1] - r1[1]) > 3) continue;       // Rand nicht geschlossen: Bild auslassen
       loop = h.rand.map(([x, y]) => [(x + 0.5) / n, (y + 0.5) / n - 1]); const e = loop.at(-1); c = 0;
       p.forEach((a, i) => { if (a[0] < e[0] + 0.05 && a[1] > p[c][1]) c = i; }); let i = c; while (i > 0 && p[i][0] < e[0] + 0.06 && p[i][1] > e[1]) i--;
@@ -58,6 +60,7 @@ export function wellenform({ kopf, feld }) {
     }
     fr.push({ t, tx: tx / n, p: q, xc: p[c][0], top: p[c][1], loop }); if (t < 0 && t > -1.5) H = Math.max(H, p[c][1]);
   }
+  const T = echt ? { ...TYPES[TYPE[id]], H: H * kopf.h0 } : TYPES[TYPE[id]], P = buildProfile({ typen: [T] }), { nu, ns, sMin, ds } = P;
   const h0 = T.H / H, sek = Math.sqrt(h0 / WAVE.g), perT = sek * WAVE.peel;                 // Meter und Sekunden je Einheit
   // Bezugspunkt fährt gleichmäßig mit dem Kamm mit
   const fit = fr.filter((f) => f.t < -0.9 && f.t > -4), m = fit.length, mt = fit.reduce((a, f) => a + f.t, 0) / m, mx = fit.reduce((a, f) => a + f.xc, 0) / m, tempo = fit.reduce((a, f) => a + (f.t - mt) * (f.xc - mx), 0) / fit.reduce((a, f) => a + (f.t - mt) ** 2, 0);
@@ -92,10 +95,25 @@ export function wellenform({ kopf, feld }) {
   const tmp = new Float32Array(out.length), pass = (step, n0, n1, stride1, stride0) => { tmp.set(out); for (let a = 0; a < n0; a++) for (let b = step; b < n1 - step; b++) for (let d = 0; d < 2; d++) { const o = (a * stride0 + b * stride1) * 2 + d; out[o] = 0.25 * tmp[o - step * stride1 * 2] + 0.5 * tmp[o] + 0.25 * tmp[o + step * stride1 * 2]; } };
   for (let q = 0; q < 5; q++) { pass(1, M, nu, 1, nu); pass(1, nu, M, nu, 1); }
   for (let q = 0; q < 3; q++) pass(2, nu, M, nu, 1);
-  return { typ: id, h0, tempo: tempo * h0 / sek, s: rows.map((r) => r.s), nu, daten: out, reihen: rows };
+  return { typ: id, h0, tempo: tempo * h0 / sek, s: rows.map((r) => r.s), nu, daten: out, reihen: rows, H: T.H, uTip: P.uTip };
 }
 
-if (process.argv[1]?.endsWith('einlesen.mjs')) {
+// Alle Formen eines Riffs in eine Datei: Kopf als JSON, dahinter je Form [Schnitt][nu][x, y] in Schritten von 2 mm
+export function riffDatei(ordner) {
+  const kopf = [], teile = [], SCHRITT = 0.4;
+  for (const f of readdirSync(ordner).filter((f) => f.endsWith('.szurf')).sort()) {
+    const d = lesen(ordner + '/' + f), w = wellenform(d, true), s = []; for (let q = Math.ceil(w.s[0] / SCHRITT) * SCHRITT; q <= w.s.at(-1); q += SCHRITT) s.push(+q.toFixed(3));
+    const a = new Int16Array(s.length * w.nu * 2); let j = 0, wurf = 0, h = Infinity;
+    s.forEach((q, k) => { while (j < w.s.length - 2 && w.s[j + 1] < q) j++; const t = clamp((q - w.s[j]) / (w.s[j + 1] - w.s[j])); for (let i = 0; i < w.nu * 2; i++) a[k * w.nu * 2 + i] = clamp(lerp(w.daten[j * w.nu * 2 + i], w.daten[(j + 1) * w.nu * 2 + i], t) * 500, -32767, 32767); if (Math.abs(q) < h) { h = Math.abs(q); wurf = a[(k * w.nu + w.uTip) * 2] / 500; } });
+    kopf.push({ name: f.slice(0, -6), ort: d.kopf.ort, H: +w.H.toFixed(3), h0: d.kopf.h0, tempo: +w.tempo.toFixed(2), gemessen: d.kopf.herkunft[0], geschaetzt: d.kopf.herkunft[2], wurf: +wurf.toFixed(2), s }); teile.push(Buffer.from(a.buffer));
+  }
+  const h = Buffer.from(JSON.stringify({ nu: 384, formen: kopf })), pad = Buffer.alloc((4 - (h.length % 4)) % 4, 32), l = Buffer.alloc(4); l.writeUInt32LE(h.length + pad.length); return { kopf, datei: Buffer.concat([l, h, pad, ...teile]) };
+}
+
+if (process.argv[1]?.endsWith('einlesen.mjs') && process.argv[2] === '--riff') {
+  const r = riffDatei(new URL('../daten/formen', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')); for (const f of r.kopf) console.log(`${f.name}: ${f.H.toFixed(1)} m hoch, Lippe trifft ${f.wurf.toFixed(1)} m vor dem Kamm auf, Tempo ${f.tempo} m/s, s ${f.s[0]} bis ${f.s.at(-1)}, Boden ${Math.round(f.gemessen * 100)} % gemessen`);
+  writeFileSync(new URL('../public/saint-leu-formen.bin', import.meta.url), r.datei); console.log(Math.round(r.datei.length / 1000), 'kB');
+} else if (process.argv[1]?.endsWith('einlesen.mjs')) {
   const d = lesen(process.argv[2] ?? 'szurf_test.szurf'), k = d.kopf, w = wellenform(d);
   console.log(`Gerechnet auf ${k.karte}: Welle ${k.welle.sekunden.toFixed(0)} s (Feinheit ${k.welle.n}), Weißwasser ${k.weisswasser ? k.weisswasser.sekunden.toFixed(0) + ' s (Feinheit ' + k.weisswasser.n + ')' : 'fehlt'}`, k.probe ?? '');
   console.log(`${w.typ}: Wassertiefe ${w.h0.toFixed(1)} m, Tempo ${w.tempo.toFixed(1)} m/s, s von ${w.s[0].toFixed(1)} bis ${w.s.at(-1).toFixed(1)} m, ${w.s.length} Schnitte`);
