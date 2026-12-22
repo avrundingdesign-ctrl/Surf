@@ -2,12 +2,13 @@
 import { ride } from './ride.mjs';
 import { TUNE } from '../src/surfer.js';
 import { Autopilot } from '../src/autopilot.js';
-import { BOARDS, BOARD_IDS, rideValues, holdAt, dragRatio } from '../src/boards.js';
+import { BOARDS, BOARD_IDS as ALL, rideValues, holdAt, dragRatio } from '../src/boards.js';
 
+const BOARD_IDS = ALL.filter((id) => !BOARDS[id].trial);      // Versuchsbretter haben eigene Prüfungen
 let bad = 0;
 const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };
-const T = Object.fromEntries(BOARD_IDS.map((id) => [id, rideValues(BOARDS[id])])), { shortboard: S, fish: F, longboard: L } = T;
-const f = (x, n = 1) => x.toFixed(n), all3 = (g) => BOARD_IDS.map((id) => g(T[id], id)).join(' / ');
+const T = Object.fromEntries(BOARD_IDS.map((id) => [id, rideValues(BOARDS[id])])), S = T.shortboard;
+const f = (x, n = 1) => x.toFixed(n);
 
 console.log('--- Formeln ---');
 // Diese Zahlen standen vor den Brettern fest im Spiel. Das Shortboard muss sie genau treffen.
@@ -58,6 +59,8 @@ check('Mit Tritt (Strg antippen) bricht auch das Shortboard aus', tapped.shortbo
 const back = ['shortboard', 'fish'].map((id) => tapped[id].loose - tapped[id].end);
 check('Nach dem Loslassen greift das Heck wieder', back.every((t) => t > 0 && t < 0.35) && ['shortboard', 'fish'].every((id) => tapped[id].s.status === 'ride'), back.map((t) => f(t, 2)).join(' / ') + ' s');
 check('Das Rutschen bleibt unter 60 Grad', BOARD_IDS.every((id) => tapped[id].slip < 0.87), BOARD_IDS.map((id) => f(Math.asin(Math.min(1, tapped[id].slip)) * 57.3, 0)).join(' / ') + ' Grad');
+const fat = move('fishdick', 11, hard(1, false)), tf = rideValues(BOARDS.fishdick);
+check('Fish 3× dick: rutscht nicht mehr von selbst, bei Tempo weitere Bögen, trägt früher', !fat.skid && tf.carveG < T.fish.carveG * 0.8 && tf.slowV < T.fish.slowV * 0.6, `Querkraft ${f(tf.carveG)} statt ${f(T.fish.carveG)} m/s², ${f(tf.measured.vol * 1000, 0)} Liter`);
 const spin = per((id) => move(id, 8, () => ({ steer: 1, back: true })).turn);
 check('Longboard braucht länger zum Umdrehen', spin.longboard > spin.shortboard * 1.25 && spin.longboard < 2, BOARD_IDS.map((id) => f(spin[id], 2)).join(' / ') + ' s bis quer');
 const edge = per((id) => { const r = move(id, 8, () => ({ steer: 1 }), 0.15); return r.s.lean; });
@@ -81,10 +84,10 @@ function human(seed) {
     return cur;
   };
 }
-for (const id of BOARD_IDS) {
+for (const id of ALL) {
   const w = [1, 3, 5, 7, 9, 12, 13, 16].map((seed) => ride(60, human(seed), { seed, board: BOARDS[id] })), t = w.map((r) => r.t).sort((a, b) => a - b);
   const sum = (k) => w.reduce((n, r) => n + r.s[k], 0);
-  check(`${BOARDS[id].name}: mit menschlicher Reaktionszeit fahrbar`, t[3] > 45 && sum('cutbacks') >= 16, `${t.map((x) => f(x, 0)).join(' ')} s, ${sum('cutbacks')} Cutbacks, ${sum('airs')} Airs, ${sum('slides')} Rutscher`);
+  check(`${BOARDS[id].name}: mit menschlicher Reaktionszeit fahrbar`, t[3] > (BOARDS[id].trial ? 35 : 45) && sum('cutbacks') >= 16, `${t.map((x) => f(x, 0)).join(' ')} s, ${sum('cutbacks')} Cutbacks, ${sum('airs')} Airs, ${sum('slides')} Rutscher`);
   if (id === 'shortboard') check('Shortboard rutscht im normalen Fahren nie von selbst', sum('slides') === 0, sum('slides') + ' Rutscher');
   const rows = w.flatMap((r) => r.rows);
   check(`${BOARDS[id].name}: keine unmöglichen Werte`, rows.every((r) => Number.isFinite(r.x + r.y + r.w + r.load) && r.w < 20 && r.y > -1.5 && r.y < 8), `max ${f(rows.reduce((m, r) => Math.max(m, r.w), 0))} m/s`);

@@ -39,6 +39,11 @@ export const BOARDS = {
     look: { base: '#e8d3a6', nose: '#8c2f2a', band: '#f4efe4', pad: false },
   },
 };
+// Versuch: derselbe Fish, nur dreimal so dick. Zeigt, was allein die Dicke ausmacht
+BOARDS.fishdick = {
+  ...BOARDS.fish, name: 'Fish 3× dick', text: 'Derselbe Fish mit 100 Litern. Trägt sofort, kommt aber kaum auf die Kante.', thick: BOARDS.fish.thick * 3, trial: true,
+  look: { base: '#f0e6cf', nose: '#d9772b', band: '#2f8f86', pad: false },
+};
 export const BOARD_IDS = Object.keys(BOARDS);
 
 // --- Form: dieselben Kurven für Physik, Modell und Menübild ---
