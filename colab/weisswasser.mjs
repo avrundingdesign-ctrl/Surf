@@ -9,6 +9,7 @@
 //   G  Gischt:       [t, 160]   x, y, z in mm, Geschwindigkeit in 1/500 m/s, y = 0 heißt leer
 //   D  Oberfläche:   [v, z, t]  Abstand von der Linie, Schaum, Sonne, offener Himmel   je 0..255
 //   N  Richtung:     [v, z, t]  Normale x, y, z und Deckung                            je 0..255
+// D und N liegen gepackt in der Datei, siehe src/wwformat.js
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { deserialize, serialize } from 'node:v8';
 import { gzipSync } from 'node:zlib';
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { lesen } from './einlesen.mjs';
+import { packeFelder } from '../src/wwformat.js';
 import { WAVE, TYPES, TYPE, lipX, clamp, lerp, smooth } from '../src/profile.js';
 
 const SONNE = (() => { const v = [-0.50, 0.40, -0.77], l = Math.hypot(...v); return v.map((a) => a / l); })();   // wie SUN in src/sky.js
@@ -58,7 +60,7 @@ export function weisswasser({ kopf, feld }, { nv = 112, von = 0, bis = Infinity 
       for (let e = AUS / m; e >= -INNEN / m; e -= step) { const f = at(V, px + dx * e - 0.5, py + dy * e - 0.5, k); if (f > 128) { d = e + step * (e >= AUS / m ? 0 : (f - 128) / (f - last || 1)); break; } last = f; }
       if (d <= -INNEN / m + 0.01) stats.leer++; H[v * nz + k] = d;
     }
-    const dv = Math.hypot(L[nv >> 1][0] - L[(nv >> 1) - 1][0], L[nv >> 1][1] - L[(nv >> 1) - 1][1]) || 1; glatt(H, nv, nz, dv);
+    const dv = Math.hypot(L[nv >> 1][0] - L[(nv >> 1) - 1][0], L[nv >> 1][1] - L[(nv >> 1) - 1][1]) || 1; glatt(H, nv, nz, dv); const berg = new Float32Array(nv * nz);      // 1 oben am Schaumberg, 0 im flachen Schaum davor
     // Punkte, Richtung aus den Nachbarn
     const P = (v, k) => { const l = L[clamp(v, 0, nv - 1)], d = H[clamp(v, 0, nv - 1) * nz + wrap(k)]; return [l[0] + l[2] * d - 0.5, l[1] + l[3] * d - 0.5, k]; };
     for (let v = 0; v < nv; v++) {
@@ -72,12 +74,15 @@ export function weisswasser({ kopf, feld }, { nv = 112, von = 0, bis = Infinity 
         let frei = 0, sum = 0; for (const [hx, hy, hz] of KUGEL) { const c = hx * g[0] + hy * g[1] + hz * g[2]; if (c < 0.05) continue; let hit = 1; for (let e = 1.8; e < 13; e *= 1.45) { const f = at(V, X + hx * e, Y + hy * e, k + hz * e); if (f > 128) { hit = 0.7 * Math.min(1, e / 13); break; } } const gw = c * (0.45 + 0.55 * Math.max(0, hy)); sum += gw; frei += gw * hit; }
         // Sonne: durch wie viel Wasser muss sie bis hierher
         let dick = 0; for (let e = 1.6; e < 60; e += 1.2) { const Yy = Y + SONNE[1] * e; if (Yy > ny) break; dick += Math.max(0, at(V, X + SONNE[0] * e, Yy, k + SONNE[2] * e) - 60) / 195 * 1.2 * m; }
-        const hoch = (Y - boden + 0.5) * m, p = ((q * nz + k) * nv + v) * 4, deck = rand * clamp(Math.max((sch / 255) * 1.4, X > (a + b) / 2 ? 0.75 * smooth(0.25, 0.7, hoch) * smooth(0.2, 0.55, t) : 0));
+        // Vor dem Einschlag gibt es kein Spritzwasser, danach steigt es erst auf. Sonst klebt Schaum an der fallenden Lippe. „weich“ schäumt von oben herunter, da gilt das nicht
+        const hoch = (Y - boden + 0.5) * m, p = ((q * nz + k) * nv + v) * 4, steigt = W.typ === 'weich' ? 1 : smooth(0.9 + 5 * t, 0.3 + 5 * t, hoch), deck = rand * steigt * clamp(Math.max((sch / 255) * 1.4, X > (a + b) / 2 ? 0.75 * smooth(0.25, 0.7, hoch) * smooth(0.2, 0.55, t) : 0));
         D[p] = clamp((H[v * nz + k] * m + INNEN) / (AUS + INNEN)) * 255; D[p + 1] = sch; D[p + 2] = 255 * Math.exp(-dick * 0.9); D[p + 3] = 255 * (frei / (sum || 1));
         Q[p] = 127.5 + 127 * g[0]; Q[p + 1] = 127.5 + 127 * g[1]; Q[p + 2] = 127.5 + 127 * g[2]; Q[p + 3] = 255 * deck;
-        stats.max = Math.max(stats.max, hoch);
+        stats.max = Math.max(stats.max, hoch); berg[k * nv + v] = smooth(0.35, 0.9, hoch);
       }
     }
+    // Löcher in der Deckung, die ringsum Schaum haben, schließen: Dort ist das Wasser nur kurz klar, durchsehen kann man nicht. Kleine klare Flecken werden trüb. Der flache Schaum vorn behält seine Lücken
+    const o = q * nv * nz * 4; schliessen(Q, o + 3, nv, nz, dv, 0.8 / m, 1, berg); schliessen(D, o + 1, nv, nz, dv, 0.8 / m, 0.75, berg);
   }
   return { nv, nz, nt, ng: NG, breite: nz * m, m, perT, t0: tt[0], dt: (tt.at(-1) - tt[0]) / (nt - 1), typ: W.typ, kamm: kamm * h0, C, G, D, N: Q, stats, tempo, x0 };
 }
@@ -106,7 +111,9 @@ function schaumbereich({ weisswasser: w, welle: W }, feld, tempo, x0) {
     let c = 0, a = 0, b = nx - 1; while ((c += z[a]) < sum * 0.004) a++; c = 0; while ((c += z[b]) < sum * 0.004) b--; A.push(ort(a)); B.push(ort(b));
   }
   const ruhig = (X, f) => { let Y = X.map((_, i) => { let v = X[i]; for (let k = -5; k <= 5; k++) v = f(v, X[clamp(i + k, 0, nt - 1)]); return v; }); for (let p = 0; p < 14; p++) Y = Y.map((v, i) => 0.25 * Y[Math.max(0, i - 1)] + 0.5 * v + 0.25 * Y[Math.min(nt - 1, i + 1)]); return Y; };
-  return [ruhig(A, Math.min), ruhig(B, Math.max)];
+  // Das Rechengebiet rückt ruckweise nach. Reicht der Schaum hinten bis an seinen Rand, folgt die Linie einer ruhigen Grenze davor, sonst springt sie bei jedem Ruck um 2,6 m
+  const rand = ruhig(A.map((_, q) => 2.5 / n + (feld.x3?.[q] ?? w.x0) - x0 - tempo * (feld.t3[q] - W.einschlag) + 2.2 / 5.3), Math.max);
+  return [ruhig(A, Math.min).map((v, q) => Math.max(v, rand[q])), ruhig(B, Math.max)];
 }
 
 // Zusammenhängendes Wasser behalten, einzelne Tropfen entfernen (die fliegen als Gischt)
@@ -126,6 +133,17 @@ function glatt(H, nv, nz, dv) {
   for (let i = 0; i < 9; i++) lauf((x, y, d) => Math.max(x, y - 2.2 * d));
   for (let i = 0; i < 9; i++) lauf((x, y, d) => Math.min(x, y + 1.3 * d));
   for (let i = 0; i < 1; i++) { T.set(H); for (let v = 0; v < nv; v++) for (let k = 0; k < nz; k++) { const g = (a, b) => T[clamp(v + a, 0, nv - 1) * nz + ((k + b + nz) % nz)]; H[v * nz + k] = 0.36 * g(0, 0) + 0.12 * (g(1, 0) + g(-1, 0) + g(0, 1) + g(0, -1)) + 0.04 * (g(1, 1) + g(1, -1) + g(-1, 1) + g(-1, -1)); } }
+}
+
+// Füllt Lücken bis zum doppelten Radius R (Zellen), ohne den äußeren Rand zu verschieben: erst das Größte, dann das Kleinste der Umgebung. dv = Abstand in v
+function schliessen(F, o, nv, nz, dv, R, k, wo) {
+  const a = Math.floor(R / dv), halb = Array.from({ length: 2 * a + 1 }, (_, i) => Math.floor(Math.sqrt(R * R - ((i - a) * dv) ** 2)));      // Breite der Umgebung in z je Abstand in v
+  const lauf = (X, f) => {                                                             // Größtes über 1, 2, 4, 8 Zellen in z vorab, dann reichen zwei Blicke je Zeile
+    const M = [X]; for (let w = 1; 2 * w <= 2 * halb[a] + 1; w *= 2) { const V = M.at(-1), Y = new Float32Array(X.length); for (let z = 0; z < nz; z++) for (let v = 0; v < nv; v++) Y[z * nv + v] = f(V[z * nv + v], V[((z + w) % nz) * nv + v]); M.push(Y); }
+    const blick = halb.map((h) => { const e = Math.floor(Math.log2(2 * h + 1)); return [M[e], -h, h + 1 - 2 ** e]; }), Y = new Float32Array(X.length);
+    for (let z = 0; z < nz; z++) { const zz = blick.map(([V, p, q]) => [V, ((z + p + nz) % nz) * nv, ((z + q + nz) % nz) * nv]); for (let v = 0; v < nv; v++) { let w = X[z * nv + v]; for (let i = Math.max(0, a - v); i <= Math.min(2 * a, nv - 1 - v + a); i++) { const [V, p, q] = zz[i], u = v + i - a; w = f(w, f(V[p + u], V[q + u])); } Y[z * nv + v] = w; } }
+    return Y; };
+  let X = new Float32Array(nv * nz); for (let i = 0; i < X.length; i++) X[i] = F[o + i * 4]; X = lauf(lauf(X, Math.max), Math.min); for (let i = 0; i < X.length; i++) F[o + i * 4] += Math.max(0, X[i] * k - F[o + i * 4]) * wo[i];
 }
 
 // Ruhige Linie über das Weißwasser: gemitteltes Wasser, Höhlen kleiner als R geschlossen, geglättet, gleichmäßig unterteilt
@@ -163,7 +181,7 @@ export function packen(rs) {
     }
   }
   const h = Buffer.from(JSON.stringify({ nv, nz, nt: ab, ng, AUS, INNEN, aufnahmen })), l = Buffer.alloc(4), pad = Buffer.alloc((4 - (h.length % 4)) % 4, 32); l.writeUInt32LE(h.length + pad.length);
-  return gzipSync(Buffer.concat([l, h, pad, ...['C', 'G', 'D', 'N'].flatMap((f) => teile[f].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)))]), { level: 9 });
+  const roh = (f) => Buffer.concat(teile[f].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength))); return gzipSync(Buffer.concat([l, h, pad, roh('C'), roh('G'), packeFelder(roh('D'), roh('N'), nv, nz, ab)]), { level: 9 });
 }
 
 // Die Zeitpunkte sind unabhängig voneinander und laufen auf mehreren Kernen. Alle lesen dieselben Daten aus gemeinsamem Speicher

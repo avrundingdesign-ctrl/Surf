@@ -38,7 +38,7 @@ vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){
   a.z = mix(a.z, a.x, uSee * (1. - smoothstep(-20., -5., a.x)));
   vec3 p = vec3(a.xy, z); vec2 n = normalize(b.xy + 1e-5);
   float d = chop(vec2(a.z + uVor + uXt, z + uOz));
-  float tief = uWeiss * b.w * smoothstep(-.5, 2., s) * (1. - smoothstep(26., 44., s)) * smoothstep(-5., -1., a.x); p.y *= 1. - .74 * tief;      // liegt das 3D-Weißwasser darüber, macht die alte Walze Platz
+  float tief = uWeiss * b.w * smoothstep(-.5, 2., s) * (1. - smoothstep(26., 44., s)) * smoothstep(-5., -1., a.x); p.y *= 1. - mix(.74, .97, smoothstep(.5, 2.5, a.x)) * tief;      // liegt das 3D-Weißwasser darüber, macht die alte Walze Platz, vorn ganz: dort ist die Simulation flacher
   if (b.w > .02){
     vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9, (z + uOz) * .75);
     d += b.w * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42) * (1. - .8 * tief);

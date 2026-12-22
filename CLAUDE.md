@@ -18,7 +18,7 @@ Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in 
 - Bezugssystem der Welle: x zum Strand, y nach oben, gefahren wird nach -z. `s` = Meter bis zum Einschlag der Lippe, 0 ist der Einschlag, positiv dahinter
 - `profile.js` baut die Wellentabelle je Sektionstyp, `wave.js` ist die Wasseroberfläche für die Physik, `water.js` rechnet **dieselben Formeln** im Shader. Beides immer zusammen ändern
 - `surfer.js` Physik, `autopilot.js` fährt für Startbild und Tests, `rig.js` Kamera und Körper, `spray.js` Gischt, `sky.js`, `audio.js`, `input.js`
-- `weisswasser.js`: 3D-Weißwasser aus der Simulation. Zeit wird zu Ort: Die Stelle z zeigt das Bild zur Zeit t = s / perT. Jeder Sektionstyp nimmt seine eigene Aufnahme, fehlt sie, springt „hohl" ein
+- `weisswasser.js`: 3D-Weißwasser aus der Simulation. Zeit wird zu Ort: Die Stelle z zeigt das Bild zur Zeit t = s / perT. Jeder Sektionstyp nimmt seine eigene Aufnahme, fehlt sie, springt „hohl" ein. `wwformat.js` packt und liest die Datei
 - `spot.js` (Sektionen aus 54 gerechneten Swells, `PASSUNG` = bewusste Abweichungen, damit die Tube fahrbar ist): Saint-Leu, eigene Sektionstypen je Swell statt `TYPES`. `land.js`: Küste, Ort, Berge
 - `boards.js` rechnet Fahrwerte aus den Maßen, `boardmenu.js` ist die Auswahl
 - Tests: `ride.mjs` Übungswelle, `spot.mjs` alle 54 Swells von Saint-Leu, `boards.mjs` die Bretter
@@ -28,8 +28,8 @@ Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in 
 Nur zum Vorausberechnen, das Spiel selbst läuft lokal. Der Nutzer hat Colab Pro und startet die Notebooks selbst.
 
 - `colab/szurf_voll.ipynb`: Weißwasser je Sektion, gebaut von `bauen_voll.py` aus `wasser.py`, `ablauf.py`, `voll.py`, `bilder.py`. Notebook nie von Hand ändern, sondern neu bauen
-- Gemessen auf einer T4: „hohl" in Feinheit 64 dauerte 29 Minuten. Standard ist jetzt 48, geschätzt 10 bis 15 Minuten. Der Rechner darf dabei nicht in den Standby gehen
-- Ergebnis einbauen: `node colab/weisswasser.mjs szurf_voll_hohl.szurf szurf_voll_steil.szurf szurf_voll_zu.szurf szurf_voll_weich.szurf` schreibt `public/weisswasser.bin`. Danach `weisspruefen.mjs`, Bilder aller vier Sektionen und der Übergänge
+- Gemessen auf einer T4: Feinheit 48 (Standard) 7 bis 8 Minuten je Sektion, Feinheit 64 bei „hohl" 29 Minuten. Der Rechner darf dabei nicht in den Standby gehen
+- Ergebnis einbauen: `node colab/weisswasser.mjs szurf_voll_hohl.szurf szurf_voll_steil.szurf szurf_voll_zu.szurf szurf_voll_weich.szurf` schreibt `public/weisswasser.bin`. Danach `weisspruefen.mjs`, Bilder aller vier Sektionen und der Übergänge. Der Umrechner greift an drei Stellen ein, das ist nicht simuliert: Löcher oben am Schaumberg werden geschlossen, vor dem Einschlag gibt es kein Spritzwasser, die Linie hinten folgt einer geglätteten Grenze
 - `colab/szurf_saintleu.ipynb`: Swells über dem Riff, ist gelaufen und eingebaut
 
 Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Leu von Shom, IGN und Copernicus). Zum Spielen und Entwickeln nicht nötig, nur um Boden, Land und Wellenformen neu zu berechnen.
@@ -49,4 +49,6 @@ Saint-Leu, Surfbretter und 3D-Weißwasser sind auf `main` zusammengeführt. Die 
 - Die Bretter warten auf seine Rückmeldung vom Probefahren. „Fish 3× dick" ist ein Versuch und kommt vielleicht wieder raus
 - Alle Bretter sind in Saint-Leu mit dem Autopiloten auf neun Swells gefahren, ohne Sprünge und ähnlich weit wie das Shortboard. Von Hand ist das noch nicht probiert
 
-Offen: volle Colab-Aufnahmen für das Weißwasser (bisher dient die Aufnahme „hohl" aus dem Testlauf für alle Sektionen), eigenes Brett des Nutzers, Arme und Füße, besserer Ton, seltenes ruckartiges Aufsetzen in `src/surfer.js` (2 von 216 Testfahrten). Ungeprüft: Ton, Vollbild mit Tastatursperre, alles auf dem Mac. Bekannt: Der Schaum wirkt ganz nah eher wie Schnee oder Fels.
+Seit 23.12.2026 hat jede Sektion ihre eigene Weißwasser-Aufnahme in Feinheit 48. Das neue Aussehen hat der Nutzer noch nicht abgenommen.
+
+Offen: eigenes Brett des Nutzers, Arme und Füße, besserer Ton, seltenes ruckartiges Aufsetzen in `src/surfer.js` (2 von 216 Testfahrten). Ungeprüft: Ton, Vollbild mit Tastatursperre, alles auf dem Mac. Bekannt: Der Schaum wirkt ganz nah eher wie Schnee oder Fels.

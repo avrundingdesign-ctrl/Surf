@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { TYPES, TYPE, lipX, clamp } from './profile.js';
 import { WAVE_GLSL } from './water.js';
 import { SKY_GLSL } from './sky.js';
+import { leseFelder } from './wwformat.js';
 
 // Nur das Nachschlagen der Sektion aus der Wasseroberfläche, für die Bildpunkte
 const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg, uEnde;\n${WAVE_GLSL.match(/#define SECN.*\n#define SECZ.*\n/)[0]}${WAVE_GLSL.match(/void sec\([\s\S]*?\n\}/)[0]}`;
@@ -20,7 +21,7 @@ export async function ladeWeisswasser(url = 'weisswasser.bin') {
   const r = await fetch(url).catch(() => null); if (!r?.ok || r.headers.get('content-type')?.includes('html')) return null;
   let b = await r.arrayBuffer(); if (new Uint8Array(b, 0, 2)[0] === 0x1f) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(b).getUint32(0, true), k = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), a = k.nv * k.nt * 4, c = k.nv * k.nz * k.nt * 4; let o = 4 + n;                      // nt zählt alle Aufnahmen zusammen, sie liegen in der Zeit hintereinander
-  const C = new Float32Array(b, o, a); o += a * 4; const G = new Int16Array(b, o, k.nt * k.ng * 6); o += G.byteLength; const D = new Uint8Array(b, o, c); o += c; return { ...k, C, G, D, N: new Uint8Array(b, o, c) };
+  const C = new Float32Array(b, o, a); o += a * 4; const G = new Int16Array(b, o, k.nt * k.ng * 6); o += G.byteLength; return { ...k, C, G, ...leseFelder(new Uint8Array(b, o, c * 2), k.nv, k.nz, k.nt) };
 }
 
 // Kachelbares Feinrelief: Knubbel in fünf Größen. rg = Steigung, b = Höhe, a = Lücken zwischen den Knubbeln
