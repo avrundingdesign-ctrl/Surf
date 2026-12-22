@@ -134,23 +134,36 @@ addEventListener('resize', resize); resize();
 addEventListener('beforeunload', (e) => { if (mode === 'ride' && !opt.has('fenster')) e.preventDefault(); });   // Strg+W aus Versehen: erst nachfragen
 // Senkt die Auflösung nur, wenn das wirklich hilft. Ist die Bildrate von außen gedeckelt
 // (Energiesparmodus, 30-Hz-Anzeige), bleibt das Bild scharf.
+// Die Grafikkarte misst selbst, wie lange sie an einem Bild arbeitet (load.gpu). Nur wo der Browser das nicht kann, wird geraten.
+const gl = renderer.getContext(), uhr = gl.getExtension('EXT_disjoint_timer_query_webgl2'); let frage = null;
+function zeichne() {
+  const neu = uhr && !frage; if (neu) { frage = gl.createQuery(); gl.beginQuery(uhr.TIME_ELAPSED_EXT, frage); }
+  renderer.render(scene, camera);
+  if (neu) gl.endQuery(uhr.TIME_ELAPSED_EXT);
+  else if (frage && gl.getQueryParameter(frage, gl.QUERY_RESULT_AVAILABLE)) { const t = gl.getQueryParameter(frage, gl.QUERY_RESULT) / 1e6; if (t > 0 && !gl.getParameter(uhr.GPU_DISJOINT_EXT)) load.gpu = load.gpu ? load.gpu + (t - load.gpu) * 0.15 : t; gl.deleteQuery(frage); frage = null; }
+}
 function adapt(ms) {
   if (!auto || document.hidden || load.fixed) return;
   load.t += ms; if (++load.n < 45) return;
   const avg = load.t / load.n; load.t = load.n = 0;
+  if (load.gpu) {
+    if (avg > 17.6 && load.gpu > 10 && scale > 0.5) { load.max = scale - 0.03; scale = Math.max(0.5, scale * 0.9); load.good = 0; resize(); }
+    else if (mode !== 'ride' && avg < 17.5 && load.gpu < 9 && ++load.good > 3 && scale + 0.05 <= load.max) { scale += 0.05; load.good = 0; resize(); }
+    return;
+  }
   if (load.before) {                                    // hat die letzte Senkung etwas gebracht?
-    const helped = avg < load.before * 0.94 || avg < 17.1; load.before = 0;
+    const helped = avg < load.before * 0.94; load.before = 0;
     if (!helped && ++load.tried >= 2) { scale = load.start; load.fixed = true; resize(); return; }
     if (helped) load.tried = 0;
   }
-  if (avg > 17.6 && scale > 0.5) { if (!load.tried) load.start = scale; load.before = avg; load.max = scale - 0.03; scale = Math.max(0.5, scale * 0.88); load.good = 0; resize(); }
+  if (avg > 19 && scale > 0.5) { if (!load.tried) load.start = scale; load.before = avg; load.max = scale - 0.03; scale = Math.max(0.5, scale * 0.88); load.good = 0; resize(); }
   else if (mode !== 'ride' && avg < 17.5 && ++load.good > 3 && scale + 0.05 <= load.max) { scale += 0.05; load.good = 0; resize(); }
 }
 if (opt.has('fps')) $('#fps').style.display = 'block';
 function frame(now) {
   const ms = now - last; last = now;
   if (ms < 200) { advance(Math.min(ms / 1000, 0.05)); adapt(ms); }
-  renderer.render(scene, camera);
+  zeichne();
   frames++; if (now - fpsT > 500) { $('#fps').textContent = `${Math.round((frames * 1000) / (now - fpsT))} fps  ${renderer.domElement.width}x${renderer.domElement.height}`; window.__fps = (frames * 1000) / (now - fpsT); frames = 0; fpsT = now; }
   if (!window.__szurf.manual) requestAnimationFrame(frame);
 }
