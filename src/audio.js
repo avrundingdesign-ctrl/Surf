@@ -13,7 +13,7 @@ export class Sound {
   update(s, yaw, on) {
     if (!this.ctx) return;
     this.master.gain.setTargetAtTime(on && !this.mute ? 0.55 : 0, this.ctx.currentTime, 0.15);
-    const near = Math.exp(-Math.max(0, -s.f.s) / 13), pan = Math.sin(Math.PI - yaw) * 0.8, under = s.status === 'wipeout';
+    const near = Math.exp(-Math.max(0, -s.f.s) / 13), pan = Math.sin(Math.PI - yaw) * 0.8, under = s.status === 'wipeout' || s.tief > 0.5;
     this.set(this.roar, 0.55 + near * 1.1, under ? 120 : 170 + near * 260, pan);
     this.set(this.wash, under ? 0 : near * 0.34 + s.f.white * 0.5, 700 + near * 700, pan);
     const side = Math.abs(s.side), wet = s.air || under ? 0 : 1;

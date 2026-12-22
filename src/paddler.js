@@ -59,6 +59,8 @@ export class Paddler {
     if (neu || this.u === null || x > 13 || x < -11) this.u = x > 13 ? this.suche(x, s, mx, 3, P.uFace) : x < -11 ? this.suche(x, s, mx, P.uTip, P.nu - 4) : this.oben(x, s, mx);
     this.f = W.frame(this.u, z);
   }
+  // so viel Schaum liegt hier auf dem Wasser, 0 bis 1 (Tabelle A, wie im Shader)
+  teppich() { if (this.u === null) return 0; const P = this.wave.P, f = this.f, j = clamp(Math.round((f.s - P.sMin) / P.ds), 0, P.ns - 1), t = this.wave.typeAt(this.z); return P.A[((t * P.ns + j) * P.nu + Math.round(clamp(this.u, 0, P.nu - 1))) * 4 + 3]; }
   suche(x, s, mx, lo, hi) { const W = this.wave, o = [0, 0]; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; W.profile(m, s, mx, o); o[0] > x ? (lo = m) : (hi = m); } return (lo + hi) / 2; }
   // oberste Fläche über x
   oben(x, s, mx) {
@@ -68,7 +70,8 @@ export class Paddler {
   }
 
   lage(dt = 0) {
-    const f = this.f; this.h = tangent([Math.cos(this.psi), 0, Math.sin(this.psi)], f.n); this.right = cross(this.h, f.n); this.nb = f.n;
+    const f = this.f; const k = Math.cos(this.psi); this.h = tangent([-f.up[0] * k, -f.up[1] * k, Math.sin(this.psi)], f.n);      // dem Hang nach, auch an der Senkrechten
+    this.right = cross(this.h, f.n); this.nb = f.n;
     this.weich = this.zustand === 'unten' || this.zustand === 'tauchen' ? 0.6 : Math.max(0, (this.weich || 0) - dt);
     // Beim Untertauchen und Auftauchen wechselt die Fläche über einem, etwa von der Wand unter die Lippe. Die Höhe folgt dann nur so schnell, wie man sinkt
     const ziel = lerp(f.y, Math.min(f.y, -0.85), smooth(0, 1, this.tief)), weit = this.weich > 0 && this.p ? 10 * dt : 99; this.p = [this.x, (this.p?.[1] ?? ziel) + clamp(ziel - (this.p?.[1] ?? ziel), -weit, weit), this.z];
@@ -166,7 +169,7 @@ export class Paddler {
     if (!unter && this.u !== null) { const vx = this.v[0] - f.pt[0] - f.pz[0] * this.v[2], vy = this.v[1] - f.pt[1] - f.pz[1] * this.v[2]; this.u = clamp(this.u + (vx * f.up[0] + vy * f.up[1]) / Math.max(f.lu, 0.0015) * dt, 3, W.P.nu - 5); }
     this.x += dx; this.z += dz;
     // Gerafftes Vorankommen am Riff. Der Abstand zur Bruchlinie ändert sich dabei nicht
-    const mehr = (L.vorankommen(this.x, this.z, e) - 1) * dz; if (mehr && !unter) { const s0 = W.sAt(this.z); this.z = clamp(this.z + mehr, W.ende - 72, 30); this.x -= L.jeS * (W.sAt(this.z) - s0); }
+    const mehr = (L.vorankommen(this.x, this.z, e) - 1) * dz; if (mehr && !unter) { const s0 = W.sRoh(this.z); this.z = clamp(this.z + mehr, W.ende - 72, 30); this.x -= L.jeS * (W.sRoh(this.z) - s0); }
     if (unter) { this.u = null; this.flaeche(true); return; }
     this.flaeche(false); const q = this.f; if (this.u !== null && Math.abs(this.x) < 13) this.x = q.x;                          // nah am Kamm gibt die Fläche den Ort vor
     const vn = dot(this.v, q.n) - dot(q.pt, q.n); this.v = add(this.v, q.n, -vn);

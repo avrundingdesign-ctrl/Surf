@@ -57,7 +57,7 @@ export class PaddelPilot {
     const o = { a: false, d: false, sitz: false, tauch: false, auf: false }, L = p.lineup, W = p.wave, e = p.e, c = WAVE.c; this.t += dt; this.taste = Math.max(0, this.taste - dt);
     if (p.zustand === 'unten') { if (this.startet) { this.startet = false; this.fehl++; } return o; }             // beim nächsten Mal weiter draußen warten
     // Kommt Schaum oder eine steile Wand? Kurz vorher runter, dahinter wieder hoch
-    const n = L.kommt(p.x), x = p.x > -9 ? p.x : 99, s = p.f.s, da = (x - (s > 1 ? 8.5 : 2.2)) / (c + 1), dann = s + da * WAVE.peel, gefahr = dann > -7 && x < 40;
+    const n = L.kommt(p.x), x = p.x > -9 ? p.x : 99, s = p.f.s, da = (x - (s > 1 ? 8.5 : 2.2)) / (c + 1), dann = p.z < W.ende - 15 ? -99 : s + da * WAVE.peel, gefahr = dann > -7 && x < 40;
     if (this.unten) { if (p.x < -3.5 || p.x > 40) this.unten = false; }
     else if (this.tauchen && gefahr && da < this.vorlauf * (p.rolle ? 1.35 : 1) && x > -2 && !p.gleitet && !p.sperre && !this.startet) this.unten = true;
     if (this.unten) { o.tauch = true; return o; }
@@ -68,7 +68,7 @@ export class PaddelPilot {
     let ziel;                                                                 // Blickrichtung, 0 = zum Strand
     if (this.startet) { ziel = -this.winkel; if (p.gleitT > this.auf) { o.auf = true; return o; } if (p.x > 32 && Math.abs(dreh(ziel - p.psi)) < 0.12) return o; }
     else {
-      const eZiel = oben ? eStart : this.weg === 'aussen' ? -33 : 16, k = (W.sAt(p.z + 1) - W.sAt(p.z - 1)) / 2 * L.jeS, dz = oben ? clamp(-3 - p.z, -4, 4) * 0.12 : 1, de = clamp((eZiel - e) * 0.12, -2.2, 2.2);
+      const eZiel = oben ? eStart : this.weg === 'aussen' ? -33 : 16, k = (W.sRoh(p.z + 1) - W.sRoh(p.z - 1)) / 2 * L.jeS, dz = oben ? clamp(-3 - p.z, -4, 4) * 0.12 : 1, de = clamp((eZiel - e) * 0.12, -2.2, 2.2);
       if (oben && Math.abs(e - eStart) < 3) { ziel = Math.PI; if (Math.abs(dreh(ziel - p.psi)) < 0.3) return o; } else ziel = Math.atan2(dz, de - k * dz);
     }
     const f = dreh(ziel - p.psi);                                             // positiv: nach rechts

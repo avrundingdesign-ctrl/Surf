@@ -17,6 +17,8 @@
   #line div.t { display:flex; justify-content:space-between; font-size:13px; margin-top:12px; opacity:.85 }
   #next { position:absolute; right:40px; bottom:84px; font:600 22px/1 "Bahnschrift","Segoe UI",sans-serif } #next.hot { color:#ffd9a0 }
   #tip { position:absolute; left:0; right:0; top:11%; text-align:center; font-size:22px; font-weight:600; opacity:0; transition:opacity .3s } #tip.on { opacity:1 }
+  #weg { position:absolute; left:40px; bottom:36px; display:none; align-items:center; gap:16px; font:600 22px/1 "Bahnschrift","Segoe UI",sans-serif } #weg i { width:0; height:0; border:11px solid transparent; border-top:0; border-bottom:26px solid var(--ink); filter:drop-shadow(0 1px 6px rgba(0,25,35,.6)) }
+  #hud.see #weg { display:flex } #hud.see #speed, #hud.see #gain, #hud.see #line { display:none } #tip small { font-size:16px; font-weight:500 }
   kbd { font:600 .82em "Bahnschrift","Segoe UI",sans-serif; display:inline-block; min-width:1.9em; padding:.1em .5em; text-align:center; border:1.5px solid currentColor; border-radius:5px; margin:0 .1em }
   #menu { display:grid; align-content:safe end; overflow-y:auto; padding:0 0 7vh 6vw; background:linear-gradient(78deg,rgba(4,26,34,.80) 0,rgba(4,26,34,.45) 38%,rgba(4,26,34,0) 66%); transition:opacity .45s; pointer-events:auto; cursor:pointer }
   #menu.off { opacity:0; pointer-events:none }
@@ -27,7 +29,7 @@
   #end { display:grid; place-content:center; text-align:center; opacity:0; transition:opacity .4s } #end.on { opacity:1 } #end b { display:block; font:italic 700 54px/1.1 Georgia,serif; margin-bottom:14px } #end span { font-size:19px }
   #spot { cursor:default; margin:0 0 26px; max-width:36em } #spot p { margin:0 0 12px } #spot div { display:flex; gap:8px; align-items:baseline; margin:0 0 8px } #spot span { width:7em } #spot small { display:block; margin-top:12px; opacity:.75 }
   @media (min-width:1080px) { #spot { position:absolute; top:7vh; right:5vw; width:min(33em,40vw); margin:0; padding:20px 24px; border-radius:12px; background:rgba(4,26,34,.62) } }      /* neben statt über den Tasten, sonst passt das Menü nicht auf den Bildschirm */
-  @media (max-height:860px) { h1 { font-size:clamp(48px,11vh,96px); margin-bottom:16px } dl { gap:6px 20px; margin-bottom:18px } #menu { padding-bottom:4vh } }
+  @media (max-height:940px) { h1 { font-size:clamp(48px,11vh,96px); margin-bottom:16px } dl { gap:6px 20px; margin-bottom:18px } #menu { padding-bottom:4vh } }
   @media (max-height:720px) and (min-width:1080px) { #spot { top:2vh; padding:12px 18px } #spot p { margin-bottom:8px; font-size:16px } #spot div { margin-bottom:5px } #spot small { font-size:11px; margin-top:6px } }
   #spot a, #andere { color:inherit; text-decoration:none; padding:3px 12px; border:1.5px solid rgba(244,239,228,.45); border-radius:6px } #spot a:hover, #andere:hover { border-color:var(--ink) } #spot a.an { background:var(--ink); color:var(--deep); border-color:var(--ink) }
   #fps { position:absolute; right:14px; top:10px; font:12px Consolas,monospace; opacity:.75; display:none }
@@ -38,12 +40,15 @@
 <div class="layer" id="wipe"></div>
 <div class="layer" id="hud">
   <div id="tip"></div><div id="gain"></div><div id="speed"><span>0</span><small>km/h</small></div>
+  <div id="weg"><i></i><span></span></div>
   <div id="next"></div><div id="line"><div class="bar"></div><i></i><div class="t"><span>Weißwasser</span><span>Pocket</span><span>Schulter</span></div></div>
 </div>
 <div class="layer" id="end"><b></b><span></span></div>
 <div class="layer" id="menu">
   <h1>Szurf</h1>
   <dl>
+    <dt>Im Wasser</dt><dd><kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, einseitig lenken. <kbd>S</kbd> aufsitzen und schnell drehen. <kbd>Strg</kbd> duckdiven. <kbd>W</kbd> umschauen</dd>
+    <dt><kbd>Leertaste</kbd></dt><dd>aufstehen, sobald die Welle das Brett mitnimmt</dd>
     <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>die Wand hoch und runter carven</dd>
     <dt><kbd>Strg</kbd></dt><dd>in die Knie. Beim Runterfahren halten, unten loslassen: das gibt Tempo</dd>
     <dt><kbd>S</kbd></dt><dd>bremsen und zurückschauen. Mit <kbd>Strg</kbd>+<kbd>S</kbd> fällst du geduckt in die Tube</dd>
@@ -52,7 +57,7 @@
     <dt><kbd>Strg</kbd>+<kbd>A</kbd></dt><dd>auf die Rampe zu, an der Kante <kbd>Strg</kbd> loslassen: Air. In der Luft drehen mit <kbd>A</kbd> <kbd>D</kbd></dd>
   </dl>
   <div id="boards"></div>
-  <button id="go">Welle nehmen</button>
+  <button id="go">Ins Line-up</button>
   <a id="andere" href="?spot=saint-leu">Echter Spot: Saint-Leu</a>
 </div>
 <div class="layer" id="fps"></div>

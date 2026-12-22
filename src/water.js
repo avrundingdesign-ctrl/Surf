@@ -1,6 +1,6 @@
 // Die Welle als Netz. Der Vertex-Shader liest dieselbe Tabelle wie die Physik.
 import * as THREE from 'three';
-import { WAVE, SEC_N, SEC_Z } from './wave.js';
+import { WAVE, SEC_N, SEC_Z, KANAL, KANAL_BREIT } from './wave.js';
 import { SKY_GLSL } from './sky.js';
 
 // feine Dünung auf der Welle, identisch in JS und GLSL
@@ -13,7 +13,7 @@ export const WAVE_GLSL = /* glsl */`
 #define SECN ${SEC_N}.
 #define SECZ ${SEC_Z}.
 uniform highp sampler2D tA; uniform highp sampler2D tB; uniform highp sampler2D tS; uniform highp vec4 uTab;
-uniform highp float uOz, uProg, uXt; uniform float uT, uWeiss;
+uniform highp float uOz, uProg, uXt, uVor, uEnde; uniform float uT, uWeiss, uSee;      // uVor: um so viel liegt diese Welle neben der Bezugswelle
 ${CHOP_GLSL}
 float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
@@ -23,7 +23,7 @@ float noise3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
 void sec(float z, out float s, out ivec2 ty, out float m){
   float g = clamp((SECZ - z) / .5, 0., SECN - 2.); int i = int(g); float t = g - float(i);
   vec4 p = texelFetch(tS, ivec2(i,0), 0), q = texelFetch(tS, ivec2(i+1,0), 0);
-  s = mix(p.x, q.x, t) + uProg; ty = ivec2(p.yz + .5); m = p.y == q.y && p.z == q.z ? mix(p.w, q.w, t) : p.w;
+  s = mix(p.x, q.x, t) + uProg; if (z < uEnde) s = min(s, mix(60., ${KANAL}., smoothstep(0., ${KANAL_BREIT}., uEnde - z))); ty = ivec2(p.yz + .5); m = p.y == q.y && p.z == q.z ? mix(p.w, q.w, t) : p.w;
 }
 void tab(int i, float s, int ty, out vec4 a, out vec4 b){
   float g = clamp((s - uTab.z) / uTab.w, 0., uTab.y - 1.001); int j = int(g); float t = g - float(j); j += ty * int(uTab.y);
@@ -34,14 +34,16 @@ vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){
   ivec2 ty; float m; sec(z, s, ty, m);
   tab(i, s, m > .999 ? ty.y : ty.x, a, b);
   if (m > .001 && m < .999){ vec4 a2, b2; tab(i, s, ty.y, a2, b2); a = mix(a, a2, m); b = mix(b, b2, m); }
+  // Hinter der Welle ist das Wasser in der Tabelle um bis zu 30 m versetzt. Beim Paddeln läuft das Muster dort auf seinen festen Platz zurück, sonst springt es beim Wechsel der Bezugswelle
+  a.z = mix(a.z, a.x, uSee * (1. - smoothstep(-20., -5., a.x)));
   vec3 p = vec3(a.xy, z); vec2 n = normalize(b.xy + 1e-5);
-  float d = chop(vec2(a.z + uXt, z + uOz));
+  float d = chop(vec2(a.z + uVor + uXt, z + uOz));
   float tief = uWeiss * b.w * smoothstep(-.5, 2., s) * (1. - smoothstep(26., 44., s)) * smoothstep(-5., -1., a.x); p.y *= 1. - .74 * tief;      // liegt das 3D-Weißwasser darüber, macht die alte Walze Platz
   if (b.w > .02){
     vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9, (z + uOz) * .75);
     d += b.w * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42) * (1. - .8 * tief);
   }
-  p.xy += n * d; return p;
+  p.xy += n * d; p.x += uVor; return p;
 }`;
 
 export function createWater(profile, shared, step = 2) {
@@ -61,7 +63,7 @@ export function createWater(profile, shared, step = 2) {
 
   const uniforms = {
     ...shared, tA: { value: mk(A) }, tB: { value: mk(B) }, uTab: { value: new THREE.Vector4(nu, ns, sMin, ds) },
-    uGridZ: { value: 0 }, tS: { value: mk(new Float32Array(SEC_N * 4), SEC_N, 1) }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) },
+    uGridZ: { value: 0 }, uVor: { value: 0 }, uRand: { value: 0 }, uRest: { value: 0 }, tS: { value: mk(new Float32Array(SEC_N * 4), SEC_N, 1) }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, side: THREE.DoubleSide,
@@ -77,7 +79,7 @@ export function createWater(profile, shared, step = 2) {
         vec3 u0 = surf(max(i-1,0), z, t1, t2, s2), u1 = surf(min(i+1,n-1), z, t1, t2, s2);
         vec3 z0 = surf(i, z-e, t1, t2, s2), z1 = surf(i, z+e, t1, t2, s2);
         vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0));
-        vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec2(a.z + mod(uXt, 512.), z); vH = a.y;
+        vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec2(a.z + uVor + uXt, z + uOz); vH = a.y;
         vK = smoothstep(uCrest.x - 34., uCrest.x + 4., position.x) * (1. - smoothstep(uCrest.z, uCrest.z + 26., position.x));      // nur die Kante
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
@@ -85,9 +87,10 @@ export function createWater(profile, shared, step = 2) {
       varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec2 vM; varying float vH, vK;
       uniform sampler2D tRip; uniform vec3 uBoard; uniform vec3 uBoardH; uniform float uSpray;
       ${SKY_GLSL}
-      uniform float uWeiss;
+      uniform float uWeiss, uRand, uRest;
       vec2 rip(vec2 m){ return texture2D(tRip, m).rg * 2. - 1.; }
       void main(){
+        if (uRand > 0. && vH < uRand) discard;                                                  // Nachbarwelle: nur, was aus dem flachen Wasser ragt
         vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
         vec3 N = normalize(vN), Tu = normalize(vTu), Tz = normalize(cross(Tu, N));
         if (Tz.z < 0.) Tz = -Tz;
@@ -107,6 +110,7 @@ export function createWater(profile, shared, step = 2) {
         float patches = smoothstep(.50, .72, big * .55 + fine * .45) * .40 + smoothstep(.58, .74, fine) * .12;
         float streak = smoothstep(.50, .78, texture2D(tFoam, m * vec2(.022,.17) + .13).b * .65 + texture2D(tFoam, m * vec2(.05,.47)).b * .35) * face * .46;
         float weiss = vA.x * (1. - .46 * uWeiss * smoothstep(-2.5, .5, s) * smoothstep(1., .35, vH) * smoothstep(0., 1.2, vP.x));      // vor dem 3D-Weißwasser nur noch Schaumspitze statt glatter Decke
+        weiss = max(weiss, uRest * exp(-dist * .03));                                              // Schaumteppich der Welle, die gerade durch ist
         float cov = max(weiss, max(patches * (1. - face * .45), streak));
         float strip = texture2D(tFoam, m * vec2(.045,.62) + .31).b * .6 + texture2D(tFoam, m * vec2(.11,1.7)).a * .4;
         cov = max(cov, smoothstep(-13., -2., s) * vK * smoothstep(.40, .66, strip) * .62);          // Schaumstreifen auf Kante und Lippe
@@ -158,4 +162,19 @@ export function createWater(profile, shared, step = 2) {
   mesh.userData.tris = idx.length / 3;
   return mesh;
 }
-export const xt = (t) => WAVE.c * t;
+
+// Die anderen Wellen des Sets. Das große Netz ist fern vom Kamm viel zu grob für sie, darum bekommt jede ein eigenes kleines
+// mit demselben Shader. Weißwasser nur in der einfachen Form (uWeiss = 0)
+export function createNachbarn(profile, water, anzahl = 4) {
+  const us = []; for (let i = profile.uTrough - 12; i < profile.nu - 8; i += i > profile.uFace - 10 && i < profile.uBack ? 5 : 8) us.push(i);
+  const zs = [0]; for (let z = 0, d = 0.9; z < 640; d *= 1.035) { z += d; zs.push(z); if (z < 330) zs.unshift(-z); }
+  const pos = new Float32Array(us.length * zs.length * 3), idx = []; zs.reverse().forEach((z, j) => us.forEach((u, i) => { const o = (j * us.length + i) * 3; pos[o] = u; pos[o + 2] = -z; }));
+  for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); const gruppe = new THREE.Group(), m0 = water.material;
+  for (let k = 0; k < anzahl; k++) {
+    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: 0.06 } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
+    m.frustumCulled = false; m.visible = false; gruppe.add(m);
+  }
+  gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; } });
+  return gruppe;
+}

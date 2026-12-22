@@ -9,7 +9,7 @@ import { WAVE_GLSL } from './water.js';
 import { SKY_GLSL } from './sky.js';
 
 // Nur das Nachschlagen der Sektion aus der Wasseroberfläche, für die Bildpunkte
-const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg;\n${WAVE_GLSL.match(/#define SECN.*\n#define SECZ.*\n/)[0]}${WAVE_GLSL.match(/void sec\([\s\S]*?\n\}/)[0]}`;
+const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg, uEnde;\n${WAVE_GLSL.match(/#define SECN.*\n#define SECZ.*\n/)[0]}${WAVE_GLSL.match(/void sec\([\s\S]*?\n\}/)[0]}`;
 
 const DZ = 0.22, VOR = 1.6;                           // Netz: Meter je Reihe, Beginn vor dem Einschlag
 // Reihen entlang der Welle in Vielfachen von DZ: nah jede, weiter hinten jede zweite, dann jede vierte. Spart fast die Hälfte der Dreiecke
@@ -55,7 +55,7 @@ export function createWhitewater(d, wave, shared, tS) {
   for (let j = 0; j < ROWS - 1; j++) for (let i = 0; i < d.nv - 1; i++) { const a = j * d.nv + i, b = a + d.nv; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
   const uniforms = {
-    ...shared, tS, tC: { value: tC }, tD: { value: vol(d.D) }, tN: { value: vol(d.N) }, tFein: { value: relief() }, uStart: { value: 0 },
+    ...shared, uVor: { value: 0 }, tS, tC: { value: tC }, tD: { value: vol(d.D) }, tN: { value: vol(d.N) }, tFein: { value: relief() }, uStart: { value: 0 },
     uAuf: v4(({ A }) => [A.t0, A.dt, A.nt, A.ab]),                                  // Beginn, Schritt, Zahl der Bilder, erstes Bild im Stapel
     uKreis: v4(({ A, ende }) => [ende - 1.05, 0.7, 0.35, A.breite]),                // ab hier läuft das Weißwasser im Kreis: Beginn, Länge, Überblendung; dazu die Breite
     uTyp: v4(({ x, x0, q, beginn }) => [x, x0, q, beginn]),                         // Einschlag im Spiel, in der Aufnahme, Vergrößerung, Beginn
@@ -97,7 +97,7 @@ export function createWhitewater(d, wave, shared, tS) {
         vec2 p = c.xy + vec2(cos(c.z), sin(c.z)) * D; return vec3(T.x + (p.x - T.y) * T.z, p.y * T.z, p.y);
       }
       void main(){
-        float z = uStart + position.z * ${DZ.toFixed(3)}, s; ivec2 ty; float m; sec(z, s, ty, m); float za = z + mod(uOz, 4096.);
+        float z = uStart + position.z * ${DZ.toFixed(3)}, s; ivec2 ty; float m; sec(z, s, ty, m); float za = z + uOz;
         vec3 h = huelle(ty.x, position.x, s, za); if (m > .001 && ty.x != ty.y) h = mix(h, huelle(ty.y, position.x, s, za), m);       // zwischen zwei Sektionen überblenden
         vec3 p = vec3(h.x, h.y * mix(1., .72, smoothstep(12., 40., s)), z);
         // Solange die Tube offen ist, bleibt sie frei: alles hinter dem Vorhang der Lippe fällt weg
@@ -114,7 +114,7 @@ export function createWhitewater(d, wave, shared, tS) {
         if (q.z > 0.){ a.z = tw(k, q.y); D = mix(D, texture(tD, a), q.z); N = mix(N, texture(tN, a), q.z); }
       }
       void main(){
-        float s, m; ivec2 ty; sec(vP.z, s, ty, m); vec4 D, N; lies(ty.x, s, D, N);
+        float s, m; ivec2 ty; sec(vP.z, s, ty, m); if (s < -2.) discard; vec4 D, N; lies(ty.x, s, D, N);
         if (m > .001 && ty.x != ty.y){ vec4 D2, N2; lies(ty.y, s, D2, N2); D = mix(D, D2, m); N = mix(N, N2, m); }
         vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
         // Knubbel aus drei Richtungen aufgetragen, damit sich nichts in die Länge zieht. Sie wandern langsam nach hinten
@@ -146,11 +146,12 @@ export function createWhitewater(d, wave, shared, tS) {
   mesh.userData.update = (oz) => { const z = wave.zAt(-VOR); uniforms.uStart.value = Math.floor(z / DZ / 4) * DZ * 4 - oz; };
   // Gischt: lose Tropfen der Simulation, an derselben Stelle und mit derselben Geschwindigkeit wie dort
   const R = Math.random;
-  mesh.userData.gischt = (spray, along) => along('gischt', 135, (z, s) => {
+  mesh.userData.mz = 0;                                                                          // Versatz des Musters am Riff, wie uOz im Shader
+  mesh.userData.gischt = (spray, along) => along('gischt', 135, (z, s) => { const za = z + mesh.userData.mz;
     const { A, q: gr, x, x0, perT, beginn, ende } = typen[wave.typeAt(z)], breit = A.breite * gr;
-    let t = (s - beginn) / perT; if (t < A.t0 + 0.03 || t > 9) return; t += stufe(t) * (0.11 * Math.sin(z * 0.43) + 0.08 * Math.sin(z * 1.07 + 1.3));
+    let t = (s - beginn) / perT; if (t < A.t0 + 0.03 || t > 9) return; t += stufe(t) * (0.11 * Math.sin(za * 0.43) + 0.08 * Math.sin(za * 1.07 + 1.3));
     if (t > ende - 0.05) { if (R() > Math.exp((ende - t) * 0.5)) return; t = ende - 1.05 + R(); }
-    const q = A.ab + clamp(Math.round((t - A.t0) / A.dt), 0, A.nt - 1), w = z / breit + 0.16 * Math.sin(z * 0.27) + 0.09 * Math.sin(z * 0.71 + 2), zt = (w - Math.floor(w)) * A.breite;
+    const q = A.ab + clamp(Math.round((t - A.t0) / A.dt), 0, A.nt - 1), w = za / breit + 0.16 * Math.sin(za * 0.27) + 0.09 * Math.sin(za * 0.71 + 2), zt = (w - Math.floor(w)) * A.breite;
     let best = -1, bd = 9; for (let n = 0; n < 9; n++) { const i = Math.floor(R() * d.ng), o = (q * d.ng + i) * 6; if (d.G[o + 1] === 0) continue; const e = Math.abs(d.G[o + 2] / 1000 - zt), f = Math.min(e, A.breite - e); if (f < bd) { bd = f; best = o; } }
     if (best < 0) return;
     const g = (i) => d.G[best + i] / (i < 3 ? 1000 : 500), X = x + (g(0) - x0) * gr, Y = g(1) * gr, frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.15 + 0.22 * frisch;

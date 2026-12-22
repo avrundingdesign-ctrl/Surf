@@ -104,7 +104,8 @@ export function createLand(land, shared, alles = false) {
 }
 
 // Stellt die Landschaft so hin, dass der Fahrer an seiner Stelle auf der Karte steht und die Welle in ihre echte Richtung läuft
-export function stelleLand(gruppe, land, wave, z, oz) {
+// vor: so weit steht er neben der Bruchlinie des Riffs, im Bezugssystem der Welle
+export function stelleLand(gruppe, land, wave, z, oz, vor = 0) {
   const w = (wave.lauf(z) - 90) * RAD, [e, n] = wave.ort(z), x = e - land.kopf.mitte[0], s = -(n - land.kopf.mitte[1]), c = Math.cos(w), q = Math.sin(w);
-  gruppe.rotation.y = w; gruppe.position.set(-(x * c + s * q), -wave.swell.stand, z - oz - (-x * q + s * c));
+  gruppe.rotation.y = w; gruppe.position.set(vor - (x * c + s * q), -wave.swell.stand, z - oz - (-x * q + s * c));
 }

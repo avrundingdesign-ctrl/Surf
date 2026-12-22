@@ -7,6 +7,7 @@ import { WAVE, TYPES, TYPE, lipX, buildProfile, clamp, lerp, smooth } from './pr
 export { WAVE, TYPES, TYPE };
 
 const Z0 = 300, STEP = 0.5;                    // Tabelle beginnt bei z = +300 und wächst nach -z
+export const KANAL = -13, KANAL_BREIT = 20;
 export const SEC_N = 2400, SEC_Z = 260;        // Ausschnitt für den Shader: z lokal von +260 abwärts
 
 export class Wave {
@@ -51,7 +52,9 @@ export class Wave {
     }
   }
 
-  sAt(z) {
+  // Im Kanal ist das Wasser tief: dort steilt die Welle höchstens bis KANAL auf und bricht nie. Der Shader rechnet dasselbe (sec in water.js)
+  sAt(z) { return z < this.ende ? Math.min(this.sRoh(z), lerp(60, KANAL, smooth(0, KANAL_BREIT, this.ende - z))) : this.sRoh(z); }
+  sRoh(z) {
     if (Z0 - (this.S.length - 4) * STEP > z) this.extend(z - 200);
     const g = clamp((Z0 - z) / STEP, 0, this.S.length - 2), i = Math.floor(g), t = g - i;
     return this.S[i] - STEP * (t * this.K[i] + 0.5 * t * t * (this.K[i + 1] - this.K[i])) + this.prog;

@@ -13,6 +13,8 @@ export class Ablauf {
     this.lineup.reset({ seed, warte }); this.modus = 'paddeln'; this.popT = 0; this.wellen = 0; this.meldung = null; this.muster = [0, 0]; this.sprung = 0;
     this.paddler.setzen(-3, this.eStart, Math.PI); this.paddler.versatz = 0;
   }
+  // Gleich stehend auf der Welle, wie früher
+  stehend({ seed = 1 } = {}) { this.start({ seed, warte: 0 }); this.surfer.reset(); this.modus = 'ride'; this.wellen = 1; }
   get eStart() { return this.lineup.eStart(this.surfer.T); }
   get wer() { return this.modus === 'ride' ? this.surfer : this.paddler; }
 
@@ -28,7 +30,7 @@ export class Ablauf {
     this.muster[0] += WAVE.c * dt; this.popT = Math.max(0, this.popT - dt);
     s.step(dt, this.popT ? { steer: 0, back: false, crouch: true } : fahren());
     if (s.status !== 'ride') this.insWasser(s.reason, !s.sanft);
-    else if (s.z < w.ende - 12 && !s.air && s.f.s < -4) this.insWasser('Im Kanal angekommen', false);
+    else if (s.z < w.ende - 17 && !s.air) this.insWasser('Im Kanal angekommen', false);
   }
   insWasser(grund, sturz) { this.paddler.vonSurfer(this.surfer, sturz); this.modus = 'paddeln'; this.meldung = { grund, sturz, t: this.wave.time }; }
 }

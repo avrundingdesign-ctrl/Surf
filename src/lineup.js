@@ -47,7 +47,7 @@ export class Lineup {
   // So weit liegt der Kamm einer Welle hinter dem der Bezugswelle, m (positiv: noch weiter draußen)
   hinter(welle) { return WAVE.c * (welle.t0 - this.bezug.t0); }
   // s dieser Welle an der Stelle z
-  sVon(welle, z) { return this.wave.sAt(z) - WAVE.peel * (welle.t0 - this.bezug.t0) + welle.off - this.bezug.off; }
+  sVon(welle, z) { const w = this.wave; return Math.min(w.sRoh(z) - WAVE.peel * (welle.t0 - this.bezug.t0) + welle.off - this.bezug.off, z < w.ende - 15 ? -10 : 99); }
 
   // Ist die Bezugswelle durch, übernimmt die nächste. Gibt zurück, um wie viel sich x dabei verschiebt
   wechsel(x) {
@@ -58,8 +58,8 @@ export class Lineup {
   // Hier wartet man am besten: von dort erreicht einen die Welle kurz vor dem Brechen. Kleine Wellen steilen später auf, dafür schneller
   eStart(T) { return -this.jeS * (T.start + 1.5) - 4 * Math.max(0, 8 - WAVE.c); }
 
-  eAt(x, z) { return x + this.jeS * (this.wave.sAt(z) - this.bezug.off); }
-  xAt(e, z) { return e - this.jeS * (this.wave.sAt(z) - this.bezug.off); }
+  eAt(x, z) { return x + this.jeS * (this.wave.sRoh(z) - this.bezug.off); }
+  xAt(e, z) { return e - this.jeS * (this.wave.sRoh(z) - this.bezug.off); }
 
   // 1 = keine Welle in der Nähe, 0 = gleich da
   ruhe(x) { let r = 1; for (const w of this.wellen) { const d = x + this.hinter(w); r = Math.min(r, d > 0 ? smooth(24, 50, d) : smooth(-7, -17, d)); } return r; }
