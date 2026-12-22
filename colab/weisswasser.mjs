@@ -1,4 +1,4 @@
-// Macht aus dem 3D-Teil der Colab-Datei das Weißwasser fürs Spiel: node colab/weisswasser.mjs szurf_test.szurf
+// Macht aus dem 3D-Teil der Colab-Datei das Weißwasser fürs Spiel: node colab/weisswasser.mjs szurf_test.szurf [ziel.bin]
 // Ergebnis: public/weisswasser.bin, gelesen von src/weisswasser.js
 //
 // Zu jedem Zeitpunkt läuft eine Linie von vorn (Strand) über das aufspritzende Wasser bis hinter die Welle.
@@ -28,14 +28,16 @@ export function weisswasser({ kopf, feld }, { nv = 112, von = 0, bis = Infinity 
   const NG = 160, G = new Int16Array(nt * NG * 6), C = new Float32Array(nt * nv * 4), D = new Uint8Array(nt * nz * nv * 4), Q = new Uint8Array(nt * nz * nv * 4), tt = [];
   const stats = { max: 0, leer: 0 };
 
+  const enden = schaumbereich(kopf, feld, tempo, x0);
   for (let q = 0; q < nt; q++) {
     const t = feld.t3[q] - W.einschlag; tt.push(t); if (q < von || q >= bis) continue;
+    const wx = feld.x3?.[q] ?? w.x0;                                                   // im vollen Lauf fährt das Rechengebiet mit
     const raw = feld.f3.subarray(q * N, (q + 1) * N), foam = feld.foam3.subarray(q * N, (q + 1) * N);
     const V = haupt(raw, nx, ny, nz);                                                  // ohne lose Tropfen
     // Lose Tropfen: an 3000 je Zeiteinheit gespeichert, Tempo im Bezug der Welle. Am Ende des Rechengebiets und unter Wasser zählen sie nicht
     { const P = feld.tropfen, nd = P.form[1], v0 = Math.sqrt(WAVE.g * h0), lies = []; for (let i = 0; i < nd; i++) { const o = (q * nd + i) * 6, y = (P[o + 1] / 3000 + w.y0 - 1) * h0; if (P[o] && P[o] / 3000 < nx / n - 0.35 && y > 0.12) lies.push(o); }
-      for (let i = 0; i < Math.min(NG, lies.length); i++) { const o = lies[Math.floor((i * lies.length) / Math.min(NG, lies.length))], p = (q * NG + i) * 6, ms = (c, a = 0) => clamp((P[o + c] / 3000 - a) * v0 * 500, -32000, 32000); G[p] = clamp(((P[o] / 3000 + w.x0 - x0 - tempo * t) * h0 + lipX(T)) * 1000, -32000, 32000); G[p + 1] = (P[o + 1] / 3000 + w.y0 - 1) * h0 * 1000; G[p + 2] = (P[o + 2] / 3000) * h0 * 1000; G[p + 3] = ms(3, tempo); G[p + 4] = ms(4); G[p + 5] = ms(5); } }
-    const xg = (i) => ((i + 0.5) / n + w.x0 - x0 - tempo * t) * h0 + lipX(T), yg = (j) => ((j + 0.5) / n + w.y0 - 1) * h0;   // Zelle -> Spiel
+      for (let i = 0; i < Math.min(NG, lies.length); i++) { const o = lies[Math.floor((i * lies.length) / Math.min(NG, lies.length))], p = (q * NG + i) * 6, ms = (c, a = 0) => clamp((P[o + c] / 3000 - a) * v0 * 500, -32000, 32000); G[p] = clamp(((P[o] / 3000 + wx - x0 - tempo * t) * h0 + lipX(T)) * 1000, -32000, 32000); G[p + 1] = (P[o + 1] / 3000 + w.y0 - 1) * h0 * 1000; G[p + 2] = (P[o + 2] / 3000) * h0 * 1000; G[p + 3] = ms(3, tempo); G[p + 4] = ms(4); G[p + 5] = ms(5); } }
+    const xg = (i) => ((i + 0.5) / n + wx - x0 - tempo * t) * h0 + lipX(T), yg = (j) => ((j + 0.5) / n + w.y0 - 1) * h0;   // Zelle -> Spiel
     const at = (F, i, j, k) => {                                                       // dreifach linear, z läuft rundherum
       if (j < 0) return 255; if (j > ny - 1.001) return 0; i = clamp(i, 0, nx - 1.001);
       const a = Math.floor(i), b = Math.floor(j), c = Math.floor(k), u = i - a, v = j - b, e = k - c, c0 = wrap(c), c1 = wrap(c + 1), o = a * ny + b;
@@ -43,8 +45,7 @@ export function weisswasser({ kopf, feld }, { nv = 112, von = 0, bis = Infinity 
       return lerp(lerp(f(o), f(o + 1), v), lerp(f(o + ny), f(o + ny + 1), v), u);
     };
     // Schaumbereich
-    let a = nx, b = 0; for (let i = 0; i < nx; i++) { let c = 0; for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) if (V[id(i, j, k)] > 128 && foam[id(i, j, k)] > 70) c++; if (c > 2) { a = Math.min(a, i); b = Math.max(b, i); } }
-    if (a > b) { a = b = Math.round((x0 + tempo * t - w.x0) * n); }
+    const a = (enden[0][q] + x0 + tempo * t - wx) * n, b = (enden[1][q] + x0 + tempo * t - wx) * n;
     const i0 = clamp(b + 0.9 / m, 0, nx - 2), i1 = clamp(a - 2.2 / m, 1, nx - 1);
     const L = linie(V, nx, ny, nz, i0, i1, boden, 0.55 / m, nv), H = new Float32Array(nv * nz);      // H = Abstand von der Linie in Zellen
     for (let v = 0; v < nv; v++) for (let k = 0; k < nz; k++) {                                       // von außen nach innen bis zum ersten Wasser
@@ -88,6 +89,18 @@ function bezug(kopf, feld) {
     if (t <= 0.001) { const j = Math.round(1.1 * w.n); for (let i = nx - 1; i > 0; i--) if (feld.f2[(k * nx + i) * ny + j] > 128) { tip = i / w.n; break; } }
   }
   return { tempo: (c * xt - sx * st) / (c * xx - st * st), x0: tip };
+}
+
+// Hinteres und vorderes Ende des Schaums je Bild, im Bezug der Welle (h0). Zeitlich geglättet, sonst springt die Linie bei jedem Fetzen, der vorauseilt
+function schaumbereich({ weisswasser: w, welle: W }, feld, tempo, x0) {
+  const [nt, nx, ny, nz] = feld.f3.form, n = w.n, A = [], B = [], N = nx * ny * nz;
+  for (let q = 0; q < nt; q++) {
+    const z = new Float64Array(nx); let sum = 0; for (let i = 0; i < nx; i++) { let c = 0; for (let o = q * N + i * ny * nz, e = o + ny * nz; o < e; o++) if (feld.foam3[o] > 70 && feld.f3[o] > 128) c++; z[i] = c; sum += c; }
+    const t = feld.t3[q] - W.einschlag, ort = (i) => (i + 0.5) / n + (feld.x3?.[q] ?? w.x0) - x0 - tempo * t; if (sum < 0.002 * n ** 3 * (nz / n)) { A.push(0); B.push(0); continue; }
+    let c = 0, a = 0, b = nx - 1; while ((c += z[a]) < sum * 0.004) a++; c = 0; while ((c += z[b]) < sum * 0.004) b--; A.push(ort(a)); B.push(ort(b));
+  }
+  const ruhig = (X, f) => { let Y = X.map((_, i) => { let v = X[i]; for (let k = -5; k <= 5; k++) v = f(v, X[clamp(i + k, 0, nt - 1)]); return v; }); for (let p = 0; p < 14; p++) Y = Y.map((v, i) => 0.25 * Y[Math.max(0, i - 1)] + 0.5 * v + 0.25 * Y[Math.min(nt - 1, i + 1)]); return Y; };
+  return [ruhig(A, Math.min), ruhig(B, Math.max)];
 }
 
 // Zusammenhängendes Wasser behalten, einzelne Tropfen entfernen (die fliegen als Gischt)
@@ -149,6 +162,6 @@ function verteilt(datei) {
 if (!isMainThread) parentPort.postMessage(weisswasser(lesen(workerData.datei), workerData));
 else if (process.argv[1]?.endsWith('weisswasser.mjs')) {
   const t0 = Date.now(), r = await verteilt(process.argv[2] ?? 'szurf_test.szurf'), b = packen(r);
-  writeFileSync(new URL('../public/weisswasser.bin', import.meta.url), b);
+  writeFileSync(process.argv[3] ?? new URL('../public/weisswasser.bin', import.meta.url), b);
   console.log(`${r.nv} x ${r.nz} x ${r.nt}, ${r.breite.toFixed(1)} m breit, ${(r.t0 * r.perT).toFixed(1)}..${((r.t0 + r.dt * (r.nt - 1)) * r.perT).toFixed(1)} m hinter dem Einschlag, bis ${r.stats.max.toFixed(1)} m hoch, ${r.stats.leer} leere Strahlen, ${(b.length / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
