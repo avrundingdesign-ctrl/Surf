@@ -126,7 +126,8 @@ function blendSim(sim, s, nu, px, py) {
   for (let i = 0; i < nu; i++) { const a = (j * nu + i) * 2, b = a + nu * 2; px[i] = lerp(px[i], lerp(D[a], D[b], t), w); py[i] = lerp(py[i], lerp(D[a + 1], D[b + 1], t), w); }
 }
 
-export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim = null, only = null } = {}) {
+// typen: eigene Sektionstypen statt TYPES, zum Beispiel die eines echten Spots
+export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim = null, only = null, typen = TYPES } = {}) {
   // u-Index -> Spline-Parameter
   const K = N_CTRL - 1, M = 4000, cum = [0], dens = curve(density);
   for (let i = 0; i < M; i++) cum.push(cum[i] + dens(((i + 0.5) / M) * K));
@@ -136,7 +137,7 @@ export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim =
     while (j < M - 1 && cum[j + 1] < want) j++;
     kOf[i] = ((j + clamp((want - cum[j]) / (cum[j + 1] - cum[j]))) / M) * K;
   }
-  const types = only === null ? TYPES : [TYPES[only]], nt = types.length, A = new Float32Array(nu * ns * nt * 4), B = new Float32Array(nu * ns * nt * 4);
+  const types = only === null ? typen : [typen[only]], nt = types.length, A = new Float32Array(nu * ns * nt * 4), B = new Float32Array(nu * ns * nt * 4);
   const ds = (sMax - sMin) / (ns - 1), { c, g } = WAVE;
   const px = new Float64Array(nu), py = new Float64Array(nu);
 
@@ -150,7 +151,7 @@ export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim =
       for (let q = 0; q < 4; q++) { const P = get(k - 1 + q); x += w[q] * P[0]; y += w[q] * P[1]; }
       px[i] = x; py[i] = y;
     }
-    if (sim && types[Math.floor(row / ns)] === TYPES[sim.type]) blendSim(sim, s, nu, px, py);
+    if (sim && types[Math.floor(row / ns)] === typen[sim.type]) blendSim(sim, s, nu, px, py);
     const tLip = clamp(1 + s / WAVE.peel / fallTime(T)), bore = boreW(s, T), white = smooth(-0.6, 1.6, s), hit = lipX(T) + 0.5;
     let X0 = px[0];
     for (let i = 0; i < nu; i++) {
@@ -189,5 +190,5 @@ export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim =
     }
   }
   const idx = (k) => { let i = 0; while (i < nu - 1 && kOf[i] < k) i++; return i; };
-  return { nu, ns, nt, sMin, sMax, ds, A, B, uTrough: idx(iFace), uFace: idx(iFace + 3), uCrest: idx(iLip), uTip: idx(iLip + 4), uBack: idx(iBack) };
+  return { nu, ns, nt, typen: types, sMin, sMax, ds, A, B, uTrough: idx(iFace), uFace: idx(iFace + 3), uCrest: idx(iLip), uTip: idx(iLip + 4), uBack: idx(iBack) };
 }

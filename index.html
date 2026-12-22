@@ -22,9 +22,11 @@
   #menu.off { opacity:0; pointer-events:none }
   h1 { font:italic 700 clamp(64px,11vw,150px)/.85 Georgia,"Times New Roman",serif; letter-spacing:-.045em; margin:0 0 26px -.04em }
   #menu p { margin:0 0 22px; max-width:34em; font-size:18px } dl { display:grid; grid-template-columns:max-content 1fr; gap:9px 20px; margin:0 0 30px; max-width:36em } dt { white-space:nowrap } dd { margin:0 }
-  #go { justify-self:start; font:600 20px "Segoe UI",sans-serif; color:var(--deep); background:var(--ink); border:0; border-radius:8px; padding:13px 26px; cursor:pointer } #go:hover { background:#fff } #go:focus-visible { outline:3px solid var(--coral); outline-offset:3px }
+  #go { justify-self:start; font:600 20px "Segoe UI",sans-serif; color:var(--deep); background:var(--ink); border:0; border-radius:8px; padding:13px 26px; cursor:pointer } #go:hover { background:#fff } #andere { justify-self:start; margin-top:14px } #go:focus-visible { outline:3px solid var(--coral); outline-offset:3px }
   #wipe { background:radial-gradient(circle at 50% 40%,rgba(190,225,225,.85),rgba(20,95,105,.93) 55%,rgba(4,34,44,.98)); opacity:0 }
   #end { display:grid; place-content:center; text-align:center; opacity:0; transition:opacity .4s } #end.on { opacity:1 } #end b { display:block; font:italic 700 54px/1.1 Georgia,serif; margin-bottom:14px } #end span { font-size:19px }
+  #spot { cursor:default; margin:0 0 26px; max-width:36em } #spot p { margin:0 0 12px } #spot div { display:flex; gap:8px; align-items:baseline; margin:0 0 8px } #spot span { width:7em } #spot small { display:block; margin-top:12px; opacity:.75 }
+  #spot a, #andere { color:inherit; text-decoration:none; padding:3px 12px; border:1.5px solid rgba(244,239,228,.45); border-radius:6px } #spot a:hover, #andere:hover { border-color:var(--ink) } #spot a.an { background:var(--ink); color:var(--deep); border-color:var(--ink) }
   #fps { position:absolute; right:14px; top:10px; font:12px Consolas,monospace; opacity:.75; display:none }
 </style>
 </head>
@@ -46,6 +48,7 @@
     <dt><kbd>Strg</kbd>+<kbd>A</kbd></dt><dd>auf die Rampe zu, an der Kante <kbd>Strg</kbd> loslassen: Air. In der Luft drehen mit <kbd>A</kbd> <kbd>D</kbd></dd>
   </dl>
   <button id="go">Welle nehmen</button>
+  <a id="andere" href="?spot=saint-leu">Echter Spot: Saint-Leu</a>
 </div>
 <div class="layer" id="fps"></div>
 <script type="module" src="/src/main.js"></script>

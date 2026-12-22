@@ -12,6 +12,7 @@ import { createWater } from './water.js';
 import { createBoard } from './board.js';
 import { Spray, Trail } from './spray.js';
 import { clamp, WAVE } from './profile.js';
+import { ladeSpot, spotMenue } from './spot.js';
 
 const $ = (q) => document.querySelector(q), opt = new URLSearchParams(location.search);
 const canvas = $('#c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: opt.get('msaa') !== '0', powerPreference: 'high-performance' });
@@ -22,7 +23,9 @@ const aniso = Math.min(+(opt.get('aniso') || 2), renderer.capabilities.getMaxAni
 // ?welle=colab nimmt die simulierte Wellenform, ohne Angabe gilt die von Hand geformte
 const sim = opt.get('welle') === 'colab' ? await fetch('welle_colab.bin').then((r) => (r.ok && !r.headers.get('content-type')?.includes('html') ? r.arrayBuffer().then(readSim) : null)).catch(() => null) : null;
 if (opt.has('welle') && !sim) console.warn('Keine simulierte Welle gefunden: erst node colab/einlesen.mjs szurf_test.szurf ausführen');
-const wave = new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot = new Autopilot(), input = new Input(), sound = new Sound();
+// ?spot=saint-leu fährt den echten Spot, dort kommen die Sektionen aus dem gerechneten Swell
+const spot = opt.get('spot') === 'saint-leu' ? await ladeSpot(opt) : null; if (spot) spotMenue(spot, $('#go'));
+const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot = new Autopilot(), input = new Input(), sound = new Sound();
 const shared = {
   uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
@@ -42,7 +45,7 @@ function restart(m, seed) {
   $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m === 'ride'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0;
 }
 async function go() { if (mode !== 'menu') return; sound.start(); restart('ride'); if (!opt.has('fenster')) lockKeys(); }
-$('#menu').addEventListener('click', go);
+$('#menu').addEventListener('click', go); $('#andere').addEventListener('click', (e) => e.stopPropagation()); if (spot) { $('#andere').href = '?'; $('#andere').textContent = 'Zurück zur Übungswelle'; }
 input.on.Enter = () => (mode === 'menu' ? go() : mode === 'end' && restart('ride'));
 input.on.KeyR = () => mode !== 'menu' && restart('ride');
 input.on.Space = () => mode === 'end' && endT > 1.2 && restart('ride');
@@ -62,6 +65,11 @@ function advance(dt) {
     if (mode === 'ride') { mode = 'end'; endT = 0; }
     endT += dt; $('#wipe').style.opacity = clamp((endT - 0.25) * 2.2);
     if (endT > 0.9 && !$('#end').classList.contains('on')) end(surfer.reason, `${summary()}<br><br><kbd>R</kbd> nächste Welle`);
+  }
+  if (spot && surfer.z < wave.ende && surfer.status === 'ride') {
+    if (mode === 'menu') { restart('menu'); return; }
+    if (mode === 'ride') { mode = 'end'; endT = 0; end('Im Pass angekommen', `${summary()}<br><br><kbd>R</kbd> nächste Welle`); }
+    endT += dt;
   }
   oz = Math.round(surfer.z / 64) * 64;
   rig.update(dt, surfer, cmd, oz, wave.time, external);
@@ -90,7 +98,7 @@ function hud(cmd, dt) {
   elG.style.opacity = clamp(1.3 - s.pumpAge); if (s.pumpAge < 0.05) elG.textContent = `+${(s.lastPump * 3.6).toFixed(1)}`;
   elI.style.left = clamp((3 - s.f.s) / 36) * 100 + '%';
   let tip = '';
-  const here = wave.typeAt(s.z), next = wave.ahead(s.z), id = here === 2 ? 'hohl' : here === 3 ? 'zu' : next?.id, dist = here > 1 ? 0 : next?.dist ?? 99;
+  const next = wave.ahead(s.z), hier = wave.idAt(s.z), drin = hier === 'hohl' || hier === 'zu', id = drin ? hier : next?.id, dist = drin ? 0 : next?.dist ?? 99;
   const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : '';
   elN.textContent = what && dist < 40 ? (dist < 1 ? what : `${what} in ${Math.round(dist)} m`) : ''; elN.classList.toggle('hot', !!what && dist < 9);
   if (s.event && s.time - s.event.t < 1.7) tip = toast(s.event);

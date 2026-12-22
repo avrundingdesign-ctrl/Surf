@@ -10,7 +10,7 @@ const Z0 = 300, STEP = 0.5;                    // Tabelle beginnt bei z = +300 u
 export const SEC_N = 2400, SEC_Z = 260;        // Ausschnitt für den Shader: z lokal von +260 abwärts
 
 export class Wave {
-  constructor(profile = buildProfile(), opt = {}) { this.P = profile; this.reset(opt); }
+  constructor(profile = buildProfile(), opt = {}) { this.P = profile; this.typen = profile.typen; this.reset(opt); }
 
   // only: nur ein Typ (für Tests), seed: andere Reihenfolge
   reset({ only = null, seed = 1 } = {}) {
@@ -66,9 +66,10 @@ export class Wave {
     const d = this.S[lo] - this.S[hi]; return Z0 - (lo + (d ? (this.S[lo] - want) / d : 0)) * STEP;
   }
   typeAt(z) { const m = this.mixAt(z); return m.m > 0.5 ? m.b : m.a; }
+  idAt(z) { return this.typen[this.typeAt(z)].id; }
   // nächste Sektion voraus mit Abstand
-  ahead(z) { for (const c of this.sec) if (c.z < z) return { type: c.type, id: TYPES[c.type].id, dist: z - c.z, len: c.z - c.end }; return null; }
-  param(z, key, i) { const m = this.mixAt(z), f = (t) => (i === undefined ? TYPES[t][key] : TYPES[t][key][i]); return lerp(f(m.a), f(m.b), m.m); }
+  ahead(z) { for (const c of this.sec) if (c.z < z) return { type: c.type, id: this.typen[c.type].id, dist: z - c.z, len: c.z - c.end }; return null; }
+  param(z, key, i) { const m = this.mixAt(z), f = (t) => (i === undefined ? this.typen[t][key] : this.typen[t][key][i]); return lerp(f(m.a), f(m.b), m.m); }
 
   // bikubisch aus Tabelle A: [x, y]
   profile(u, s, mx, out) {
@@ -108,7 +109,7 @@ export class Wave {
   }
 
   whiteAt(s, x, u, mx) {
-    const T = TYPES[mx.a], V = TYPES[mx.b], b0 = lerp(T.bore[0], V.bore[0], mx.m), hit = lerp(lipX(T), lipX(V), mx.m);
+    const T = this.typen[mx.a], V = this.typen[mx.b], b0 = lerp(T.bore[0], V.bore[0], mx.m), hit = lerp(lipX(T), lipX(V), mx.m);
     const front = smooth(-0.3, 1.4, s) * Math.exp(-(((x - hit - 0.7) / 1.5) ** 2)) * (u < this.P.uTip ? 1 : 0);
     return clamp(Math.max(front, smooth(b0 + 2.3, b0 + 5.8, s) * smooth(9.5, 6.5, x) * smooth(-14, -6, x)));
   }

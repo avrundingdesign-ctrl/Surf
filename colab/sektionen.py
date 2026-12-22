@@ -1,0 +1,82 @@
+# Aus einem gerechneten Swell ablesen, wie die Linke von Saint-Leu läuft: wo sie bricht, wie schnell der
+# Bruch am Kamm entlangläuft, wie hoch und wie hohl sie dort ist.
+#   python colab/sektionen.py            alle Swells aus daten/swell
+#
+# Weg: der Riffkante folgen (Südwest nach Nord, um die Ecke in den Pass), quer dazu nach außen gehen und
+# die äußerste gebrochene Stelle nehmen. Aus der Ankunftszeit des Kamms dort folgt das Tempo des Bruchs.
+import math, os, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+DATEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'daten')
+G = 9.81; SCHRITT = 2.0
+
+
+def weich(a, m):
+    """Gleitendes Gaußmittel über m Meter entlang der Kante, Ränder gespiegelt."""
+    n = max(1, round(3 * m / SCHRITT)); g = np.exp(-0.5 * (np.arange(-n, n + 1) * SCHRITT / m) ** 2); b = np.pad(a, n, mode='reflect', reflect_type='odd'); return np.convolve(b, g / g.sum(), 'valid')
+
+
+def kante(tiefe=1.2, von=2900, bis=2080):
+    """Die Riffkante als Linie in gleichen Schritten: Tiefenlinie im geglätteten Boden."""
+    import contourpy
+    d = np.load(os.path.join(DATEN, 'boden.npz')); z = d['spot'].astype(float); x0, y0 = d['spot_ecke']; z = np.where(np.isfinite(z), z, -30)
+    k = 9; c = np.cumsum(np.cumsum(np.pad(z, ((k + 1, k), (k + 1, k)), mode='edge'), 0), 1); q = 2 * k + 1; z = (c[q:, q:] - c[:-q, q:] - c[q:, :-q] + c[:-q, :-q]) / q ** 2
+    l = max((a for a in contourpy.contour_generator(x0 + np.arange(z.shape[1]), y0 + np.arange(z.shape[0]), z).lines(-tiefe) if a[:, 1].min() < von + 50 and abs(a[:, 0] - 1850).min() < 60), key=len)
+    if l[0, 1] > l[-1, 1]: l = l[::-1]
+    a = np.argmin(abs(l[:, 1] - von)); e = a + np.argmax((l[a:, 0] > bis) & (l[a:, 1] > 3600)); l = l[a:e if e > a else None]
+    w = np.r_[0, np.cumsum(np.hypot(*np.diff(l, axis=0).T))]; s = np.arange(0, w[-1], SCHRITT); p = np.stack([np.interp(s, w, l[:, i]) for i in (0, 1)], 1)
+    return np.stack([weich(p[:, i], 12) for i in (0, 1)], 1)
+
+
+def ablesen(d, linie):
+    """d: Felder aus saintleu.laden. Liefert je Punkt der Kante Bruchstelle, Zeit, Höhe, Tiefe, Neigung, Tempo."""
+    f0 = np.array([d['E'][1, 0] - d['E'][0, 0], d['N'][1, 0] - d['N'][0, 0]]) / d['dx']; q0 = np.array([d['E'][0, 1] - d['E'][0, 0], d['N'][0, 1] - d['N'][0, 0]]) / d['dx']; o = np.array([d['E'][0, 0], d['N'][0, 0]]); dx = d['dx']
+    def hol(a, p):
+        r = p - o; i = np.clip(r @ f0 / dx, 0, a.shape[0] - 1.01); j = np.clip(r @ q0 / dx, 0, a.shape[1] - 1.01); m, n = i.astype(int), j.astype(int); u, v = i - m, j - n
+        return (a[m, n] * (1 - v) + a[m, n + 1] * v) * (1 - u) + (a[m + 1, n] * (1 - v) + a[m + 1, n + 1] * v) * u
+    t = np.gradient(linie, axis=0); t /= np.hypot(*t.T)[:, None]; aussen = np.stack([-t[:, 1], t[:, 0]], 1)     # links der Laufrichtung liegt das offene Wasser
+    weg = np.arange(-40, 160, 1.0); P = linie[:, None] + weg[None, :, None] * aussen[:, None]; b = hol(d['bruch'].astype(float), P) > 0.5
+    # von innen nach außen: die äußerste Stelle, die noch mit dem Bruch an der Kante zusammenhängt (Lücken bis 12 m)
+    ab = np.full(len(linie), np.nan)
+    for i, r in enumerate(b):
+        k = np.nonzero(r)[0]
+        if len(k): s = np.split(k, np.nonzero(np.diff(k) > 12)[0] + 1); ab[i] = weg[max(s, key=len)[-1]]
+    bricht = np.isfinite(ab); n = np.arange(len(ab)); roh = ab.copy(); ab = np.interp(n, n[bricht], ab[bricht]); ab = np.array([np.median(ab[max(0, i - 7):i + 8]) for i in n]); ab = weich(ab, 14)
+    B = linie + ab[:, None] * aussen; z = hol(np.cos(d['zeit'] * 2 * math.pi / d['T']), B) + 1j * hol(np.sin(d['zeit'] * 2 * math.pi / d['T']), B)
+    zeit = weich(np.unwrap(np.angle(z)) * d['T'] / 2 / math.pi, 14); H = weich(np.max([hol(d['H'], B + s * aussen) for s in (-10, -5, 0, 5)], 0), 10); h = np.maximum(hol(d['tiefe'], B), 0.3)
+    ds = np.r_[0, np.hypot(*np.diff(B, axis=0).T)]; V = np.gradient(np.cumsum(ds)) / np.gradient(zeit)      # so schnell läuft die Bruchstelle über Grund
+    c = np.sqrt(G * (weich(h, 10) + 0.5 * H)); quer = np.sqrt(np.maximum(V * V - c * c, 0)); nei = weich((hol(d['tiefe'], B + 12 * aussen) - hol(d['tiefe'], B - 12 * aussen)) / 24, 10)
+    winkel = np.degrees(np.arctan2(c, quer)); winkel = np.where(V < 0, 180 - winkel, winkel); L0 = G * d['T'] ** 2 / 2 / math.pi
+    return dict(ort=B, bricht=bricht, zeit=zeit, H=H, h=h, V=V, c=c, quer=quer, winkel=winkel, neigung=nei, iribarren=nei / np.sqrt(H / L0), abstand=roh)
+
+
+# --- Fürs Spiel ---
+# Gemessen am gerechneten Swell sind Tempo, Höhe und Neigung. Von uns gesetzt sind die Grenzen, ab wann eine
+# Sektion im Spiel "zu", "hohl", "steil" oder "weich" heißt, und die Grenzen für das Tempo (3 bis 20 m/s).
+ZU, HOHL, WEICH, KURZ = 13.0, 1.0, 4.6, 12.0          # Tempo m/s, Iribarren-Zahl, Tempo m/s, kürzeste Sektion m
+BLICK, MACHBAR = 50.0, 10.5                            # so weit muss die Welle fahrbar sein, m, und höchstens so schnell brechen, m/s
+PEEL, NETZ = 5.2, 2.0                                  # wie WAVE.peel in src/profile.js, Schritt der Tabelle in m
+
+
+def fahrt(r):
+    """Der fahrbare Teil als Tabelle entlang des Kamms: ab der letzten Strecke, die auf BLICK Metern schneller als MACHBAR bricht."""
+    q = np.clip(weich(np.clip(r['quer'], 0, 40), 8), 3, 20); n = len(q); w = np.arange(n) * SCHRITT; kamm = np.r_[0, np.cumsum(np.maximum(np.diff(r['zeit']), 0.02) * 0.5 * (q[:-1] + q[1:]))]; t = np.r_[0, np.cumsum(np.maximum(np.diff(r['zeit']), 0.02))]
+    vor = np.interp(kamm + BLICK, kamm, t) - t; schnell = np.nonzero((BLICK / np.maximum(vor, 0.1) > MACHBAR) & (w < 800))[0]; a = int(schnell[-1]) + 1 if len(schnell) else 0      # Start: von hier an ist jede Strecke zu schaffen
+    dt = np.maximum(np.diff(r['zeit'][a:]), 0.02); y = np.r_[0, np.cumsum(dt * 0.5 * (q[a:-1] + q[a + 1:]))]; Y = np.arange(0, y[-1], NETZ); hol = lambda v: np.interp(Y, y, v[a:])
+    v, H, xi = hol(q), hol(r['H']), hol(np.clip(r['iribarren'], 0, 3)); art = np.where(v > ZU, 3, np.where(v < WEICH, 0, np.where(xi > HOHL, 2, 1)))
+    grenzen = lambda: np.r_[0, np.nonzero(np.diff(art))[0] + 1, len(art)]
+    while len(g := grenzen()) > 2 and (np.diff(g) * NETZ).min() < KURZ:                     # zu kurze Stücke gehen im längeren Nachbarn auf
+        i = int(np.argmin(np.diff(g))); L = np.diff(g); j = i - 1 if i and (i == len(L) - 1 or L[i - 1] >= L[i + 1]) else i + 1; art[g[i]:g[i + 1]] = art[g[j]]
+    g = grenzen(); d = np.load(os.path.join(DATEN, 'boden.npz')); her = d['spot_h']; x0, y0 = d['spot_ecke']; E, N = hol(r['ort'][:, 0]), hol(r['ort'][:, 1]); teile = []
+    for i, j in zip(g[:-1], g[1:]):
+        u = np.concatenate([her[int(b - y0) - 12:int(b - y0) + 13, int(a_ - x0) - 12:int(a_ - x0) + 13].ravel() for a_, b in zip(E[i:j], N[i:j])]); her_ = [round(float((u == k).mean()), 2) for k in range(3)]
+        teile.append(dict(art=['weich', 'steil', 'hohl', 'zu'][art[i]], von=round(i * NETZ), bis=round(j * NETZ), H=round(float(H[i:j].mean()), 2), iribarren=round(float(xi[i:j].mean()), 2), tempo=round(float(v[i:j].mean()), 1), gemessen=her_[0], interpoliert=her_[1], geschaetzt=her_[2]))
+    return dict(k=[round(float(a), 3) for a in PEEL / v], ort=[[round(float(a)), round(float(b))] for a, b in zip(E[::5], N[::5])], teile=teile, dauer=round(float(dt.sum()), 1), laenge=round(float(Y[-1])))
+
+
+if __name__ == '__main__':
+    import glob, json, saintleu; sys.stdout.reconfigure(encoding='utf8'); l = kante(); print(f'Riffkante {len(l) * SCHRITT:.0f} m, von {l[0].round()} bis {l[-1].round()}'); swells = []
+    for p in sorted(glob.glob(os.path.join(DATEN, 'swell', '*.npz'))):
+        d = saintleu.laden(p); f = fahrt(ablesen(d, l)); swells.append(dict(hoehe=float(d['H0']), periode=int(d['T']), richtung=int(d['richtung']), stand=float(d['stand']), **f))
+        print(f"\n{os.path.basename(p)[:-4]}: {f['laenge']} m in {f['dauer']:.0f} s"); [print(f"  {t['von']:4d} bis {t['bis']:3d} m  {t['art']:5s}  {t['H']:.1f} m hoch, Bruch {t['tempo']:4.1f} m/s, Iribarren {t['iribarren']:.2f}, Boden zu {100 * t['gemessen']:.0f} % gemessen, {100 * t['geschaetzt']:.0f} % geschätzt") for t in f['teile']]
+    json.dump(dict(quelle='Meeresboden: Litto3D Réunion 2016 und HOMONIM La Réunion, Shom/IGN, Licence Ouverte 2.0', netz=NETZ, swells=swells), open(os.path.join(DATEN, '..', 'public', 'saint-leu.json'), 'w', encoding='utf8', newline='\n'), ensure_ascii=False, separators=(',', ':'))

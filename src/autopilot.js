@@ -7,7 +7,7 @@ export class Autopilot {
 
   read(s, dt = 1 / 240) {
     this.t += dt;
-    const sp = s.f.s, W = s.wave, here = W.typeAt(s.z), next = W.ahead(s.z), id = ['weich', 'steil', 'hohl', 'zu'][here];
+    const sp = s.f.s, W = s.wave, next = W.ahead(s.z), id = W.idAt(s.z);
     if (s.air) { this.ramp = 0; this.up = false; this.phase = 0; return { steer: 0, crouch: s.v[1] < 1.5, back: false }; }
 
     // Zumachende Sektion: tief anfahren, geduckt hoch, an der Kante loslassen
@@ -25,7 +25,7 @@ export class Autopilot {
       return { steer: Math.abs(steer) < 0.06 ? 0.06 * Math.sign(steer || 1) : steer, crouch: true, back: sp < -1.2 };
     }
 
-    const roomAhead = next && next.id === 'zu' ? next.dist > 22 : true;
+    const roomAhead = (next && next.id === 'zu' ? next.dist > 22 : true) && W.sAt(s.z) - W.sAt(s.z - 40) > 24;      // auch schnelle Strecken voraus lassen keine Zeit
     if (this.phase === 0 && this.cutback && roomAhead && sp < -15 && s.hf > 0.5) { this.phase = 1; this.t = 0; }
     if (this.phase === 1) {                                   // D + S: herumziehen
       if (s.h[2] > 0.55 || this.t > 2.5) { this.phase = 2; this.t = 0; }
