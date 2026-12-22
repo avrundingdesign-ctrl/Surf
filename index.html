@@ -18,7 +18,7 @@
   #next { position:absolute; right:40px; bottom:84px; font:600 22px/1 "Bahnschrift","Segoe UI",sans-serif } #next.hot { color:#ffd9a0 }
   #tip { position:absolute; left:0; right:0; top:11%; text-align:center; font-size:22px; font-weight:600; opacity:0; transition:opacity .3s } #tip.on { opacity:1 }
   kbd { font:600 .82em "Bahnschrift","Segoe UI",sans-serif; display:inline-block; min-width:1.9em; padding:.1em .5em; text-align:center; border:1.5px solid currentColor; border-radius:5px; margin:0 .1em }
-  #menu { display:grid; align-content:end; padding:0 0 7vh 6vw; background:linear-gradient(78deg,rgba(4,26,34,.80) 0,rgba(4,26,34,.45) 38%,rgba(4,26,34,0) 66%); transition:opacity .45s; pointer-events:auto; cursor:pointer }
+  #menu { display:grid; align-content:safe end; overflow-y:auto; padding:0 0 7vh 6vw; background:linear-gradient(78deg,rgba(4,26,34,.80) 0,rgba(4,26,34,.45) 38%,rgba(4,26,34,0) 66%); transition:opacity .45s; pointer-events:auto; cursor:pointer }
   #menu.off { opacity:0; pointer-events:none }
   h1 { font:italic 700 clamp(64px,11vw,150px)/.85 Georgia,"Times New Roman",serif; letter-spacing:-.045em; margin:0 0 26px -.04em }
   #menu p { margin:0 0 22px; max-width:34em; font-size:18px } dl { display:grid; grid-template-columns:max-content 1fr; gap:9px 20px; margin:0 0 30px; max-width:36em } dt { white-space:nowrap } dd { margin:0 }
@@ -26,6 +26,9 @@
   #wipe { background:radial-gradient(circle at 50% 40%,rgba(190,225,225,.85),rgba(20,95,105,.93) 55%,rgba(4,34,44,.98)); opacity:0 }
   #end { display:grid; place-content:center; text-align:center; opacity:0; transition:opacity .4s } #end.on { opacity:1 } #end b { display:block; font:italic 700 54px/1.1 Georgia,serif; margin-bottom:14px } #end span { font-size:19px }
   #spot { cursor:default; margin:0 0 26px; max-width:36em } #spot p { margin:0 0 12px } #spot div { display:flex; gap:8px; align-items:baseline; margin:0 0 8px } #spot span { width:7em } #spot small { display:block; margin-top:12px; opacity:.75 }
+  @media (min-width:1080px) { #spot { position:absolute; top:7vh; right:5vw; width:min(33em,40vw); margin:0; padding:20px 24px; border-radius:12px; background:rgba(4,26,34,.62) } }      /* neben statt über den Tasten, sonst passt das Menü nicht auf den Bildschirm */
+  @media (max-height:860px) { h1 { font-size:clamp(48px,11vh,96px); margin-bottom:16px } dl { gap:6px 20px; margin-bottom:18px } #menu { padding-bottom:4vh } }
+  @media (max-height:720px) and (min-width:1080px) { #spot { top:2vh; padding:12px 18px } #spot p { margin-bottom:8px; font-size:16px } #spot div { margin-bottom:5px } #spot small { font-size:11px; margin-top:6px } }
   #spot a, #andere { color:inherit; text-decoration:none; padding:3px 12px; border:1.5px solid rgba(244,239,228,.45); border-radius:6px } #spot a:hover, #andere:hover { border-color:var(--ink) } #spot a.an { background:var(--ink); color:var(--deep); border-color:var(--ink) }
   #fps { position:absolute; right:14px; top:10px; font:12px Consolas,monospace; opacity:.75; display:none }
 </style>
