@@ -9,23 +9,24 @@ text('''
 # Szurf: Weißwasser in voller Qualität
 
 1. Oben im Menü **Laufzeit → Laufzeittyp ändern** öffnen und **T4-GPU** wählen. Mit L4 oder A100 geht es schneller.
-2. Unten bei **Einstellungen** die Sektionen ankreuzen. Jede braucht auf der T4 ungefähr eine halbe Stunde.
+2. Unten bei **Einstellungen** die Sektionen ankreuzen. Jede braucht auf der T4 ungefähr 10 bis 15 Minuten. **feinste_stufe** nur anhaken, wenn die Verbindung stabil ist: Dann dauert jede Sektion ungefähr eine halbe Stunde.
 3. **Laufzeit → Alle ausführen** klicken und den Tab offen lassen.
 4. Nach jeder Sektion lädt der Browser eine Datei herunter, zum Beispiel **`szurf_voll_hohl.szurf`**. Fragt Chrome, ob mehrere Dateien geladen werden dürfen, bitte erlauben.
-5. Alle Dateien in den Ordner `szurf` legen und Claude Bescheid geben.
+5. Die Dateien können in den Downloads liegen bleiben. Claude Bescheid geben, auch schon nach der ersten.
 6. Danach **Laufzeit → Laufzeit trennen und löschen**, damit keine Recheneinheiten weiterlaufen.
 
-Es wird nichts installiert und nichts von deinem Google Drive gelesen. Bricht etwas ab, einfach noch einmal **Alle ausführen**: Fertige Sektionen werden übersprungen, solange die Laufzeit noch besteht.
+Es wird nichts installiert und nichts von deinem Google Drive gelesen. Geht die Verbindung verloren, fehlt höchstens die Sektion, die gerade gerechnet wurde. Lass dann nur die Sektionen angehakt, deren Datei noch nicht in deinen Downloads liegt, und klick noch einmal auf **Alle ausführen**.
 ''')
 code('''
 hohl = True #@param {type:"boolean"}
 steil = True #@param {type:"boolean"}
 zu = True #@param {type:"boolean"}
 weich = True #@param {type:"boolean"}
+feinste_stufe = False #@param {type:"boolean"}
 import os, time
 KLEIN = bool(os.environ.get('SZURF_KLEIN'))         # nur für die Probe ohne GPU
-STUFEN_2D, STUFEN_3D = ((20,), (12, 10)) if KLEIN else ((64, 48), (64, 48, 40, 32))      # Feinheit: Gitterzellen je Wassertiefe
-MAX_2D, ZIEL_3D, MAX_3D = 600, 50 * 60, 80 * 60      # Sekunden: Schluss in 2D, angestrebt in 3D, spätestens Schluss in 3D
+STUFEN_2D, STUFEN_3D = ((20,), (12, 10)) if KLEIN else ((64, 48), (64, 48, 40, 32) if feinste_stufe else (48, 40, 32))      # Feinheit: Gitterzellen je Wassertiefe
+MAX_2D, ZIEL_3D, MAX_3D = 600, (60 if feinste_stufe else 25) * 60, (80 if feinste_stufe else 40) * 60      # Sekunden: Schluss in 2D, angestrebt in 3D, spätestens Schluss in 3D
 WAHL = [n for n, an in dict(hohl=hohl, steil=steil, zu=zu, weich=weich).items() if an]
 if KLEIN: WAHL = os.environ['SZURF_KLEIN'].split(',')
 ''', 'Einstellungen')
