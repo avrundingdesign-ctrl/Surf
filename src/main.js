@@ -10,6 +10,7 @@ import { rippleTexture, foamTexture } from './textures.js';
 import { createSky, SUN } from './sky.js';
 import { createWater } from './water.js';
 import { createBoard } from './board.js';
+import { BoardMenu } from './boardmenu.js';
 import { Spray, Trail } from './spray.js';
 import { clamp, WAVE } from './profile.js';
 
@@ -41,6 +42,8 @@ function restart(m, seed) {
   mode = m; wave.reset({ seed: seed ?? Math.floor(Math.random() * 1e6), only: opt.get('nur') }); wave.time = Math.random() * 40; secAt = null; surfer.reset(); pilot.reset(); rig.reset(); trail.reset();
   $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m === 'ride'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0;
 }
+const boards = new BoardMenu($('#boards'), opt.get('brett'), () => mode === 'menu' || mode === 'end', (b) => { surfer.setBoard(b); board.set(b); if (mode === 'menu') restart('menu'); else endText(); });
+surfer.setBoard(boards.board); board.set(boards.board);
 async function go() { if (mode !== 'menu') return; sound.start(); restart('ride'); if (!opt.has('fenster')) lockKeys(); }
 $('#menu').addEventListener('click', go);
 input.on.Enter = () => (mode === 'menu' ? go() : mode === 'end' && restart('ride'));
@@ -50,6 +53,7 @@ input.on.KeyH = () => { hints = !hints; };
 input.on.KeyM = () => { sound.mute = !sound.mute; };
 input.on.KeyP = () => { if (mode === 'ride') { mode = 'pause'; end('Pause', '<kbd>P</kbd> weiter'); } else if (mode === 'pause') { mode = 'ride'; $('#end').classList.remove('on'); } };
 input.on.blur = () => mode === 'ride' && !opt.has('fenster') && input.on.KeyP();
+function endText() { end(surfer.reason, `${summary()}<br><br><kbd>R</kbd> nächste Welle<br><br>${boards.hint()}`); }
 function end(title, text) { $('#end b').textContent = title; $('#end span').innerHTML = text; $('#end').classList.add('on'); }
 
 function advance(dt) {
@@ -61,7 +65,7 @@ function advance(dt) {
     if (mode === 'menu') { restart('menu'); return; }
     if (mode === 'ride') { mode = 'end'; endT = 0; }
     endT += dt; $('#wipe').style.opacity = clamp((endT - 0.25) * 2.2);
-    if (endT > 0.9 && !$('#end').classList.contains('on')) end(surfer.reason, `${summary()}<br><br><kbd>R</kbd> nächste Welle`);
+    if (endT > 0.9 && !$('#end').classList.contains('on')) endText();
   }
   oz = Math.round(surfer.z / 64) * 64;
   rig.update(dt, surfer, cmd, oz, wave.time, external);
@@ -81,7 +85,7 @@ function summary() {
   if (s.cutbacks) a.push(many(s.cutbacks, 'Cutback')); if (s.airs) a.push(many(s.airs, 'Air')); if (s.tubeBest) a.push('Tube ' + sec(s.tubeBest));
   return a.join(', ');
 }
-function toast(e) { return e.type === 'tube' ? `Tube, ${sec(e.dur)}` : e.type === 'air' ? (e.deg >= 180 ? `Air ${e.deg}` : `Air, ${sec(e.dur)}`) : 'Cutback'; }
+function toast(e) { return e.type === 'slide' ? 'Tailslide' : e.type === 'tube' ? `Tube, ${sec(e.dur)}` : e.type === 'air' ? (e.deg >= 180 ? `Air ${e.deg}` : `Air, ${sec(e.dur)}`) : 'Cutback'; }
 const elN = $('#next'), elS = $('#speed span'), elG = $('#gain'), elI = $('#line i'), elT = $('#tip');
 let shown = 0, tipT = 0;
 function hud(cmd, dt) {

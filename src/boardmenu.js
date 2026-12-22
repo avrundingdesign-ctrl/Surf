@@ -1,0 +1,65 @@
+// Brettauswahl im Startmenü: Umriss maßstäblich, Maße und vier Eigenschaften aus den Fahrwerten.
+// Bringt sein CSS selbst mit, in index.html steht nur <div id="boards">.
+import { BOARDS, BOARD_IDS, rideValues, shape, traits } from './boards.js';
+
+const CSS = `
+  #boards { display:grid; grid-template-columns:repeat(${BOARD_IDS.length},168px) minmax(220px,300px); gap:10px; align-items:stretch; margin:0 0 26px; cursor:default; max-width:100% }
+  #boards button { font:inherit; color:inherit; text-align:left; padding:12px 12px 10px; border:1.5px solid rgba(244,239,228,.28); border-radius:8px; background:rgba(4,26,34,.35); cursor:pointer }
+  #boards button:hover { border-color:rgba(244,239,228,.7) } #boards button[aria-checked=true] { border-color:var(--ink); background:rgba(4,26,34,.72) }
+  #boards button:focus-visible { outline:3px solid var(--coral); outline-offset:2px }
+  #boards svg { display:block; width:100%; height:36px; margin-bottom:8px } #boards b { display:block; font-weight:600 } #boards small { display:block; font-size:13px; opacity:.85; white-space:nowrap }
+  #boards .info { padding:2px 0 0 10px; font-size:14px; line-height:1.4 } #boards .info div { display:grid; grid-template-columns:86px 1fr; align-items:center; gap:10px; font-size:13px }
+  #boards .info i { height:4px; border-radius:2px; background:linear-gradient(90deg,#7fe3d0 var(--v),rgba(244,239,228,.25) var(--v)) } #boards .info p { font-size:14px; margin:0 0 7px }
+  @media (max-height:860px) { #menu { padding-bottom:3vh } #menu h1 { font-size:clamp(48px,11vh,92px); margin-bottom:14px } #menu dl { gap:5px 18px; margin-bottom:16px; font-size:14px; max-width:44em } #boards { margin-bottom:14px } }
+  @media (max-width:900px) { #boards { grid-template-columns:repeat(${BOARD_IDS.length},1fr) } #boards .info { grid-column:1/-1; padding-left:0 } }`;
+
+const EIGHTHS = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'];
+const inch = (m) => { const e = Math.round(m / 0.0254 * 8); return `${Math.floor(e / 8)}${EIGHTHS[e % 8]}`; };
+const feet = (m) => { const i = Math.round(m / 0.0254); return `${Math.floor(i / 12)}'${i % 12}`; };
+
+function outline(b, max) {                                               // liegend, Nase rechts
+  const f = shape(b), n = 48, side = [], k = 150 / max, y = (v) => (18 + v * k).toFixed(1), x = (t) => (2 + t * b.length * k).toFixed(1);
+  for (let i = 0; i <= n; i++) side.push([i / n, f.width(i / n) / 2]);
+  const notch = [0.72, 0.4, 0.15, 0, -0.15, -0.4, -0.72].map((a) => `L${x(f.start(a))} ${y(a * f.width(0) / 2)}`).join('');
+  return `<svg viewBox="0 0 154 36" aria-hidden="true"><path d="M${side.map(([t, w]) => `${x(t)} ${y(-w)}`).join('L')}L${side.reverse().map(([t, w]) => `${x(t)} ${y(w)}`).join('L')}${notch}Z" fill="${b.look.base}"/>
+    <path d="M${x(f.start(0))} 18H${x(1)}" stroke="${b.look.nose}" stroke-width="1.6"/></svg>`;
+}
+
+export class BoardMenu {
+  // onPick(id, brett) wird bei jeder neuen Wahl gerufen, free() sagt, ob gerade gewechselt werden darf
+  constructor(el, wanted, free, onPick) {
+    this.el = el; this.free = free; this.onPick = onPick;
+    let saved = null; try { saved = localStorage.getItem('szurf.brett'); } catch { /* gesperrter Speicher: dann eben ohne */ }
+    this.id = [wanted, saved, BOARD_IDS[0]].find((i) => BOARDS[i]);
+    document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+    const max = Math.max(...BOARD_IDS.map((i) => BOARDS[i].length));
+    el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', 'Brett');
+    this.cards = BOARD_IDS.map((id, n) => {
+      const b = BOARDS[id], T = rideValues(b), c = document.createElement('button'); c.type = 'button'; c.setAttribute('role', 'radio');
+      c.innerHTML = `${outline(b, max)}<b>${b.name}</b><small>${feet(b.length)}" × ${inch(b.width)} × ${inch(b.thick)}</small><small>${Math.round(T.measured.vol * 1000)} Liter, ${b.finSet}</small>`;
+      c.title = `Taste ${n + 1}`; c.addEventListener('click', () => this.pick(id)); el.append(c); return c;
+    });
+    this.info = document.createElement('div'); this.info.className = 'info'; el.append(this.info);
+    el.addEventListener('click', (e) => e.stopPropagation());            // ein Klick ins Menü startet sonst die Welle
+    addEventListener('keydown', (e) => {
+      const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code), step = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0;
+      if (e.repeat || e.ctrlKey || !this.free()) return;
+      if (n && BOARD_IDS[n[1] - 1]) this.pick(BOARD_IDS[n[1] - 1]);
+      else if (step) this.pick(BOARD_IDS[(BOARD_IDS.indexOf(this.id) + step + BOARD_IDS.length) % BOARD_IDS.length]);
+    });
+    this.show();
+  }
+  get board() { return BOARDS[this.id]; }
+  pick(id) {
+    if (id === this.id) return;
+    this.id = id; try { localStorage.setItem('szurf.brett', id); } catch { /* siehe oben */ }
+    this.show(); this.onPick(this.board);
+  }
+  show() {
+    this.cards.forEach((c, i) => c.setAttribute('aria-checked', BOARD_IDS[i] === this.id));
+    const t = traits(rideValues(this.board));
+    this.info.innerHTML = `<p>${this.board.text}</p>` + Object.entries(t).map(([k, v]) => `<div>${k}<i style="--v:${Math.round(v * 100)}%"></i></div>`).join('');
+  }
+  // Zeile für den Endbildschirm
+  hint() { return BOARD_IDS.map((id, i) => `<kbd>${i + 1}</kbd> ${id === this.id ? `<u>${BOARDS[id].name}</u>` : BOARDS[id].name}`).join(' &nbsp; '); }
+}

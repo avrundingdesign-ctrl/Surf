@@ -6,7 +6,7 @@ import { Autopilot } from '../src/autopilot.js';
 
 const profile = buildProfile(), DT = 1 / 240, IN = 1 / 60;
 export function ride(seconds, pilot, opt = { only: 'steil' }) {
-  const wave = new Wave(profile, opt), s = new Surfer(wave), rows = [];
+  const wave = new Wave(profile, opt), s = new Surfer(wave, opt.board), rows = [];
   let inp, n = 0;
   for (let t = 0; t < seconds && s.status === 'ride'; t += DT) {
     if (n++ % 4 === 0) inp = { steer: 0, crouch: false, back: false, ...pilot(t, s) };      // Eingabe mit 60 Hz wie im Spiel

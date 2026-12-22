@@ -46,7 +46,7 @@ export class Rig {
     spring(this, 'yaw', yaw, 8.5 + 4 * this.back, dt); spring(this, 'pitch', pitch, 7, dt);
     spring(this, 'fov', 76 + clamp((s.w - 7) * 1.5, 0, 11) + 5 * this.flight, 3, dt);
 
-    const sh = clamp(s.w / 12) * 0.006 + s.f.white * 0.035, a = t * 23;
+    const sh = clamp(s.w / 12) * 0.006 + s.f.white * 0.035 + s.skid * 0.007, a = t * 23;
     const y = this.yaw + Math.sin(a * 0.7) * sh * 0.6, pi = this.pitch + (Math.sin(a) + Math.sin(a * 1.9 + 1)) * sh * 0.5;
     const d = new THREE.Vector3(Math.sin(y) * Math.cos(pi), Math.sin(pi), -Math.cos(y) * Math.cos(pi));
     const headUp = new THREE.Vector3(0, 1, 0).lerp(this.body, lerp(0.45, 0.28, this.flight)).normalize();
