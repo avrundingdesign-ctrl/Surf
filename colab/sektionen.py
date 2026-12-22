@@ -1,6 +1,6 @@
 # Aus einem gerechneten Swell ablesen, wie die Linke von Saint-Leu läuft: wo sie bricht, wie schnell der
 # Bruch am Kamm entlangläuft, wie hoch und wie hohl sie dort ist.
-#   python colab/sektionen.py            alle Swells aus daten/swell
+#   python colab/sektionen.py [ordner]   alle Swells aus daten/swell oder daten/<ordner> (Colab: swell_colab)
 #
 # Weg: der Riffkante folgen (Südwest nach Nord, um die Ecke in den Pass), quer dazu nach außen gehen und
 # die äußerste gebrochene Stelle nehmen. Aus der Ankunftszeit des Kamms dort folgt das Tempo des Bruchs.
@@ -79,7 +79,7 @@ def fahrt(r):
 
 if __name__ == '__main__':
     import glob, json, saintleu; sys.stdout.reconfigure(encoding='utf8'); l = kante(); print(f'Riffkante {len(l) * SCHRITT:.0f} m, von {l[0].round()} bis {l[-1].round()}'); swells = []
-    for p in sorted(glob.glob(os.path.join(DATEN, 'swell', '*.npz'))):
+    for p in sorted(glob.glob(os.path.join(DATEN, sys.argv[1] if len(sys.argv) > 1 else 'swell', '*.npz'))):
         d = saintleu.laden(p); f = fahrt(ablesen(d, l)); swells.append(dict(hoehe=float(d['H0']), periode=int(d['T']), richtung=int(d['richtung']), stand=float(d['stand']), **f))
         print(f"\n{os.path.basename(p)[:-4]}: {f['laenge']} m in {f['dauer']:.0f} s"); [print(f"  {t['von']:4d} bis {t['bis']:3d} m  {t['art']:5s}  {t['H']:.1f} m hoch, Bruch {t['tempo']:4.1f} m/s, Iribarren {t['iribarren']:.2f}, Boden zu {100 * t['gemessen']:.0f} % gemessen, {100 * t['geschaetzt']:.0f} % geschätzt") for t in f['teile']]
     json.dump(dict(quelle='Meeresboden: Litto3D Réunion 2016 und HOMONIM La Réunion, Shom/IGN, Licence Ouverte 2.0', netz=NETZ, swells=swells), open(os.path.join(DATEN, '..', 'public', 'saint-leu.json'), 'w', encoding='utf8', newline='\n'), ensure_ascii=False, separators=(',', ':'))

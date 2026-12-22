@@ -131,14 +131,18 @@ export class Wave {
   nearest(x, y, z, u) {
     const s = this.sAt(z), mx = this.mixAt(z), o = [0, 0];
     // Die Lippe zählt nur, wenn man über ihr ist, sonst bleibt man an der Wand
-    const max = s > -6 && y < this.crestY(s, mx) + 0.1 ? this.P.uCrest : this.P.nu - 40;
-    let best = Math.min(u, max), bd = Infinity;
-    for (let r = 24; r >= 0.2; r *= 0.5) for (let k = -2; k <= 2; k++) {
-      const q = clamp(best + k * r, 40, max); this.profile(q, s, mx, o);
-      const d = (o[0] - x) ** 2 + (o[1] - y) ** 2;
-      if (d < bd) { bd = d; best = q; }
-    }
-    return best;
+    const wand = this.P.uCrest, suche = (max) => {
+      let best = Math.min(u, max), bd = Infinity;
+      for (let r = 24; r >= 0.2; r *= 0.5) for (let k = -2; k <= 2; k++) {
+        const q = clamp(best + k * r, 40, max); this.profile(q, s, mx, o);
+        const d = (o[0] - x) ** 2 + (o[1] - y) ** 2;
+        if (d < bd) { bd = d; best = q; }
+      }
+      return best;
+    };
+    if (s > -6 && y < this.crestY(s, mx) + 0.1) return suche(wand);
+    const best = suche(this.P.nu - 40); this.profile(best, s, mx, o);
+    return this.netz && s > -6 && best > wand && x - o[0] > Math.abs(y - o[1]) ? suche(wand) : best;      // nur am Riff mit seinen kurzen Lippen: weiter vor der Lippe als über ihr
   }
 
   // Sektionsdaten für den Shader, relativ zum Ursprung oz

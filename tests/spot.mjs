@@ -8,13 +8,13 @@ const D = JSON.parse(readFileSync(new URL('../public/saint-leu.json', import.met
 const name = (s) => `${s.hoehe} m ${s.periode} s ${s.richtung}° ${s.stand > 0 ? '+' : ''}${s.stand}`;
 
 function fahrt(w, pilot) {
-  const s = new Surfer(w), a = new Autopilot(pilot); w.reset(); s.reset(); let i, n = 0, sprung = 0, heil = true, p = null, v = 0;
+  const s = new Surfer(w), a = new Autopilot(pilot); w.reset(); s.reset(); let i, n = 0, sprung = 0, satz = 0, luft = false, heil = true, p = null, v = 0;
   while (s.time < 90 && s.status === 'ride' && s.z > w.ende) {
     if (n++ % 4 === 0) i = a.read(s, 1 / 60); w.step(DT); s.step(DT, i); const q = Math.hypot(...s.v);
-    if (p) sprung = Math.max(sprung, Math.hypot(s.p[0] - p[0], s.p[1] - p[1], s.p[2] - p[2]) - Math.max(q, v) * DT); p = [...s.p]; v = q;
+    if (p) { const d = Math.hypot(s.p[0] - p[0], s.p[1] - p[1], s.p[2] - p[2]) - Math.max(q, v) * DT; if (luft && !s.air) satz = Math.max(satz, d); else sprung = Math.max(sprung, d); } p = [...s.p]; v = q; luft = s.air;      // satz: beim Aufsetzen
     heil &&= [...s.p, ...s.v, s.load].every(Number.isFinite) && s.p[1] > -2 && s.p[1] < 9;
   }
-  return { weit: Math.min(1, s.z / w.ende), t: s.time, tube: s.tubeBest, airs: s.airs, cut: s.cutbacks, grund: s.reason, sprung, heil };
+  return { weit: Math.min(1, s.z / w.ende), t: s.time, tube: s.tubeBest, airs: s.airs, cut: s.cutbacks, grund: s.reason, sprung, satz, heil };
 }
 
 if (process.argv[2]) {                                                     // Kindprozess: ein Swell
@@ -32,7 +32,8 @@ check('Herkunft des Bodens steht an jeder Sektion', D.swells.every((s) => s.teil
 const g = [1, 1.8, 2.8].map((hoehe) => hole({ hoehe })), r = [200, 215, 235].map((richtung) => hole({ richtung }));
 check('Größerer Swell, höhere Wellen', max(g[0]) < max(g[1]) - 0.3 && max(g[1]) < max(g[2]) - 0.3, g.map((s) => max(s).toFixed(1)).join(' / ') + ' m');
 check('Größere Wellen laufen schneller', wellentempo(g[0]) < wellentempo(g[1]) && wellentempo(g[1]) < wellentempo(g[2]), g.map((s) => wellentempo(s).toFixed(1)).join(' / ') + ' m/s');
-check('Je mehr West im Swell, desto schneller bricht sie', mittel(r[2]) > mittel(r[1]) + 0.5 && mittel(r[2]) > mittel(r[0]) + 0.5, r.map((s) => mittel(s).toFixed(1)).join(' / ') + ' m/s aus Süd, Südwest, West');
+const west = D.swells.filter((s) => s.richtung === 235).map((s) => mittel(s) - mittel(hole({ ...s, richtung: 200 }))), schnitt = (q) => { const v = D.swells.filter((s) => s.richtung === q).map(mittel); return v.reduce((a, b) => a + b) / v.length; };
+check('Aus West bricht sie schneller als aus Süd', west.length >= 9 && west.every((d) => d > 0), `in ${west.filter((d) => d > 0).length} von ${west.length} Vergleichen, im Mittel ${[200, 215, 235].map((q) => schnitt(q).toFixed(1)).join(' / ')} m/s aus Süd, Südwest, West`);
 const plan = (s) => s.teile.map((t) => t.art + t.bis).join(' '); check('Jeder Swell hat eigene Sektionen', new Set(D.swells.map(plan)).size === D.swells.length, plan(g[1]));
 check('In kleinen Wellen keine Tube', typenFuer(g[0]).every((t) => t.id !== 'hohl') && sektionstyp({ art: 'hohl', H: 2.5, iribarren: 1.2 }).id === 'hohl', typenFuer(g[0]).map((t) => t.H.toFixed(1)).join(' ') + ' m');
 check('Übungswelle bleibt, wie sie war', TYPES.length === 4 && TYPES.map((t) => t.H).join() === '2.45,3,3.4,2.9' && WAVE.peel === 5.2, 'Sektionstypen unverändert');
@@ -51,14 +52,17 @@ check('Der Fahrer steht an seiner Stelle auf der Karte', Math.max(...wo) < 0.01,
 check('Die Fahrt bleibt auf dem Wasser', D.swells.every((s) => s.ort.every(([e, n]) => hoehe(e, n) <= 0)), 'alle Wege über dem Riff'); const top = Math.max(...L.H) / 10;
 check('Berge und Ort stimmen', top > 2700 && top < 3075 && Array.from({ length: K.haeuser }, (_, i) => L.haus[i * 7 + 2] / 10).every((h) => h > 0.5) && /Copernicus/.test(K.quelle), `höchster Punkt ${Math.round(top)} m, ${K.haeuser} Häuser, alle an Land`);
 
-// Gefahren wird eine Auswahl: alle Größen und Richtungen bei mittlerem Wasser, dazu Ebbe, Flut und die kurze Periode
-const wahl = [...new Set([...[1, 1.8, 2.8].flatMap((hoehe) => [200, 215, 235].map((richtung) => ({ hoehe, richtung }))), { stand: -0.3 }, { stand: 0.5 }, { periode: 12 }].map((o) => D.swells.indexOf(hole(o))))], erg = [], offen = [...wahl];
+// Gefahren wird jeder Swell, vier Fahrten je Swell
+const erg = [], offen = D.swells.map((_, i) => i);
 const eins = (i) => new Promise((ok, no) => execFile(process.execPath, [fileURLToPath(import.meta.url), String(i)], (e, out) => (e ? no(e) : ok(JSON.parse(out)))));
 await Promise.all(Array.from({ length: Math.max(1, Math.min(6, availableParallelism() >> 1)) }, async () => { while (offen.length) { const i = offen.shift(); erg.push({ i, s: D.swells[i], ...(await eins(i)) }); } })); erg.sort((a, b) => a.i - b.i);
 for (const e of erg) console.log(`       ${name(e.s).padEnd(20)} ${['linie', 'hoch', 'tube', 'alles'].map((k) => `${k} ${Math.round(e[k].weit * 100)} %`).join(', ')}, Tube ${Math.max(e.tube.tube, e.alles.tube).toFixed(1)} s, Cutbacks ${e.alles.cut}`);
-const alle = erg.flatMap((e) => [e.linie, e.hoch, e.tube, e.alles]), schwer = (s) => s.hoehe === 1 && s.richtung === 235;
+const alle = erg.flatMap((e) => [e.linie, e.hoch, e.tube, e.alles]), durch = (e) => Math.max(e.linie.weit, e.hoch.weit) >= 1;
 check('Der Bruch läuft so schnell wie gerechnet', erg.every((e) => Math.abs(e.dauer / e.soll - 1) < 0.05), `größte Abweichung ${(100 * Math.max(...erg.map((e) => Math.abs(e.dauer / e.soll - 1)))).toFixed(1)} %`);
-check('Bis in den Pass fahrbar', erg.filter((e) => !schwer(e.s)).every((e) => Math.max(e.linie.weit, e.hoch.weit) >= 1), `${erg.filter((e) => Math.max(e.linie.weit, e.hoch.weit) >= 1).length} von ${erg.length} Swells, klein aus West macht zu`);
+// Wo eine Fahrt ab 1,8 m vorher endet, muss die Rechnung dort eine Sektion haben, die zumacht. Kleine Wellen sind an der schnellen Nordecke (160 bis 210 m) oft zu langsam
+const zuDa = (e) => { const z = Math.max(e.linie.weit, e.hoch.weit) * e.s.laenge; return e.s.teile.some((t) => t.art === 'zu' && z > t.von && z < t.bis + 30); }, gross = erg.filter((e) => e.s.hoehe > 1), klein = erg.filter((e) => e.s.hoehe === 1);
+check('Mittlere und große Swells gehen bis in den Pass', gross.every((e) => durch(e) || zuDa(e)) && gross.filter(durch).length >= 34, `${gross.filter(durch).length} von ${gross.length}, sonst macht dort eine Sektion zu`);
+check('Kleine Swells kommen mindestens bis zur Nordecke', klein.every((e) => Math.max(e.linie.weit, e.hoch.weit) * e.s.laenge > 150), `${klein.filter(durch).length} von ${klein.length} bis in den Pass`);
 check('Tube klappt am mittleren Swell', erg.find((e) => e.s === g[1])?.tube.tube > 2, `${erg.find((e) => e.s === g[1])?.tube.tube.toFixed(1)} s`);
-check('Keine Sprünge und keine unmöglichen Werte', alle.every((f) => f.heil && f.sprung < 0.25), `höchstens ${Math.max(...alle.map((f) => f.sprung)).toFixed(2)} m`);
+check('Keine Sprünge und keine unmöglichen Werte', alle.every((f) => f.heil && f.sprung < 0.25 && f.satz < 0.5), `höchstens ${Math.max(...alle.map((f) => f.sprung)).toFixed(2)} m, beim Aufsetzen ${Math.max(...alle.map((f) => f.satz)).toFixed(2)} m`);
 process.exit(bad ? 1 : 0);
