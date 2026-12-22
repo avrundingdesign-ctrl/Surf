@@ -8,7 +8,10 @@ import { TYPES, TYPE, lipX, clamp } from './profile.js';
 import { WAVE_GLSL } from './water.js';
 import { SKY_GLSL } from './sky.js';
 
-const DZ = 0.22, ROWS = 300, VOR = 1.6;               // Netz: Meter je Reihe, Reihen, Beginn vor dem Einschlag
+const DZ = 0.22, VOR = 1.6;                           // Netz: Meter je Reihe, Beginn vor dem Einschlag
+// Reihen entlang der Welle in Vielfachen von DZ: nah jede, weiter hinten jede zweite, dann jede vierte. Spart fast die Hälfte der Dreiecke
+const REIHE = []; for (let j = 0; j < 300; j += j < 92 ? 1 : j < 172 ? 2 : 4) REIHE.push(j);
+const ROWS = REIHE.length;
 
 export async function ladeWeisswasser(url = 'weisswasser.bin') {
   const r = await fetch(url).catch(() => null); if (!r?.ok || r.headers.get('content-type')?.includes('html')) return null;
@@ -40,7 +43,7 @@ export function createWhitewater(d, wave, shared, tS) {
   const half = new Uint16Array(d.C.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(d.C[i]);
   const tC = new THREE.DataTexture(half, d.nv, d.nt, THREE.RGBAFormat, THREE.HalfFloatType); tC.minFilter = tC.magFilter = THREE.LinearFilter; tC.needsUpdate = true;
   const T0 = TYPES[TYPE[d.typ]], g = new THREE.BufferGeometry(), pos = new Float32Array(d.nv * ROWS * 3), idx = [];
-  for (let j = 0; j < ROWS; j++) for (let i = 0; i < d.nv; i++) { const o = (j * d.nv + i) * 3; pos[o] = (i + 0.5) / d.nv; pos[o + 2] = j; }
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < d.nv; i++) { const o = (j * d.nv + i) * 3; pos[o] = (i + 0.5) / d.nv; pos[o + 2] = REIHE[j]; }
   for (let j = 0; j < ROWS - 1; j++) for (let i = 0; i < d.nv - 1; i++) { const a = j * d.nv + i, b = a + d.nv; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
   const ende = d.t0 + d.dt * (d.nt - 1);
@@ -122,7 +125,7 @@ export function createWhitewater(d, wave, shared, tS) {
       }`,
   });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = -1;      // vor dem Wasser: verdecktes Wasser kostet nichts
-  mesh.userData.update = (oz) => { const z = wave.zAt(-VOR); uniforms.uStart.value = Math.floor(z / DZ) * DZ - oz; };
+  mesh.userData.update = (oz) => { const z = wave.zAt(-VOR); uniforms.uStart.value = Math.floor(z / DZ / 4) * DZ * 4 - oz; };
   // Gischt: lose Tropfen der Simulation, an derselben Stelle und mit derselben Geschwindigkeit wie dort
   const R = Math.random, leer = (q, i) => d.G[(q * d.ng + i) * 6 + 1] === 0;
   mesh.userData.gischt = (spray, along) => along('gischt', 135, (z, s) => {
