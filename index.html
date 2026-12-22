@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Szurf</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306222b'/%3E%3Cpath d='M3 25c8 0 11-3 12-9 1-7 8-10 14-6-5 0-8 3-8 7s3 6 8 6v3H3z' fill='%237fe3d0'/%3E%3C/svg%3E">
+<style>
+  :root { --ink:#f4efe4; --deep:#06222b; --coral:#ff6a45; }
+  * { box-sizing:border-box } html,body { margin:0; height:100%; background:var(--deep); overflow:hidden; color:var(--ink); font:500 16px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif }
+  canvas { position:fixed; inset:0; width:100vw; height:100vh; display:block }
+  .layer { position:fixed; inset:0; pointer-events:none }
+  #hud { opacity:0; transition:opacity .4s; text-shadow:0 1px 10px rgba(0,25,35,.55) } #hud.on { opacity:1 }
+  #speed { position:absolute; left:40px; bottom:32px; font:600 64px/1 "Bahnschrift","Segoe UI",sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.02em }
+  #speed small { font-size:18px; font-weight:400; letter-spacing:0; margin-left:8px; opacity:.8 }
+  #gain { position:absolute; left:42px; bottom:108px; font:600 22px/1 "Bahnschrift","Segoe UI",sans-serif; color:#ffd9a0; opacity:0 }
+  #line { position:absolute; right:40px; bottom:40px; width:280px } #line .bar { height:3px; border-radius:2px; background:linear-gradient(90deg,#fff 0 12%,#7fe3d0 30% 58%,rgba(244,239,228,.28) 85%) }
+  #line i { position:absolute; top:-5px; width:13px; height:13px; margin-left:-6px; border-radius:50%; background:var(--ink); box-shadow:0 0 0 3px rgba(6,34,43,.35) }
+  #line div.t { display:flex; justify-content:space-between; font-size:13px; margin-top:12px; opacity:.85 }
+  #next { position:absolute; right:40px; bottom:84px; font:600 22px/1 "Bahnschrift","Segoe UI",sans-serif } #next.hot { color:#ffd9a0 }
+  #tip { position:absolute; left:0; right:0; top:11%; text-align:center; font-size:22px; font-weight:600; opacity:0; transition:opacity .3s } #tip.on { opacity:1 }
+  kbd { font:600 .82em "Bahnschrift","Segoe UI",sans-serif; display:inline-block; min-width:1.9em; padding:.1em .5em; text-align:center; border:1.5px solid currentColor; border-radius:5px; margin:0 .1em }
+  #menu { display:grid; align-content:end; padding:0 0 7vh 6vw; background:linear-gradient(78deg,rgba(4,26,34,.80) 0,rgba(4,26,34,.45) 38%,rgba(4,26,34,0) 66%); transition:opacity .45s; pointer-events:auto; cursor:pointer }
+  #menu.off { opacity:0; pointer-events:none }
+  h1 { font:italic 700 clamp(64px,11vw,150px)/.85 Georgia,"Times New Roman",serif; letter-spacing:-.045em; margin:0 0 26px -.04em }
+  #menu p { margin:0 0 22px; max-width:34em; font-size:18px } dl { display:grid; grid-template-columns:max-content 1fr; gap:9px 20px; margin:0 0 30px; max-width:36em } dt { white-space:nowrap } dd { margin:0 }
+  #go { justify-self:start; font:600 20px "Segoe UI",sans-serif; color:var(--deep); background:var(--ink); border:0; border-radius:8px; padding:13px 26px; cursor:pointer } #go:hover { background:#fff } #go:focus-visible { outline:3px solid var(--coral); outline-offset:3px }
+  #wipe { background:radial-gradient(circle at 50% 40%,rgba(190,225,225,.85),rgba(20,95,105,.93) 55%,rgba(4,34,44,.98)); opacity:0 }
+  #end { display:grid; place-content:center; text-align:center; opacity:0; transition:opacity .4s } #end.on { opacity:1 } #end b { display:block; font:italic 700 54px/1.1 Georgia,serif; margin-bottom:14px } #end span { font-size:19px }
+  #fps { position:absolute; right:14px; top:10px; font:12px Consolas,monospace; opacity:.75; display:none }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="layer" id="wipe"></div>
+<div class="layer" id="hud">
+  <div id="tip"></div><div id="gain"></div><div id="speed"><span>0</span><small>km/h</small></div>
+  <div id="next"></div><div id="line"><div class="bar"></div><i></i><div class="t"><span>Weißwasser</span><span>Pocket</span><span>Schulter</span></div></div>
+</div>
+<div class="layer" id="end"><b></b><span></span></div>
+<div class="layer" id="menu">
+  <h1>Szurf</h1>
+  <dl>
+    <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>die Wand hoch und runter carven</dd>
+    <dt><kbd>Strg</kbd></dt><dd>in die Knie. Beim Runterfahren halten, unten loslassen: das gibt Tempo</dd>
+    <dt><kbd>S</kbd></dt><dd>bremsen und zurückschauen. Mit <kbd>Strg</kbd>+<kbd>S</kbd> fällst du geduckt in die Tube</dd>
+    <dt><kbd>D</kbd>+<kbd>S</kbd>, dann <kbd>S</kbd>+<kbd>A</kbd></dt><dd>Cutback zum Weißwasser und wieder heraus</dd>
+    <dt><kbd>Strg</kbd>+<kbd>A</kbd></dt><dd>auf die Rampe zu, an der Kante <kbd>Strg</kbd> loslassen: Air. In der Luft drehen mit <kbd>A</kbd> <kbd>D</kbd></dd>
+  </dl>
+  <button id="go">Welle nehmen</button>
+</div>
+<div class="layer" id="fps"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

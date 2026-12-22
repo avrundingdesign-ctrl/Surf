@@ -1,0 +1,156 @@
+// Die Welle als Netz. Der Vertex-Shader liest dieselbe Tabelle wie die Physik.
+import * as THREE from 'three';
+import { WAVE, SEC_N, SEC_Z } from './wave.js';
+import { SKY_GLSL } from './sky.js';
+
+// feine Dünung auf der Welle, identisch in JS und GLSL
+const CH = [[0.022, 0.9, 0.55, 0], [0.018, -0.6, 1.3, 1.3], [0.012, 1.9, -1.1, 4], [0.009, 1.2, 2.6, 2]];
+export const chop = (X, z) => CH.reduce((s, [a, kx, kz, p]) => s + a * Math.sin(X * kx + z * kz + p), 0);
+const f = (x) => (Number.isInteger(x) ? x + '.' : String(x));
+const CHOP_GLSL = `float chop(vec2 m){ return ${CH.map(([a, kx, kz, p]) => `${f(a)}*sin(m.x*(${f(kx)})+m.y*(${f(kz)})+${f(p)})`).join('+')}; }`;
+
+export const WAVE_GLSL = /* glsl */`
+#define SECN ${SEC_N}.
+#define SECZ ${SEC_Z}.
+uniform highp sampler2D tA; uniform highp sampler2D tB; uniform highp sampler2D tS; uniform highp vec4 uTab;
+uniform highp float uOz, uProg, uXt; uniform float uT;
+${CHOP_GLSL}
+float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
+// Sektion an der Stelle z: s, die beiden Wellentypen und ihr Mischverhältnis
+void sec(float z, out float s, out ivec2 ty, out float m){
+  float g = clamp((SECZ - z) / .5, 0., SECN - 2.); int i = int(g); float t = g - float(i);
+  vec4 p = texelFetch(tS, ivec2(i,0), 0), q = texelFetch(tS, ivec2(i+1,0), 0);
+  s = mix(p.x, q.x, t) + uProg; ty = ivec2(p.yz + .5); m = p.y == q.y && p.z == q.z ? mix(p.w, q.w, t) : p.w;
+}
+void tab(int i, float s, int ty, out vec4 a, out vec4 b){
+  float g = clamp((s - uTab.z) / uTab.w, 0., uTab.y - 1.001); int j = int(g); float t = g - float(j); j += ty * int(uTab.y);
+  a = mix(texelFetch(tA, ivec2(i,j), 0), texelFetch(tA, ivec2(i,j+1), 0), t);
+  b = mix(texelFetch(tB, ivec2(i,j), 0), texelFetch(tB, ivec2(i,j+1), 0), t);
+}
+vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){
+  ivec2 ty; float m; sec(z, s, ty, m);
+  tab(i, s, m > .999 ? ty.y : ty.x, a, b);
+  if (m > .001 && m < .999){ vec4 a2, b2; tab(i, s, ty.y, a2, b2); a = mix(a, a2, m); b = mix(b, b2, m); }
+  vec3 p = vec3(a.xy, z); vec2 n = normalize(b.xy + 1e-5);
+  float d = chop(vec2(a.z + uXt, z + uOz));
+  if (b.w > .02){
+    vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9, (z + uOz) * .75);
+    d += b.w * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42);
+  }
+  p.xy += n * d; return p;
+}`;
+
+export function createWater(profile, shared, step = 2) {
+  const { nu, ns, nt, sMin, ds, A, B } = profile;
+  const mk = (d, w = nu, h = ns * nt) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
+  const us = []; for (let i = 0; i < nu; i += step) us.push(i); if (us.at(-1) !== nu - 1) us.push(nu - 1);
+  const fwd = [], back = [];
+  for (let z = 0, d = 0.13; z < 900; z += d, d *= 1.0235) fwd.push(-z);
+  for (let z = 0.13, d = 0.13; z < 220; z += d, d *= 1.0235) back.push(z);
+  const zs = [...fwd.reverse(), ...back], pos = new Float32Array(us.length * zs.length * 3), idx = [];
+  zs.forEach((z, j) => us.forEach((u, i) => { const o = (j * us.length + i) * 3; pos[o] = u; pos[o + 2] = z; }));
+  for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+
+  const uniforms = {
+    ...shared, tA: { value: mk(A) }, tB: { value: mk(B) }, uTab: { value: new THREE.Vector4(nu, ns, sMin, ds) },
+    uGridZ: { value: 0 }, tS: { value: mk(new Float32Array(SEC_N * 4), SEC_N, 1) }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      uniform float uGridZ; uniform vec3 uCrest; varying float vK;
+      varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec2 vM; varying float vH;
+      ${WAVE_GLSL}
+      void main(){
+        int i = int(position.x + .5), n = int(uTab.x);
+        float z = position.z + uGridZ, e = .14 + abs(position.z) * .012;
+        vec4 a, b, t1, t2; float s, s2;
+        vec3 p = surf(i, z, a, b, s);
+        vec3 u0 = surf(max(i-1,0), z, t1, t2, s2), u1 = surf(min(i+1,n-1), z, t1, t2, s2);
+        vec3 z0 = surf(i, z-e, t1, t2, s2), z1 = surf(i, z+e, t1, t2, s2);
+        vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0));
+        vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec2(a.z + mod(uXt, 512.), z); vH = a.y;
+        vK = smoothstep(uCrest.x - 34., uCrest.x + 4., position.x) * (1. - smoothstep(uCrest.z, uCrest.z + 26., position.x));      // nur die Kante
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec2 vM; varying float vH, vK;
+      uniform sampler2D tRip; uniform vec3 uBoard; uniform vec3 uBoardH; uniform float uSpray;
+      ${SKY_GLSL}
+      vec2 rip(vec2 m){ return texture2D(tRip, m).rg * 2. - 1.; }
+      void main(){
+        vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
+        vec3 N = normalize(vN), Tu = normalize(vTu), Tz = normalize(cross(Tu, N));
+        if (Tz.z < 0.) Tz = -Tz;
+        if (dot(N, V) > 0. && !gl_FrontFacing) N = -N;
+        float s = vA.w, face = smoothstep(.15, 1.1, vH) * smoothstep(-40., -8., s);
+
+        // Kleine Wellen, auf der Wand in Strömungsrichtung gestreckt
+        vec2 m = vM;
+        vec2 g = rip(m / 7.1 + uT * vec2(.006,.003)) * .55 + rip(m.yx / 2.63 - uT * vec2(.011,.0)) * .42 + rip(m * vec2(.10,.62) + .37) * .50 * face;
+        g += rip(m / 31. + .2) * .5;
+        g *= mix(.17, .11, face) * (1. / (1. + dist * .006));
+        vec3 n = normalize(N + Tu * g.x + Tz * g.y);
+
+        // Schaum
+        float big = texture2D(tFoam, m / 47.).b, mid = texture2D(tFoam, m / 11.3 + .4).a;
+        float fine = texture2D(tFoam, m / 19.7 + .7).b;
+        float patches = smoothstep(.50, .72, big * .55 + fine * .45) * .40 + smoothstep(.58, .74, fine) * .12;
+        float streak = smoothstep(.50, .78, texture2D(tFoam, m * vec2(.022,.17) + .13).b * .65 + texture2D(tFoam, m * vec2(.05,.47)).b * .35) * face * .46;
+        float cov = max(vA.x, max(patches * (1. - face * .45), streak));
+        float strip = texture2D(tFoam, m * vec2(.045,.62) + .31).b * .6 + texture2D(tFoam, m * vec2(.11,1.7)).a * .4;
+        cov = max(cov, smoothstep(-13., -2., s) * vK * smoothstep(.40, .66, strip) * .62);          // Schaumstreifen auf Kante und Lippe
+        // Kielwasser direkt am Board
+        vec3 rb = vP - uBoard; vec3 rh = normalize(cross(uBoardH, N)); float lb = dot(rb, uBoardH), wb = abs(dot(rb, rh));
+        float near = smoothstep(.75, .1, abs(dot(rb, N))) * smoothstep(1.0, .55, lb) * smoothstep(-3.2, -.4, lb);
+        cov = max(cov, near * smoothstep(.20, .03, abs(wb - .22 - .16 * (.8 - lb) )) * (.45 + .6 * uSpray));
+        float lace = texture2D(tFoam, m / 3.7).r * .72 + texture2D(tFoam, m / 1.31 + .5).r * .42;
+        float bub = texture2D(tFoam, m / 1.7 + vP.y * .13).g * .6 + texture2D(tFoam, m / .61).g * .4;
+        float foam = smoothstep(1.0 - cov, 1.28 - cov * .9, lace + cov * .34);
+        foam = mix(foam, 1., smoothstep(.72, .98, vA.x));
+
+        // Wasser: Spiegelung + durchscheinendes Licht
+        float nv = max(dot(n, -V), 0.), F = .02 + .98 * pow(1. - nv, 5.);
+        F = min(F, .86);
+        vec3 R = reflect(V, n); float under = smoothstep(.12, -.10, R.y); R.y = abs(R.y) + .015; R = normalize(R);
+        vec3 refl = cloudsLite(R, skyBase(R)); refl = mix(refl, vec3(.15,.21,.21), .5 * smoothstep(.11, .0, R.y) * smoothstep(.0, .35, R.x)); refl = mix(refl, vec3(.02,.11,.13), under * .85);
+        vec3 rd = refract(V, n, .752);
+        float ph = pow(max(dot(rd, normalize(uSun * vec3(1.,.55,1.))), 0.), 3.);
+        float th = vA.y;
+        vec3 tr = exp(-vec3(.92,.20,.27) * th * .78);
+        vec3 glow = SUNCOL * tr * (.16 + 1.25 * ph) * vec3(.50,1.0,.82);
+        float up = clamp(N.y * .5 + .5, 0., 1.);
+        vec3 body = mix(vec3(.003,.030,.040), vec3(.010,.092,.105), up * .75 + .25 * big);
+        float str = texture2D(tFoam, m * vec2(.035,.33) + .6).a;                              // Schlieren im hochgezogenen Wasser
+        body += vec3(.010,.105,.100) * face * (.25 + .5 * mid + .75 * str) * mix(.45, 1.25, smoothstep(.2, 2.9, vH)) + glow * .62;
+        body = mix(body, vec3(.12,.36,.35), clamp(cov * .55, 0., .5) * (1. - vA.x));             // Luftblasen unter der Oberfläche
+        vec3 col = mix(body, refl, F);
+        vec3 H = normalize(uSun - V); float nh = max(dot(n, H), 0.);
+        float gl = pow(nh, 380.) * 9. + pow(nh, 60.) * .16;
+        col += SUNCOL * gl * (.25 + .75 * F) * smoothstep(-.05, .1, dot(N, uSun) + .12);
+
+        // Schaum beleuchten
+        vec3 fn = normalize(N + Tu * (bub - .5) * .9 + Tz * (mid - .5) * .9);
+        float dif = clamp(dot(fn, uSun) * .62 + .38, 0., 1.), ao = mix(.52, 1.05, bub) * mix(1., .70 + .5 * mid, vA.z);
+        float thin = exp(-th * 1.1);                                                       // Licht von hinten durch die dünne Lippe
+        vec3 fc = (vec3(.40,.50,.60) * (.72 + .28 * fn.y) + SUNCOL * 1.02 * max(dif, .55 * thin)) * ao * .84;
+        fc = mix(fc, fc * vec3(.74,1.0,.97), (1. - vA.z) * smoothstep(.2, -.4, N.y));
+        col = mix(col, fc, foam * .94);
+
+        col = mix(col, haze(V), 1. - exp(-dist * .0013));
+        gl_FragColor = vec4(col, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.frustumCulled = false;
+  mesh.userData.tris = idx.length / 3;
+  return mesh;
+}
+export const xt = (t) => WAVE.c * t;

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.szurf
+__pycache__/
+.claude/worktrees/
+.claude/settings.local.json
