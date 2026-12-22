@@ -12,12 +12,12 @@ export const SEC_N = 2400, SEC_Z = 260;        // Ausschnitt für den Shader: z 
 export class Wave {
   constructor(profile = buildProfile(), opt = {}) { this.P = profile; this.typen = profile.typen; this.reset(opt); }
 
-  // only: nur ein Typ (für Tests), seed: andere Reihenfolge
-  reset({ only = null, seed = 1 } = {}) {
-    this.only = only; this.rand = rng(seed); this.time = 0; this.prog = 0; this.round = 0;
+  // only: nur ein Typ (für Tests), seed: andere Reihenfolge, laenge: danach läuft die Welle im Kanal als Schulter aus (ohne Angabe endlos)
+  reset({ only = null, seed = 1, laenge = 0 } = {}) {
+    this.only = only; this.laenge = laenge; this.ende = -Infinity; this.rand = rng(seed); this.time = 0; this.prog = 0; this.round = 0;
     this.sec = [{ type: only ? TYPE[only] : TYPE.steil, z: Z0 + 50, end: only ? -34 : -30, k: 1 }];
     this.S = []; this.K = []; this.A = []; this.B = []; this.M = [];
-    this.at = 0; this.extend(-200);
+    this.at = 0; this.extend(Math.min(-200, -laenge - 80));
     const i0 = Z0 / STEP, off = this.S[i0]; for (let i = 0; i < this.S.length; i++) this.S[i] -= off;
     this.zBreak = 0;
   }
@@ -26,6 +26,9 @@ export class Wave {
 
   addSections() {
     const r = this.rand, put = (id, L, k) => { const z = this.sec.at(-1).end; this.sec.push({ type: TYPE[id], z, end: z - L * (0.88 + 0.24 * r()), k: k ?? TYPES[TYPE[id]].k }); };
+    if (this.laenge && this.sec.at(-1).end < 60 - this.laenge) {                // letzte Sektion, dann der Kanal: k = 1,9 wie im Pass von Saint-Leu
+      put(this.only ?? 'weich', 30); const z = this.ende = this.sec.at(-1).end; this.sec.push({ type: TYPE.weich, z, end: -1e6, k: 1.9 }); return;
+    }
     if (this.only) { put(this.only, 80); return; }
     // Jede Runde: Platz zum Pumpen, dann Tube oder Rampe, danach Schulter für den Cutback
     const first = this.round++ % 2 === 0;
@@ -100,7 +103,7 @@ export class Wave {
     const pu = [(b[0] - a[0]) / (2 * e), (b[1] - a[1]) / (2 * e), 0];
     const pz = [(d[0] - c[0]) / (2 * h), (d[1] - c[1]) / (2 * h), 1];
     const pt = [(q1[0] - q0[0]) * 5 * WAVE.peel, (q1[1] - q0[1]) * 5 * WAVE.peel, 0];     // die Welle bricht weiter
-    const n = norm(cross(pu, pz)), lu = Math.hypot(pu[0], pu[1]) || 1e-6, up = [pu[0] / lu, pu[1] / lu, 0];
+    const n = norm(cross(pu, pz)), l = Math.hypot(pu[0], pu[1]) || 1e-6, up = [pu[0] / l, pu[1] / l, 0], lu = Math.max(l, 0.0006);      // wo die Stützstellen fast aufeinander liegen, spränge das Board sonst über viele hinweg
     // Bernoulli: das Wasser strömt die Wand hinauf und wird oben langsamer.
     // Im Weißwasser läuft es mit der Welle mit.
     const white = this.whiteAt(s, p[0], u, mx), { c: cel, g } = WAVE;

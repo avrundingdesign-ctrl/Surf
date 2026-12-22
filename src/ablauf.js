@@ -1,0 +1,34 @@
+// Der Kreislauf: Line-up -> anpaddeln -> Pop-up -> Welle -> raus -> zurückpaddeln. Spiel und Tests benutzen denselben.
+import { WAVE } from './wave.js';
+import { Lineup } from './lineup.js';
+import { Paddler } from './paddler.js';
+
+export class Ablauf {
+  constructor(wave, surfer) { this.wave = wave; this.surfer = surfer; this.lineup = new Lineup(wave); this.lineup.reset(); this.paddler = new Paddler(wave, this.lineup, surfer.board); this.start(); }
+
+  setBoard(b) { this.surfer.setBoard(b); this.paddler.setBoard(b); }
+
+  // Ins Line-up legen, die erste Welle ist unterwegs
+  start({ seed = 1, warte = 14 } = {}) {
+    this.lineup.reset({ seed, warte }); this.modus = 'paddeln'; this.popT = 0; this.wellen = 0; this.meldung = null; this.muster = [0, 0]; this.sprung = 0;
+    this.paddler.setzen(-3, this.eStart, Math.PI); this.paddler.versatz = 0;
+  }
+  get eStart() { return this.lineup.eStart(this.surfer.T); }
+  get wer() { return this.modus === 'ride' ? this.surfer : this.paddler; }
+
+  // paddeln: Eingabe im Wasser, fahren: Eingabe im Stehen (beides Funktionen, gefragt wird nur die passende)
+  step(dt, paddeln, fahren) {
+    const w = this.wave, s = this.surfer, p = this.paddler; w.step(dt);
+    if (this.modus === 'paddeln') {
+      p.muster = [p.x + this.muster[0], p.z + this.muster[1]]; p.step(dt, paddeln()); this.muster = [p.muster[0] - p.x, p.muster[1] - p.z];
+      if (p.versatz) { this.sprung += p.versatz; p.versatz = 0; }
+      if (p.fertig) { s.startFrom(p); this.modus = 'ride'; this.popT = 0.45 * Math.sqrt(p.traege); this.wellen++; }
+      return;
+    }
+    this.muster[0] += WAVE.c * dt; this.popT = Math.max(0, this.popT - dt);
+    s.step(dt, this.popT ? { steer: 0, back: false, crouch: true } : fahren());
+    if (s.status !== 'ride') this.insWasser(s.reason, !s.sanft);
+    else if (s.z < w.ende - 12 && !s.air && s.f.s < -4) this.insWasser('Im Kanal angekommen', false);
+  }
+  insWasser(grund, sturz) { this.paddler.vonSurfer(this.surfer, sturz); this.modus = 'paddeln'; this.meldung = { grund, sturz, t: this.wave.time }; }
+}

@@ -1,0 +1,87 @@
+// Das Line-up: welche Wellen kommen wann, und wo ist man am Riff?
+//
+// Alle Wellen eines Sets laufen über dasselbe Riff, sie sind also dieselbe Wave, nur zu verschiedenen Zeiten:
+//   s = S(z) + peel * (t - t0) + off        off > 0: diese Welle bricht weiter draußen
+// Gerechnet wird immer im Bezugssystem einer Welle, der Bezugswelle. Ist sie durch, übernimmt die nächste.
+// e ist der Abstand zur Bruchlinie des Riffs: negativ draußen, positiv in der Bruchzone.
+//
+// Gerechnet: die Biegung der Riffkante aus dem Weg auf der Karte (swell.ort). Angepasst: Fahrplan der Sets und die
+// Raffung, also dass am Riff jeder Meter mehrfach zählt, solange keine Welle nah ist. Für die Übungswelle ist die Biegung erfunden.
+import { WAVE } from './wave.js';
+import { clamp, lerp, smooth } from './profile.js';
+
+export const PLAN = {
+  raffung: 7.5,          // so viel weiter kommt man am Riff, wenn keine Welle nah ist
+  strom: 0.75,           // in der Bruchzone läuft die Strömung zum Kanal, dagegen kommt man langsamer an
+  pause: 25,             // zwischen zwei Sets, s
+  periode: 12,           // Übungswelle, s
+  biegung: 60,           // Übungswelle, Grad auf ganzer Länge
+};
+
+export class Lineup {
+  constructor(wave) { this.wave = wave; }
+
+  get jeS() { return WAVE.c / WAVE.peel; }                                   // Meter zum Strand je Meter s
+
+  // warte: Sekunden, bis die erste Welle am Anfang des Riffs bricht
+  reset({ seed = 1, warte = 14 } = {}) {
+    let a = (seed * 48271 + 11) % 2147483647; this.rand = () => (a = (a * 16807) % 2147483647) / 2147483647; this.rand();
+    const w = this.wave, sw = w.swell; this.periode = sw?.periode ?? PLAN.periode; this.laenge = -w.ende;
+    this.krumm = (sw ? biegung(sw.ort) : PLAN.biegung * Math.PI / 180) / this.laenge;                                     // rad je Meter Riff
+    this.wellen = []; this.naechste = w.time + warte; this.bezug = null; this.planen(); this.nimm(this.wellen[0]);
+  }
+
+  // Sets von 3 bis 5 Wellen. In jedem bricht eine weiter draußen
+  planen() {
+    const r = this.rand, t = this.wave.time;
+    while (this.naechste < t + 100 || this.wellen.length < 3) {
+      const n = 3 + Math.floor(r() * 3), breit = Math.floor(r() * n);
+      for (let i = 0; i < n; i++) { this.wellen.push({ t0: this.naechste, off: i === breit ? 5 + 4 * r() : 2 * r() - 1, nr: i + 1, von: n }); this.naechste += this.periode * (0.92 + 0.16 * r()); }
+      this.naechste += PLAN.pause * (0.8 + 0.4 * r());
+    }
+    while (this.wellen.length > 1 && this.wellen[0] !== this.bezug && this.wellen[0].t0 < t - 120) this.wellen.shift();
+  }
+
+  nimm(welle) { const w = this.wave; this.bezug = welle; w.prog = WAVE.peel * (w.time - welle.t0) + welle.off; w.zBreak = w.zAt(0); }
+
+  // So weit liegt der Kamm einer Welle hinter dem der Bezugswelle, m (positiv: noch weiter draußen)
+  hinter(welle) { return WAVE.c * (welle.t0 - this.bezug.t0); }
+  // s dieser Welle an der Stelle z
+  sVon(welle, z) { return this.wave.sAt(z) - WAVE.peel * (welle.t0 - this.bezug.t0) + welle.off - this.bezug.off; }
+
+  // Ist die Bezugswelle durch, übernimmt die nächste. Gibt zurück, um wie viel sich x dabei verschiebt
+  wechsel(x) {
+    this.planen(); if (x > -25) return 0;
+    const n = this.wellen[this.wellen.indexOf(this.bezug) + 1], d = this.hinter(n); this.nimm(n); return d;
+  }
+
+  // Hier wartet man am besten: von dort erreicht einen die Welle kurz vor dem Brechen. Kleine Wellen steilen später auf, dafür schneller
+  eStart(T) { return -this.jeS * (T.start + 1.5) - 4 * Math.max(0, 8 - WAVE.c); }
+
+  eAt(x, z) { return x + this.jeS * (this.wave.sAt(z) - this.bezug.off); }
+  xAt(e, z) { return e - this.jeS * (this.wave.sAt(z) - this.bezug.off); }
+
+  // 1 = keine Welle in der Nähe, 0 = gleich da
+  ruhe(x) { let r = 1; for (const w of this.wellen) { const d = x + this.hinter(w); r = Math.min(r, d > 0 ? smooth(24, 50, d) : smooth(-7, -17, d)); } return r; }
+
+  // So viele Meter am Riff zählt ein gepaddelter Meter. Außen herum ist der Bogen länger, innen kürzer
+  vorankommen(x, z, e) {
+    const bogen = clamp(1 - this.krumm * clamp(e, -110, 70), 0.6, 1.6), F = lerp(2, PLAN.raffung, smooth(4, 28, Math.abs(z))) * lerp(1, PLAN.strom, smooth(2, 14, e));
+    return lerp(1, F / bogen, Math.max(this.ruhe(x), 0.6 * smooth(-22, -30, e)));       // draußen heben einen die Wellen nur an
+  }
+
+  // Die Welle, die als nächste bei x ankommt
+  kommt(x) { for (const w of this.wellen) { const d = x + this.hinter(w); if (d > 0) return { welle: w, dist: d }; } return null; }
+
+  // Die anderen Wellen im Bild, für die Anzeige: Kamm im Bezugssystem und ihr prog
+  nachbarn(x, weit = 330) {
+    const o = []; for (const w of this.wellen) { if (w === this.bezug) continue; const h = this.hinter(w); if (h + x > weit || h + x < -140) continue; o.push({ x: -h, prog: this.wave.prog - WAVE.peel * (w.t0 - this.bezug.t0) + w.off - this.bezug.off }); }
+    return o.sort((a, b) => Math.abs(a.x + x) - Math.abs(b.x + x));
+  }
+}
+
+// Um so viel dreht die Riffkante vom ersten zum letzten Viertel des Wegs, rad
+function biegung(ort) {
+  const n = ort.length - 1, k = Math.max(1, Math.floor(n / 4)), r = (i, j) => Math.atan2(ort[j][0] - ort[i][0], ort[j][1] - ort[i][1]); let d = r(n - k, n) - r(0, k);
+  while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d;
+}

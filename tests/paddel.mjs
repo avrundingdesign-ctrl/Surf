@@ -1,0 +1,103 @@
+// Paddeln, Tauchen, Aufstehen und der ganze Kreislauf auf beiden Spots.
+//   node tests/paddel.mjs              alles nacheinander
+//   node tests/paddel.mjs grund|runde|spot1|spot2|spot3   nur ein Teil, npm test rechnet sie gleichzeitig. Zusatz "alle" listet jeden Swell
+import { readFileSync } from 'node:fs';
+import { Wave, WAVE } from '../src/wave.js';
+import { buildProfile, leseFormen } from '../src/profile.js';
+import { Surfer } from '../src/surfer.js';
+import { Ablauf } from '../src/ablauf.js';
+import { Autopilot, PaddelPilot } from '../src/autopilot.js';
+import { BOARDS } from '../src/boards.js';
+import { baueSpot, waehlen } from '../src/spot.js';
+
+const teil = process.argv.slice(2).find((a) => a !== 'alle'), an = (t) => !teil || teil === t, liste = process.argv.includes('alle');
+const DT = 1 / 240, P = buildProfile(), NICHTS = { a: false, d: false, sitz: false, tauch: false, auf: false };
+let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };
+const neu = (brett = 'shortboard', { seed = 1, wave = new Wave(P, { seed, laenge: 260 }), warte } = {}) => { const s = new Surfer(wave, BOARDS[brett]), A = new Ablauf(wave, s); A.start({ seed, warte }); return A; };
+const laenge = (a) => Math.hypot(...a), zeig = (a, n = 1) => a.map((x) => x.toFixed(n)).join(' ');
+
+// --- Tempo: im Takt abwechselnd, mit einem Arm, zu hastig ---
+function tempo(brett, takt, beide = true) {
+  const A = neu(brett, { warte: 200 }), p = A.paddler; p.setzen(-100, -60); let i = 0, next = 0, v = 0;
+  for (let t = 0; t < 14; t += DT) { if (t >= next) { next += takt; i++; } const an = next - t > takt / 2, o = { ...NICHTS }; if (an) o[beide && i % 2 ? 'd' : 'a'] = true; A.step(DT, () => o); if (t > 10) v = Math.max(v, laenge(p.vg)); }
+  return { v, dreh: p.psi - Math.PI };
+}
+if (an('grund')) {
+const v = Object.keys(BOARDS).map((b) => tempo(b, 0.42).v), hastig = tempo('shortboard', 0.14).v, einarm = tempo('shortboard', 0.42, false);
+check('Im Takt gepaddelt: so schnell wie in echt', v.every((x) => x > 1.5 && x < 2.6), zeig(v, 2) + ' m/s'); check('Das Longboard paddelt am schnellsten von den echten Brettern', v[2] > v[0] && v[2] > v[1], zeig(v, 2));
+check('Hektisches Paddeln bringt weniger', hastig < v[0] - 0.3, hastig.toFixed(2) + ' m/s'); check('Nur A dreht nach links', einarm.dreh < -1, (einarm.dreh * 57.3).toFixed(0) + ' Grad');
+
+}
+
+// --- Duckdive: Strg so viele Sekunden, bevor der Schaum da ist, und so lange gehalten ---
+function tauchen(brett, vor, dauer) {
+  const A = neu(brett, { warte: 8 }), p = A.paddler, L = A.lineup, z = -60; p.setzen(z, 22); let ab = 0, e0 = null, e1 = null, r = null;
+  for (let t = 0; t < 60; t += DT) {
+    const da = (p.x - 9.3) / WAVE.c; if (!ab && da < vor && p.x > 0 && p.x < 60) ab = t; if (e0 === null && p.x < 14 && p.x > 0) e0 = p.e;
+    A.step(DT, () => ({ ...NICHTS, tauch: ab > 0 && t - ab < dauer })); if (p.event) r = p.event; if (e0 !== null && p.zustand === 'liegen' && (p.x < -5 || p.x > 20)) { e1 = p.e; break; }
+  }
+  return { gut: r?.type === 'duck' || r?.type === 'turtle', verlust: e1 - e0, text: r?.text ?? r?.type };
+}
+if (an('grund')) {
+const gut = tauchen('shortboard', 0.6, 2.4), knapp = tauchen('shortboard', 0.4, 2.2), spaet = tauchen('shortboard', 0.1, 2.4), frueh = tauchen('shortboard', 2.4, 1.5), ohne = tauchen('shortboard', -9, 0), rolle = tauchen('longboard', 0.8, 2.6);
+check('Duckdive zur rechten Zeit', gut.gut && knapp.gut && gut.verlust < 3, `${gut.verlust.toFixed(1)} und ${knapp.verlust.toFixed(1)} m verloren`);
+check('Zu spät, zu früh oder gar nicht: es reißt einen mit', [spaet, frueh, ohne].every((x) => !x.gut && x.verlust > 6), [spaet, frueh, ohne].map((x) => `${x.verlust.toFixed(1)} m ${x.text}`).join(', '));
+check('Turtle Roll mit dem Longboard hält schlechter als ein Duckdive', rolle.gut && rolle.verlust > gut.verlust + 0.5 && rolle.verlust < ohne.verlust, rolle.verlust.toFixed(1) + ' m');
+
+}
+
+// --- Anpaddeln und Pop-up ---
+function takeoff(brett, seed, { auf = 0.12, winkel = 0.45, steh = 6, e = 0 } = {}) {
+  const A = neu(brett, { seed, warte: 12 }), p = A.paddler, pi = new PaddelPilot({ auf, winkel }), au = new Autopilot(); A.paddler.setzen(-3, A.eStart + e); let r = { ok: false, s: null, text: '' }, stand = 0;
+  for (let t = 0; t < 24; t += DT) {
+    A.step(DT, () => pi.read(p, DT), () => (A.popT || stand < 1.1 && winkel < 0.2 ? { steer: -0.8, back: false, crouch: false } : au.read(A.surfer, DT)));
+    if (A.modus === 'ride') { if (!stand) r.s = A.surfer.f.s; stand += DT; if (stand > steh) return { ...r, ok: true }; } else if (stand) return { ...r, text: A.meldung.grund }; else if (p.event?.sturz) return { ...r, text: p.event.text };
+  }
+  return { ...r, text: 'keine Welle' };
+}
+if (an('grund')) {
+const paare = [2, 3, 4, 5], rechtzeitig = Object.keys(BOARDS).map((b) => paare.map((s) => takeoff(b, s)));
+check('Rechtzeitig aufgestanden klappt mit jedem Brett', rechtzeitig.every((r) => r.filter((x) => x.ok).length >= 3), rechtzeitig.map((r) => r.map((x) => (x.ok ? 'ja' : x.text)).join(' ')).join(' / '));
+const wo = (i) => rechtzeitig[i].reduce((a, x) => a + (x.s ?? 0), 0) / paare.length; check('Das Longboard bekommt die Welle früher', wo(2) < wo(0) - 2, `${(-wo(2)).toFixed(0)} statt ${(-wo(0)).toFixed(0)} m vor dem Bruch`);
+const zuspaet = paare.map((s) => takeoff('shortboard', s, { auf: 1.4 })), gerade = paare.map((s) => takeoff('shortboard', s, { auf: 1.4, winkel: 0 }));
+check('Zu lange liegen geblieben: vorbei', zuspaet.every((x) => !x.ok), zuspaet.map((x) => x.text).join(', ')); check('Gerade hinunter und zu lange gewartet: Nosedive', gerade.filter((x) => x.text.startsWith('Nosedive')).length >= 3, gerade.map((x) => x.text.slice(0, 22)).join(', '));
+{ const A = neu('shortboard', { warte: 12 }), p = A.paddler; p.setzen(-3, A.eStart, 0); let hoch = false; for (let t = 0; t < 10; t += DT) { A.step(DT, () => ({ ...NICHTS, auf: t > 9 }), () => ({ steer: 0 })); hoch ||= A.modus === 'ride'; } check('Aufstehen, bevor das Brett gleitet, geht nicht', !hoch && p.event?.text?.startsWith('Zu früh'), p.event?.text); }
+
+}
+
+// --- Rückweg vom Wellenende ---
+function rueckweg(weg, tauchen, seed, wave) { const A = neu('shortboard', { seed, wave }), p = A.paddler, pi = new PaddelPilot({ weg, tauchen }); p.setzen(A.wave.ende + 3, -3); let t = 0; for (; t < 240 && p.z < -14; t += DT) A.step(DT, () => pi.read(p, DT), () => ({ steer: 0 })); return t; }
+const mittel = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+if (an('runde')) {
+const aussen = [1, 2, 3, 4, 5].map((s) => rueckweg('aussen', true, s)), innen = [1, 2, 3, 4, 5].map((s) => rueckweg('innen', true, s)), roh = [1, 2, 3, 4, 5].map((s) => rueckweg('innen', false, s));
+check('Rückweg außen herum: 45 bis 90 s', aussen.every((t) => t > 45 && t < 92), zeig(aussen, 0) + ' s'); check('Abkürzung mit Duckdives: 45 bis 90 s und schneller', innen.every((t) => t > 45 && t < 90) && mittel(innen) < mittel(aussen) - 8, zeig(innen, 0) + ' s');
+check('Abkürzung ohne Duckdives lohnt sich nicht', mittel(roh) > mittel(innen) + 12, zeig(roh, 0) + ' s');
+
+}
+
+// --- Ganzer Kreislauf mit Autopilot: zwei Wellen samt Rückweg, keine Sprünge, keine ungültigen Werte ---
+function kreislauf(A, seed, weg, dauer = 420) {
+  const pi = new PaddelPilot({ weg }), au = new Autopilot(); let alt = null, luft = false, satz = 0, sprung = 0, gueltig = true, modus = null, wo = '', vmax = 0, y = [9, -9], zurueck = 0;
+  for (let t = 0; t < dauer; t += DT) {
+    const vor = A.modus; A.step(DT, () => pi.read(A.paddler, DT), () => au.read(A.surfer, DT)); const s = A.wer; if (A.modus !== vor) { au.reset(); pi.reset(); if (A.modus === 'paddeln' && A.wellen >= 2) break; }
+    const ort = [s.p[0] + A.muster[0], s.p[1], s.p[2] + A.muster[1]]; if (alt) { const d = laenge(ort.map((c, i) => c - alt[i])); if (luft && !s.air) satz = Math.max(satz, d); else if (d > sprung) { sprung = d; wo = `${A.modus} ${A.paddler.zustand} t${t.toFixed(1)} x${s.p[0].toFixed(1)} s${s.f.s.toFixed(1)}`; } } alt = ort; luft = s.air;      // satz: Aufsetzen nach einem Air, der bekannte Ruck in surfer.js
+    if (![...s.p, ...s.v, ...s.h, s.f.s, ...A.muster].every(Number.isFinite)) { gueltig = false; break; } vmax = Math.max(vmax, laenge(s.v)); y = [Math.min(y[0], s.p[1]), Math.max(y[1], s.p[1])];
+  }
+  return { wellen: A.wellen, satz, sprung, gueltig, wo, vmax, y };
+}
+const max = (l) => l.reduce((a, b) => (b.sprung > a.sprung ? b : a));
+if (an('runde')) {
+const ueb = [1, 2, 3, 4].flatMap((s) => ['shortboard', 'longboard'].map((b) => kreislauf(neu(b, { seed: s }), s, s % 2 ? 'aussen' : 'innen')));
+check('Übungswelle: zwei Wellen mit Rückweg dazwischen', ueb.every((r) => r.wellen >= 2), ueb.map((r) => r.wellen).join(' '));
+check('Übungswelle: keine Sprünge, keine ungültigen Werte', ueb.every((r) => r.gueltig && r.sprung < 0.3), `höchstens ${max(ueb).sprung.toFixed(2)} m, ${max(ueb).wo}`);
+}
+
+const daten = JSON.parse(readFileSync(new URL('../public/saint-leu.json', import.meta.url))), fb = readFileSync(new URL('../public/saint-leu-formen.bin', import.meta.url)), formen = leseFormen(fb.buffer.slice(fb.byteOffset, fb.byteOffset + fb.length));
+for (const n of [1, 2, 3]) if (an('spot' + n)) {                        // die 54 Swells in drei Teilen
+  const spots = daten.swells.map((sw, i) => [sw, i]).filter(([, i]) => i % 3 === n - 1).map(([sw, i]) => { const wave = baueSpot(sw, { formen }); return { name: `${sw.hoehe} m ${sw.periode} s ${sw.richtung}° ${sw.stand}`, ...kreislauf(neu('shortboard', { seed: i + 1, wave }), i + 1, (i / 3 | 0) % 2 ? 'aussen' : 'innen') }; });
+  if (liste) for (const r of spots) console.log('      ', r.name.padEnd(24), r.wellen, 'Wellen, Sprung', r.sprung.toFixed(2), r.wo);
+  check(`Saint-Leu ${n}/3: auf jedem Swell zwei Wellen mit Rückweg`, spots.every((r) => r.wellen >= 2), `${spots.filter((r) => r.wellen >= 2).length} von ${spots.length}${spots.filter((r) => r.wellen < 2).map((r) => ', nicht ' + r.name).join('')}`);
+  check(`Saint-Leu ${n}/3: keine Sprünge, keine ungültigen Werte`, spots.every((r) => r.gueltig && r.sprung < 0.3), `höchstens ${max(spots).sprung.toFixed(2)} m, ${max(spots).name} ${max(spots).wo}. Bekannt und nicht geprüft: ${spots.filter((r) => r.satz > 0.3).length}-mal Ruck beim Aufsetzen, bis ${Math.max(...spots.map((r) => r.satz)).toFixed(1)} m`);
+}
+if (an('runde')) for (const richtung of [200, 235]) { const w = () => baueSpot(waehlen(daten, { richtung }), { formen }), a = [1, 2, 3].map((s) => rueckweg('aussen', true, s, w())), i = [1, 2, 3].map((s) => rueckweg('innen', true, s, w())); check(`Saint-Leu ${richtung}°: Rückweg 45 bis 90 s, innen schneller`, [...a, ...i].every((t) => t > 45 && t < 92) && mittel(i) < mittel(a), `außen ${zeig(a, 0)}, innen ${zeig(i, 0)} s`); }
+process.exit(bad ? 1 : 0);

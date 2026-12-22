@@ -47,6 +47,13 @@ export class Surfer {
     this.skid = 0; this.skidT = 0; this.skidMax = 0; this.slides = 0; this.tap = 0; this.arm = 0; this.cock = 0; this.push = 0; this.over = 0;
   }
 
+  // Pop-up: übernimmt Ort, Tempo und Richtung vom liegenden Surfer. Er kommt aus der Hocke hoch
+  startFrom({ u, z, v, h }) {
+    this.reset(); const f = this.f = this.wave.frame(u, z);
+    this.u = u; this.z = z; this.p = [f.x, f.y, z]; this.v = [...v]; this.h = tangent(h, f.n); this.right = cross(this.h, f.n); this.nb = [...f.n];
+    this.leg = 0.45; this.crouch = 1; this.hf = (f.y + 0.3) / (this.wave.crestY(f.s, f.mx) + 0.3); this.dir = this.h[2] < 0.25 ? 1 : -1; this.w = len(add(this.v, f.up, -f.q * TUNE.flow));
+  }
+
   step(dt, input) {
     if (this.status !== 'ride') return;
     this.time += dt; this.pumpAge += dt; this.cutbackAge += dt;
@@ -312,12 +319,13 @@ export class Surfer {
     if (this.foamT > 2.0) this.fall('Vom Weißwasser geholt');
     else if (f.s > 16) this.fall('Die Welle ist ohne dich weiter');
     else if (f.s > 0.2 && f.white < 0.3 && this.u > this.wave.P.uCrest + 25 && !this.air) this.fall('Mit der Lippe über die Kante');
-    else if (this.p[0] < -7) this.fall('Hinten von der Welle gefallen');
-    else if (this.p[0] > 11 + 3 * (this.grace > 0)) this.fall(f.s < -18 ? 'Zu weit auf die flache Schulter gefahren' : 'Zu weit vor die Welle gefahren');
-    else if (this.slowT > 2.5) this.fall('Zu langsam, das Board säuft ab');
+    else if (this.p[0] < -7) this.fall('Hinten von der Welle gefallen', true);
+    else if (this.p[0] > 11 + 3 * (this.grace > 0)) this.fall(f.s < -18 ? 'Zu weit auf die flache Schulter gefahren' : 'Zu weit vor die Welle gefahren', true);
+    else if (this.slowT > 2.5) this.fall('Zu langsam, das Board säuft ab', true);
   }
 
-  fall(reason) { if (this.status === 'ride') { this.status = 'wipeout'; this.reason = reason; } }
+  // sanft: die Welle ist nur weg, gestürzt ist niemand
+  fall(reason, sanft = false) { if (this.status === 'ride') { this.status = 'wipeout'; this.reason = reason; this.sanft = sanft; } }
 
   // Tempo über Grund, wie es eine GPS-Uhr zeigt
   get kmh() { return Math.hypot(this.v[0] + WAVE.c, this.v[2]) * 3.6; }

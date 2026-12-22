@@ -1,5 +1,5 @@
 // Fährt die Welle selbst: für den Startbildschirm und für die Tests.
-import { clamp } from './profile.js';
+import { clamp, WAVE } from './profile.js';
 
 export class Autopilot {
   constructor({ pump = 'gut', lo = 0.36, hi = 0.72, cutback = true, air = true, tube = true } = {}) { Object.assign(this, { pump, lo, hi, cutback, wantAir: air, wantTube: tube }); this.reset(); }
@@ -46,3 +46,36 @@ export class Autopilot {
     return { steer: this.up ? -0.8 : 0.8, crouch, back: false };
   }
 }
+
+// Paddelt von selbst zurück und nimmt die nächste Welle: für die Tests und zum Zuschauen.
+//   weg: 'aussen' um die Sets herum, 'innen' durch die Bruchzone; tauchen: false lässt sich jedes Mal überrollen
+export class PaddelPilot {
+  constructor({ weg = 'aussen', tauchen = true, auf = 0.12, winkel = 0.45, takt = 0.42, vorlauf = 0.62 } = {}) { Object.assign(this, { weg, tauchen, auf, winkel, takt, vorlauf }); this.reset(); }
+  reset() { this.t = 0; this.arm = 1; this.taste = 0; this.unten = false; this.startet = false; this.fehl = 0; }
+
+  read(p, dt = 1 / 240) {
+    const o = { a: false, d: false, sitz: false, tauch: false, auf: false }, L = p.lineup, W = p.wave, e = p.e, c = WAVE.c; this.t += dt; this.taste = Math.max(0, this.taste - dt);
+    if (p.zustand === 'unten') { if (this.startet) { this.startet = false; this.fehl++; } return o; }             // beim nächsten Mal weiter draußen warten
+    // Kommt Schaum oder eine steile Wand? Kurz vorher runter, dahinter wieder hoch
+    const n = L.kommt(p.x), x = p.x > -9 ? p.x : 99, s = p.f.s, da = (x - (s > 1 ? 8.5 : 2.2)) / (c + 1), dann = s + da * WAVE.peel, gefahr = dann > -7 && x < 40;
+    if (this.unten) { if (p.x < -3.5 || p.x > 40) this.unten = false; }
+    else if (this.tauchen && gefahr && da < this.vorlauf * (p.rolle ? 1.35 : 1) && x > -2 && !p.gleitet && !p.sperre && !this.startet) this.unten = true;
+    if (this.unten) { o.tauch = true; return o; }
+    const T = p.T, eStart = L.eStart(T) - Math.min(this.fehl, 4) * 3, oben = p.z > -14, bereit = oben && Math.abs(e - eStart) < 7;
+    // Die Welle passt: umdrehen, anpaddeln, aufstehen
+    if (this.startet && (p.x < -4 || (p.x > 40 && this.t > 25))) this.startet = false;
+    if (!this.startet && bereit && n && n.dist > 14 && n.dist < 60) { const sDa = L.sVon(n.welle, p.z) + (n.dist - 5) / (c - 1.5) * WAVE.peel; if (sDa < -5 && sDa > -T.start - 7) { this.startet = true; this.t = 0; } }
+    let ziel;                                                                 // Blickrichtung, 0 = zum Strand
+    if (this.startet) { ziel = -this.winkel; if (p.gleitT > this.auf) { o.auf = true; return o; } if (p.x > 32 && Math.abs(dreh(ziel - p.psi)) < 0.12) return o; }
+    else {
+      const eZiel = oben ? eStart : this.weg === 'aussen' ? -33 : 16, k = (W.sAt(p.z + 1) - W.sAt(p.z - 1)) / 2 * L.jeS, dz = oben ? clamp(-3 - p.z, -4, 4) * 0.12 : 1, de = clamp((eZiel - e) * 0.12, -2.2, 2.2);
+      if (oben && Math.abs(e - eStart) < 3) { ziel = Math.PI; if (Math.abs(dreh(ziel - p.psi)) < 0.3) return o; } else ziel = Math.atan2(dz, de - k * dz);
+    }
+    const f = dreh(ziel - p.psi);                                             // positiv: nach rechts
+    if (Math.abs(f) > 0.9 || (p.sitz > 0.1 && Math.abs(f) > 0.2)) { o.sitz = true; o.a = f < 0; o.d = f > 0; return o; }
+    if (p.seit > this.takt && !this.taste) { this.arm = Math.abs(f) > 0.16 ? Math.sign(f) : -this.arm; this.taste = 0.1; }
+    if (this.taste) o[this.arm > 0 ? 'd' : 'a'] = true;
+    return o;
+  }
+}
+const dreh = (a) => Math.atan2(Math.sin(a), Math.cos(a));
