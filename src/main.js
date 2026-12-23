@@ -95,7 +95,7 @@ input.on.KeyK = () => { if (!figur) return; koerperAn(!figur.userData.an); if (m
 input.on.KeyM = () => { sound.mute = !sound.mute; };
 input.on.KeyP = () => { if (mode === 'spiel') { mode = 'pause'; pause(); } else if (mode === 'pause') { mode = 'spiel'; $('#end').classList.remove('on'); } };
 input.on.blur = () => mode === 'spiel' && !opt.has('fenster') && input.on.KeyP();
-function pause() { end('Pause', `<kbd>P</kbd> weiter &nbsp; <kbd>R</kbd> zurück ins Line-up<br><br>${boards.hint()}<br><br>${stufen.hint()}${surfer.stufe === stufen.stufe ? '' : '<br><small>gilt ab dem Line-up, <kbd>R</kbd></small>'}`); $('#end').append(windmenu.el); }
+function pause() { tipT = 0; elT.classList.remove('on'); end('Pause', `<kbd>P</kbd> weiter &nbsp; <kbd>R</kbd> zurück ins Line-up<br><br>${boards.hint()}<br><br>${stufen.hint()}${surfer.stufe === stufen.stufe ? '' : '<br><small>gilt ab dem Line-up, <kbd>R</kbd></small>'}`); $('#end').append(windmenu.el); }
 function end(title, text) { $('#end b').textContent = title; $('#end span').innerHTML = text; $('#end').classList.add('on'); }
 
 function advance(dt) {

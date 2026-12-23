@@ -14,7 +14,8 @@ const CSS = `
   #spot #wind { display:block; border-top:1px solid rgba(244,239,228,.25); padding-top:12px; margin:12px 0 0; max-width:none } #end #wind { margin:30px auto 0; width:min(33em,90vw); max-width:none; padding:18px 22px; border-radius:12px; background:rgba(4,26,34,.72) } #end #wind span { font-size:15px }
   @media (min-width:1080px) { #menu > #wind { position:absolute; top:7vh; right:5vw; width:min(31em,38vw); margin:0; padding:18px 22px; border-radius:12px; background:rgba(4,26,34,.62) } }
   @media (max-height:940px) { #spot #wind small { display:none } #spot #wind { padding-top:8px; margin-top:8px } #spot #wind .feld { grid-template-columns:92px 1fr } #spot #wind svg { width:92px; height:92px } }
-  @media (max-height:940px) and (min-width:1080px) { #spot { top:2vh; padding:14px 20px } #spot p { margin-bottom:7px } #spot div { margin-bottom:5px } #spot small { font-size:11px; line-height:1.3; margin-top:6px } }`;
+  @media (max-height:940px) and (min-width:1080px) { #spot { top:2vh; padding:14px 20px } #spot p { margin-bottom:7px } #spot div { margin-bottom:5px } #spot small { font-size:11px; line-height:1.3; margin-top:6px } }
+  @media (max-height:800px) and (min-width:1080px) { #spot { top:1vh; padding:8px 18px } #spot p { font-size:15px; line-height:1.3; margin-bottom:5px } #spot div { margin-bottom:3px } #spot small { margin-top:4px } #spot #wind { padding-top:6px; margin-top:6px } #spot #wind .kopf, #spot #wind .wahl { margin-bottom:6px } #spot #wind .feld { grid-template-columns:70px 1fr } #spot #wind svg { width:70px; height:70px } #spot #wind input { margin-bottom:3px } #spot #wind p { font-size:13px; min-height:3.9em; margin:0 } }`;
 const HIMMEL = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'], komma = (x) => x.toFixed(1).replace('.', ',');
 
 // Was man davon merkt
