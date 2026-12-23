@@ -7,7 +7,7 @@ Surfdemo aus der Ich-Perspektive im Browser: Three.js, eigene GLSL-Shader, reine
 - `npm install`, dann `npm run dev` (http://localhost:5173), `npm test`, `npm run build`
 - Adresszusätze: `?spot=saint-leu` echter Spot, dazu `&hoehe=1|1.8|2.8&richtung=200|215|235&periode=12|16&stand=-0.3|0.1|0.5`, `?nur=hohl|steil|zu|weich` hält eine Sektion fest, `?skala=0.75` feste Auflösung, `?schaum=alt` altes Weißwasser, `?fenster=1` kein Vollbild. Dazu `?fps` für die Bildrate, `?brett=shortboard|fish|longboard|fishdick` und `?form=hand` (Saint-Leu ohne gerechnete Wellenformen)
 - `werkzeug/` fernsteuert ein unsichtbares Chrome: `bilder.mjs` (welle, fahrt, tube, uebergang), `bildrate.mjs`, `weisspruefen.mjs`, `notebook_probe.py`. Aufruf steht jeweils oben in der Datei, die Adresse des Spiels in der Variablen `SPIEL`
-- Änderungen am Aussehen immer mit `bilder.mjs` ansehen, Shaderfehler erscheinen dort als FEHLER. Die Warnung X3595 unter Windows ist harmlos
+- Änderungen am Aussehen immer mit `bilder.mjs` ansehen, Shaderfehler erscheinen dort als FEHLER. Standbilder reichen nicht: bei allem, was sich bewegt, mehrere Bilder kurz nacheinander vergleichen, im Liegen genauso wie auf der Welle. Der Nutzer spielt auf dem Mac in **Safari**, `werkzeug/safari.swift` macht Bilder in dessen Engine. Die Warnung X3595 unter Windows ist harmlos
 
 ## Steuerung (Vorgabe des Nutzers)
 
@@ -16,7 +16,7 @@ Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in 
 ## Aufbau
 
 - Bezugssystem der Welle: x zum Strand, y nach oben, gefahren wird nach -z. `s` = Meter bis zum Einschlag der Lippe, 0 ist der Einschlag, positiv dahinter
-- `profile.js` baut die Wellentabelle je Sektionstyp, `wave.js` ist die Wasseroberfläche für die Physik, `water.js` rechnet **dieselben Formeln** im Shader. Beides immer zusammen ändern
+- `profile.js` baut die Wellentabelle je Sektionstyp, `wave.js` ist die Wasseroberfläche für die Physik, `water.js` rechnet **dieselben Formeln** im Shader. Beides immer zusammen ändern. Der Seegang (`chop`) ist nur Aussehen und hebt Brett und Kamera, die Fahrphysik kennt ihn nicht. Im Wasser liegt um das Brett ein eigenes feines Netz (`userData.see`), das große hat dort nur alle 14 m einen Punkt
 - `surfer.js` Physik, `autopilot.js` fährt für Startbild und Tests, `rig.js` Kamera und Körper, `spray.js` Gischt, `sky.js`, `audio.js`, `input.js`
 - `weisswasser.js`: 3D-Weißwasser aus der Simulation. Zeit wird zu Ort: Die Stelle z zeigt das Bild zur Zeit t = s / perT. Jeder Sektionstyp nimmt seine eigene Aufnahme, fehlt sie, springt „hohl" ein. `wwformat.js` packt und liest die Datei
 - `spot.js` (Sektionen aus 54 gerechneten Swells, `PASSUNG` = bewusste Abweichungen, damit die Tube fahrbar ist): Saint-Leu, eigene Sektionstypen je Swell statt `TYPES`. `land.js`: Küste, Ort, Berge
@@ -36,7 +36,7 @@ Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Le
 
 ## Regeln
 
-- 60 Bilder pro Sekunde halten. Nur Werte aus derselben Fahrt vergleichen und nur messen, wenn nichts anderes die Grafikkarte nutzt. Zuletzt gemessen (Intel-Notebook, Auflösung 0,75): 60 fps ohne verpasstes Bild, auf der Übungswelle und in Saint-Leu bei großem Swell. Auf einem Mac noch nie gemessen
+- 60 Bilder pro Sekunde halten. Nur Werte aus derselben Fahrt vergleichen und nur messen, wenn nichts anderes die Grafikkarte nutzt. Zuletzt gemessen (Intel-Notebook, Auflösung 0,75): 60 fps ohne verpasstes Bild, auf der Übungswelle und in Saint-Leu bei großem Swell. Auf dem M4 (Chrome, 0,75) ebenfalls 60 fps, in Safari noch nicht gemessen
 - Das Shortboard ist der Maßstab und muss genau so fahren wie bisher
 - Beim echten Spot immer sagen, was gemessen, gerechnet, geschätzt oder angepasst ist
 - Vor jedem Download fragen: Datei, Quelle, Größe

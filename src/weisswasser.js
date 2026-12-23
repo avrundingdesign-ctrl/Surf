@@ -133,7 +133,8 @@ export function createWhitewater(d, wave, shared, tS) {
         if (deck < .06 || deck * 1.5 + lace * .8 < .86) discard;
         float ao = D.a * D.a * mix(.35, 1.1, smoothstep(.15, .75, hoehe)), sonne = D.b, hell = smoothstep(.10, .50, D.g + (hoehe - .5) * .5);
         float dif = clamp(dot(n, uSun) * .72 + .28, 0., 1.), durch = pow(max(dot(V, uSun), 0.), 4.);
-        vec3 weiss = vec3(.31,.42,.53) * (.60 + .40 * n.y) * mix(.28, 1.2, ao) + SUNCOL * sonne * (dif * 1.1 + durch * .5) * mix(.6, 1., ao);
+        // Schaum streut das Licht in sich weiter, auch in Höhlen wird er nie richtig dunkel
+        vec3 weiss = vec3(.31,.42,.53) * (.60 + .40 * n.y) * mix(.56, 1.2, ao) + SUNCOL * sonne * (dif * 1.1 + durch * .5) * mix(.6, 1., ao);
         float F = .03 + .75 * pow(1. - max(dot(n, -V), 0.), 5.);
         vec3 R = reflect(V, n); R.y = abs(R.y) + .02; vec3 nass = mix(vec3(.012,.125,.135) * (.5 + .8 * ao) + SUNCOL * vec3(.10,.42,.34) * sonne * .5, skyBase(normalize(R)), F);
         vec3 col = mix(nass, weiss, hell);

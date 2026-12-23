@@ -31,7 +31,7 @@ if (opt.has('welle') && !sim) console.warn('Keine simulierte Welle gefunden: ers
 const spot = opt.get('spot') === 'saint-leu' ? await ladeSpot(opt) : null; if (spot) spotMenue(spot, $('#go'));
 const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot = new Autopilot(), pilotW = new PaddelPilot({ weg: opt.get('weg') ?? 'innen' }), input = new Input(), sound = new Sound();
 const shared = {
-  uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
+  uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
   uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uSpray: { value: 0 }, uWeiss: { value: 0 },
 };
@@ -42,6 +42,7 @@ scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.m
 const rig = new Rig(camera, board);
 const wwDaten = opt.get('schaum') === 'alt' ? null : await ladeWeisswasser(), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
+{ const m = water.material, [loch, fleck] = water.userData.stoffe; for (const k of [loch, m]) { water.material = k; fleck.visible = nachbarn.children[0].visible = k === loch; renderer.compile(scene, camera); } }      // alles vorab übersetzen, sonst hakt es beim ersten Paddeln
 
 // --- Ablauf ---
 // mode: menu, spiel, pause. Was der Surfer gerade tut, steht in lauf.modus (paddeln, ride)
@@ -77,7 +78,7 @@ function advance(dt) {
   if (mode === 'menu' && see) { restart('menu'); return; }
   // Schaumteppich: die alte Welle nimmt ihn beim Wechsel nicht mit, er löst sich langsam auf
   const rest = water.material.uniforms.uRest; rest.value *= Math.exp(-dt / 2.5); if (lauf.sprung) rest.value = Math.max(rest.value, teppich); teppich = see ? lauf.paddler.teppich() : 0;
-  shared.uSee.value += ((see ? 1 : 0) - shared.uSee.value) * (1 - Math.exp(-dt / 0.4));
+  shared.uSee.value += ((see ? 1 : 0) - shared.uSee.value) * (1 - Math.exp(-dt / 0.4)); rig.see = shared.uSee.value;
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
   oz = Math.round(wer.z / 64) * 64;
   // Das Muster von Schaum und Riffeln klebt am Wasser, auch wenn die Bezugswelle wechselt oder der Weg gerafft wird
@@ -88,6 +89,7 @@ function advance(dt) {
   if (land) stelleLand(land, spot.land, wave, wer.z, oz, wer.p[0] - landE);
   if (secAt !== oz) { secAt = oz; const t = water.material.uniforms.tS.value; wave.fill(oz, t.image.data); t.needsUpdate = true; }
   shared.uBoard.value.set(wer.p[0], wer.p[1], wer.p[2] - oz); shared.uBoardH.value.fromArray(wer.h);
+  water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.sAt(wer.z), wave.typeAt(wer.z));
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   water.material.uniforms.uGridZ.value = camera.position.z; schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : []);
   $('#wipe').style.opacity = see ? 0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2) : 0;
@@ -156,7 +158,7 @@ function hudSee(dt) {
 
 // --- Bild, Auflösung passt sich der Grafikleistung an ---
 let scale = +(opt.get('skala') || 0.75), frames = 0, fpsT = 0;
-const load = { t: 0, n: 0, before: 0, tried: 0, fixed: false, good: 0, max: 1 };
+const load = { t: 0, n: 0, before: 0, tried: 0, fixed: false, good: 0, max: 1, schlecht: false, ruhig: 0 };
 const auto = !opt.has('skala');
 function resize() {
   const w = innerWidth, h = innerHeight; if (!w || !h) return;
@@ -190,6 +192,8 @@ function adapt(ms) {
     if (!helped && ++load.tried >= 2) { scale = load.start; load.fixed = true; resize(); return; }
     if (helped) load.tried = 0;
   }
+  if (avg > 19 && !load.schlecht) { load.schlecht = true; return; } if (avg <= 19) load.schlecht = false;      // ein einzelner Ruckler zählt nicht
+  if (avg < 17.5 && load.max < 1 && ++load.ruhig >= 12) { load.ruhig = 0; load.max = Math.min(1, load.max + 0.05); } else if (avg >= 17.5) load.ruhig = 0;      // nach etwa 9 s ohne Ruckler darf es wieder schärfer werden
   if (avg > 19 && scale > 0.5) { if (!load.tried) load.start = scale; load.before = avg; load.max = scale - 0.03; scale = Math.max(0.5, scale * 0.88); load.good = 0; resize(); }
   else if ((mode === 'menu' || inSee()) && avg < 17.5 && ++load.good > 3 && scale + 0.05 <= load.max) { scale += 0.05; load.good = 0; resize(); }
 }

@@ -9,7 +9,7 @@ const spring = (o, k, target, w, dt) => { const v = k + 'V'; const a = (target -
 export class Rig {
   constructor(camera, board) { this.cam = camera; this.board = board; this.reset(); }
   reset() {
-    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, flight: 0, first: true, tumble: 0, um: 0, rest: new THREE.Vector3(), auge: null, art: null });
+    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null });
     this.body = new THREE.Vector3(0, 1, 0);
   }
   // Beim Aufstehen und Hinlegen sitzt der Kopf plötzlich anders. Der Unterschied klingt weich ab
@@ -23,7 +23,8 @@ export class Rig {
   // Im Wasser: liegen, sitzen, tauchen, durchgewirbelt werden. m = Versatz des Musters [x, z]
   paddeln(dt, p, input, oz, t, m) {
     const n = V(p.nb), h = V(p.h), right = V(p.right), pos = V(p.p); pos.z -= oz; const ab = 1 - p.tief, unten = p.zustand === 'unten';
-    pos.addScaledVector(n, (chop(p.f.x + m[0], p.z + m[1]) + 0.03) * ab);
+    const X = p.f.x + m[0], Z = p.z + m[1], H = (a, b) => chop(X + a, Z + b, t, this.see), e = 0.6, sx = (H(e, 0) - H(-e, 0)) / (2 * e), sz = (H(0, e) - H(0, -e)) / (2 * e);
+    pos.addScaledVector(n, (H(0, 0) + 0.03) * ab); n.addScaledVector(new THREE.Vector3(1, 0, 0), -sx * ab).addScaledVector(new THREE.Vector3(0, 0, 1), -sz * ab).normalize(); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n);      // das Brett liegt auf dem Seegang
     // Brett: im Sitzen taucht das Heck ein, beim Duckdive zeigt die Nase erst nach unten, dann nach oben
     const kipp = 0.22 * p.sitz + (p.zustand === 'tauchen' ? (p.weg ? 0.4 : -0.45) * Math.sin(Math.PI * clamp(p.tief)) : 0), roll = p.roll * 0.9 + (p.rolle && !unten ? Math.PI * smooth(0.1, 0.9, p.tief) : 0);
     const up = n.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll)), nose = h.clone().multiplyScalar(Math.cos(kipp)).addScaledVector(n, Math.sin(kipp)).normalize(), bx = nose.clone().cross(up).normalize(), by = bx.clone().cross(nose), b = pos.clone().addScaledVector(n, -0.12 * p.sitz);
@@ -43,7 +44,7 @@ export class Rig {
 
   update(dt, s, input, oz, t, external, m) {
     const n = V(s.nb), h = V(s.h), right = V(s.right), p = V(s.p); p.z -= oz;
-    const bump = s.air ? 0 : chop(s.f.x + m[0], s.z + m[1]);
+    const bump = s.air ? 0 : chop(s.f.x + m[0], s.z + m[1], t, this.see);
     p.addScaledVector(n, bump + 0.05);
 
     // Board
