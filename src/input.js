@@ -1,14 +1,19 @@
 export class Input {
   constructor() {
     this.keys = new Set(); this.on = {};
-    const used = ['KeyA', 'KeyD', 'KeyS', 'KeyW', 'KeyR', 'KeyH', 'KeyM', 'KeyP', 'ControlLeft', 'ControlRight', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Enter'];
+    const used = ['KeyA', 'KeyD', 'KeyS', 'KeyW', 'KeyR', 'KeyH', 'KeyK', 'KeyM', 'KeyP', 'ControlLeft', 'ControlRight', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Enter'];
     addEventListener('keydown', (e) => {
       if (!used.includes(e.code)) return;
       e.preventDefault();                                    // sonst: Strg+S speichert, Strg+D setzt ein Lesezeichen
       if (!e.repeat) { this.keys.add(e.code); this.on[e.code]?.(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.on.blur?.(); });
+    // Maustaste halten und ziehen: umsehen. Losgelassen kehrt der Blick von selbst zurück (rig.js)
+    this.maus = { an: false, x: 0, y: 0 }; const m = this.maus, los = () => { m.an = false; document.body.style.cursor = ''; };
+    addEventListener('pointerdown', (e) => { if (e.button || e.target.closest('#menu:not(.off), #boards, #wind, a, button')) return; m.an = true; m.x = m.y = 0; document.body.style.cursor = 'grabbing'; });
+    addEventListener('pointermove', (e) => { if (!m.an) return; m.x = Math.max(-2.75, Math.min(2.75, m.x + e.movementX * 0.0048)); m.y = Math.max(-1.4, Math.min(1.3, m.y - e.movementY * 0.0048)); });
+    addEventListener('pointerup', los); addEventListener('pointercancel', los);
+    addEventListener('blur', () => { los(); this.keys.clear(); this.on.blur?.(); });
   }
   has(...c) { return c.some((k) => this.keys.has(k)); }
   // im Wasser: jede Taste einzeln, dazu W zum Umschauen

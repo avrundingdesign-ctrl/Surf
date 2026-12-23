@@ -79,6 +79,8 @@ vec3 heben(vec4 a, vec4 b, float z, float s){
 }
 vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){ punkt(i, z, a, b, s); return heben(a, b, z, s); }`;
 
+// Wo Wasser zu sehen ist, steht danach eine 1 im Schablonenbild. Damit zeichnet figur.js Brett und Beine, die darunter liegen, durchscheinend nach
+const MARKE = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
 export function createWater(profile, shared, step = 2) {
   const { nu, ns, nt, sMin, ds, B } = profile; let A = profile.A;
   const mk = (d, w = nu, h = ns * nt) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
@@ -98,7 +100,7 @@ export function createWater(profile, shared, step = 2) {
     ...shared, tA: { value: mk(A) }, tB: { value: mk(B) }, uTab: { value: new THREE.Vector4(nu, ns, sMin, ds) },
     uGridZ: { value: 0 }, uVor: { value: 0 }, uRand: { value: 0 }, uRest: { value: 0 }, uLoch: { value: new THREE.Vector3() }, tS: { value: mk(new Float32Array(SEC_N * 4), SEC_N, 1) }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) },
   };
-  const mat = new THREE.ShaderMaterial({
+  const mat = new THREE.ShaderMaterial({ ...MARKE,
     uniforms, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       uniform float uGridZ; uniform vec3 uCrest; varying float vK;
@@ -132,7 +134,7 @@ export function createWater(profile, shared, step = 2) {
       varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec3 vM; varying float vH, vK, vF, vW, vWs; varying highp float vU; uniform highp vec3 uLoch;
       uniform sampler2D tRip; uniform vec3 uBoard; uniform vec3 uBoardH; uniform float uSpray, uSee, uNah;
       ${SKY_GLSL}
-      uniform float uWeiss, uRand, uRest;
+      uniform float uWeiss, uRand, uRest; uniform vec4 uHand[8];                                 // Wo eine Hand durchs Wasser ging: x, z, Alter in s, Stärke
       vec2 rip(vec2 m){ return texture2D(tRip, m).rg * 2. - 1.; }
       ${WIND_GLSL}
       ${STEIL_GLSL}
@@ -156,11 +158,13 @@ export function createWater(profile, shared, step = 2) {
         vec2 wd = uWa.zw, mw = vec2(dot(m, wd), dot(m, vec2(-wd.y, wd.x))), kurz = vec2(0.); float stark = uWb.z, quer = 1. - .55 * stark, see = max(uSee, .8 * stark), riff = uWb.y;
         float boe = stark > 0. ? texture2D(tFoam, (m - uWeg) / 160.).b - .48 : 0.; riff *= clamp(1. + stark * boe * 4.5, .4, 1.9);
         vec2 g = (rip(mw / 7.1 - uT * vec2(.085,.030)) * .55 + rip(mw.yx / 2.63 + uT * vec2(.11,-.20)) * .42 * quer + rip(mw / 31. + .2 - uT * vec2(.03,-.012)) * .5) * riff;
-        vec3 kabbel = vec3(0.), ws = vec3(0.);
+        vec3 kabbel = vec3(0.), ws = vec3(0.); float wirbel = 0.;
+        if (uSee > 0. && distance(vP, uBoard) < 3.5) for (int i = 0; i < 8; i++) { vec4 h = uHand[i]; if (h.w <= 0.) continue; vec2 d = vP.xz - h.xy; float r = length(d) + 1e-4, a = h.z, k = h.w * exp(-a * 1.3), R = .075 + .24 * (1. - exp(-a * 1.7)), q = (r - .70 * a - .05) / (.09 + .10 * a);
+          wirbel = max(wirbel, k * 1.05 * smoothstep(R, R * .30, r)); kabbel.xz -= d / r * sin(q * 4.2) * exp(-q * q) * k * .42; }
         if (see > 0.){                                                                          // ganz nah am Wasser braucht es feinere Riffel, und was das Netz nicht als Form zeigt, zeigt das Licht
           float nahe = see * (1. - face * (1. - .6 * stark));
           g = g * (1. + .5 * nahe) + (rip(mw / 1.43 - uT * vec2(.27,.13)) * .62 * exp(-dist * .035) + rip(mw.yx / .57 + uT * vec2(.31,-.42)) * .55 * quer * exp(-dist * .10) + rip(mw / .21 - uT * vec2(.55,.8)) * .50 * exp(-dist * .28)) * nahe * riff;
-          vec2 q = neigung(m) * (1. - vF) * uSee * (1. - face) * 1.6 / (1. + dist * .012); kabbel = -vec3(q.x, 0., q.y);
+          vec2 q = neigung(m) * (1. - vF) * uSee * (1. - face) * 1.6 / (1. + dist * .012); kabbel -= vec3(q.x, 0., q.y);
         }
         g = wd * g.x + vec2(-wd.y, wd.x) * g.y; g.y = -g.y;                                       // zurück ins Wasser gedreht: Tu zeigt aufs Meer, Tz zur Seite
         g += rip(m * vec2(.10,.62) + .37) * .50 * face;
@@ -196,6 +200,7 @@ export function createWater(profile, shared, step = 2) {
         vec3 rb = vP - uBoard; vec3 rh = normalize(cross(uBoardH, N)); float lb = dot(rb, uBoardH), wb = abs(dot(rb, rh));
         float near = smoothstep(.75, .1, abs(dot(rb, N))) * smoothstep(1.0, .55, lb) * smoothstep(-3.2, -.4, lb);
         cov = max(cov, near * smoothstep(.20, .03, abs(wb - .22 - .16 * (.8 - lb) )) * (.45 + .6 * uSpray));
+        cov = max(cov, wirbel);
         float lace = texture2D(tFoam, m / 3.7).r * .72 + texture2D(tFoam, m / 1.31 + .5).r * .42;
         lace += uSee * ((texture2D(tFoam, m / .43 + .2).r - .5) * .34 * exp(-dist * .22) + (texture2D(tFoam, m.yx / .17).r - .5) * .22 * exp(-dist * .6));      // feine Ränder, wenn das Auge knapp über dem Wasser ist
         lace = mix(.71, lace, da);
@@ -242,16 +247,16 @@ export function createWater(profile, shared, step = 2) {
   mesh.frustumCulled = false;
   mesh.userData.tris = idx.length / 3;
   // Solange man im Wasser liegt, bekommt das große Netz ein Loch und darin liegt ein feines, das mit dem Brett mitgeht
-  const loch = new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, defines: { LOCH: 1 }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader });
+  const loch = new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { LOCH: 1 }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader });
   const fp = new Float32Array(NAH * NAH * 3), fi = [], teil = (i) => { const x = (2 * i) / (NAH - 1) - 1; return Math.sinh(2.2 * x) / Math.sinh(2.2); };       // in der Mitte eng, außen weit
   for (let j = 0; j < NAH; j++) for (let i = 0; i < NAH; i++) { fp[(j * NAH + i) * 3] = i; fp[(j * NAH + i) * 3 + 2] = teil(j); }
   for (let j = 0; j < NAH - 1; j++) for (let i = 0; i < NAH - 1; i++) { const a = j * NAH + i, b = a + NAH; fi.push(a, b, a + 1, b, b + 1, a + 1); }      // andersherum als im großen Netz, weil die Spalten andersherum laufen
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3)); fg.setIndex(fi);
-  const uSp = { value: new Float32Array(NAH) }, fleck = new THREE.Mesh(fg, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uSp }, side: THREE.DoubleSide, defines: { FLECK: 1 }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader }));
+  const uSp = { value: new Float32Array(NAH) }, fleck = new THREE.Mesh(fg, new THREE.ShaderMaterial({ ...MARKE, uniforms: { ...uniforms, uSp }, side: THREE.DoubleSide, defines: { FLECK: 1 }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader }));
   fleck.frustumCulled = false; fleck.visible = false; mesh.add(fleck);
   // x = Platz des Bretts vor der Welle, s und typ wie in der Tabelle. Direkt an der Welle ist das große Netz fein genug, dort schrumpft das kleine weg
   mesh.userData.see = (an, x, s, typ) => {
-    let R = an ? Math.min(NAH_R + NAH_WIND * (shared.uWa ? Math.min(1, shared.uWa.value[0] * shared.uWb.value[0] / 0.12) : 0), x > 0 ? x - 9 : -8 - x) : 0; if (R < 4) R = 0; shared.uNah.value = R; mesh.material = an ? loch : mat; fleck.visible = R > 0; if (!R) return;
+    let R = an ? Math.min(NAH_R + NAH_WIND * (shared.uWa ? Math.min(1, shared.uWa.value[0] * shared.uWb.value[0] / 0.12) : 0), x > 0 ? x - 9 : -8 - x) : 0; if (R < 4) R = 0; shared.uNah.value = R; mesh.material = an ? loch : mat; fleck.visible = R > 0; if (!R) { uniforms.uLoch.value.set(0, 0, 0); return; }      // ohne feines Netz auch kein Loch, sonst schaut man beim Aufstehen durchs Wasser
     const j = Math.max(0, Math.min(ns - 1, Math.round((s - sMin) / ds))), o = (typ * ns + j) * nu, X = (u) => A[(o + u) * 4], fall = X(0) > X(nu - 1), vorn = x > 0;       // vorn = Strandseite
     let u = fall === vorn ? 0 : nu - 1; const dir = u ? -1 : 1, aussen = (v) => (vorn ? X(v) : -X(v));                                                                  // vom Rand zur Welle hin suchen, dort läuft x gleichmäßig
     for (let k = 0; k < NAH; k++) { const i = vorn ? NAH - 1 - k : k, ziel = (x + teil(i) * R) * (vorn ? 1 : -1); while (u + dir > 0 && u + dir < nu - 1 && aussen(u + dir) > ziel) u += dir; const a = aussen(u), b = aussen(u + dir), t = a === b ? 0 : (a - ziel) / (a - b); uSp.value[i] = Math.max(0, Math.min(nu - 1.001, u + dir * Math.max(0, Math.min(1, t)))); }
@@ -272,7 +277,7 @@ export function createNachbarn(profile, water, anzahl = 4) {
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); const gruppe = new THREE.Group(), m0 = water.material;
   for (let k = 0; k < anzahl; k++) {
-    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: 0.06 } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, defines: { NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
+    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: 0.06 } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
     m.frustumCulled = false; m.visible = false; gruppe.add(m);
   }
   gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; } });

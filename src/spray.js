@@ -25,10 +25,13 @@ export class Spray {
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5); }
         float n(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
         void main(){ vec2 c = gl_PointCoord * 2. - 1.; float r = dot(c, c); if (r > 1.) discard;
+          // Einzelner Tropfen: klein, scharf, oben hell, unten dunkel wie das Wasser dahinter
+          if (vL.z > 1.5) { gl_FragColor = vec4(mix(vec3(.20,.42,.44), vec3(1.15,1.12,1.05), smoothstep(.35, -.55, c.y + .35 * c.x)), smoothstep(1., .55, r) * vL.y); }
+          else {
           float t = n(c * 2.6 + vL.z * 37.) * .6 + n(c * 6.5 + vL.z * 91.) * .4;
           float a = smoothstep(1., .05, r + (t - .45) * 1.1) * vL.y * vF;
           vec3 col = mix(vec3(.60,.70,.78), vec3(1.05,.98,.88), clamp(.55 - c.y * .45 + (t - .5) * .5, 0., 1.));
-          gl_FragColor = vec4(col, a);
+          gl_FragColor = vec4(col, a); }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -36,10 +39,10 @@ export class Spray {
     this.mesh = new THREE.Points(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
 
-  add(x, y, z, vx, vy, vz, size, alpha, life, grow = 1, ruht = 0) {
+  add(x, y, z, vx, vy, vz, size, alpha, life, grow = 1, ruht = 0, tropfen = false) {
     const i = this.i; this.ruht[i] = ruht; this.i = (i + 1) % MAX;
     this.p[i * 3] = x; this.p[i * 3 + 1] = y; this.p[i * 3 + 2] = z; this.v[i * 3] = vx; this.v[i * 3 + 1] = vy; this.v[i * 3 + 2] = vz;
-    this.a[i * 4 + 2] = 0; this.a[i * 4 + 3] = life; this.k[i * 3] = size; this.k[i * 3 + 1] = alpha; this.k[i * 3 + 2] = grow; this.look[i * 3 + 2] = R();
+    this.a[i * 4 + 2] = 0; this.a[i * 4 + 3] = life; this.k[i * 3] = size; this.k[i * 3 + 1] = alpha; this.k[i * 3 + 2] = grow; this.look[i * 3 + 2] = tropfen ? 2 : R();
   }
 
   // die Bezugswelle hat gewechselt: alles, was in der Luft ist, bleibt über Grund, wo es war

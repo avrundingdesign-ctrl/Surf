@@ -5,13 +5,15 @@ Surfdemo aus der Ich-Perspektive im Browser: Three.js, eigene GLSL-Shader, reine
 ## Starten und prüfen
 
 - `npm install`, dann `npm run dev` (http://localhost:5173), `npm test`, `npm run build`
-- Adresszusätze: `?spot=saint-leu` echter Spot, dazu `&hoehe=1|1.8|2.8&richtung=200|215|235&periode=12|16&stand=-0.3|0.1|0.5`, `?nur=hohl|steil|zu|weich` hält eine Sektion fest, `?skala=0.75` feste Auflösung, `?schaum=alt` altes Weißwasser, `?fenster=1` kein Vollbild, `?stufe=leicht|mittel|schwer`. Dazu `?fps` für die Bildrate, `?brett=shortboard|fish|longboard|fishdick` und `?form=hand` (Saint-Leu ohne gerechnete Wellenformen)
-- `werkzeug/` fernsteuert ein unsichtbares Chrome: `bilder.mjs` (welle, fahrt, tube, uebergang), `bildrate.mjs`, `weisspruefen.mjs`, `notebook_probe.py`. Aufruf steht jeweils oben in der Datei, die Adresse des Spiels in der Variablen `SPIEL`
+- Adresszusätze: `?spot=saint-leu` echter Spot, dazu `&hoehe=1|1.8|2.8&richtung=200|215|235&periode=12|16&stand=-0.3|0.1|0.5`, `?nur=hohl|steil|zu|weich` hält eine Sektion fest, `?skala=0.75` feste Auflösung, `?schaum=alt` altes Weißwasser, `?fenster=1` kein Vollbild, `?stufe=leicht|mittel|schwer`. Dazu `?fps` für die Bildrate, `?brett=shortboard|fish|longboard|fishdick` und `?form=hand` (Saint-Leu ohne gerechnete Wellenformen), `?figur=aus` ohne Körper, `?schatten=aus` ohne Schatten von Figur und Brett
+- `werkzeug/` fernsteuert ein unsichtbares Chrome: `koerper.mjs` (der Körper im Spiel: unten, hocke, turn, zug, seite, zurueck, liegen, sitzen, tauchen, pop, aussen, zugaussen), `figur.mjs` (die Figur allein), `bilder.mjs` (welle, fahrt, tube, uebergang), `bildrate.mjs`, `weisspruefen.mjs`, `notebook_probe.py`. Aufruf steht jeweils oben in der Datei, die Adresse des Spiels in der Variablen `SPIEL`
 - Änderungen am Aussehen immer mit `bilder.mjs` ansehen, Shaderfehler erscheinen dort als FEHLER. Standbilder reichen nicht: bei allem, was sich bewegt, mehrere Bilder kurz nacheinander vergleichen, im Liegen genauso wie auf der Welle. Der Nutzer spielt auf dem Mac in **Safari**, `werkzeug/safari.swift` macht Bilder in dessen Engine. Die Warnung X3595 unter Windows ist harmlos
 
 ## Steuerung (Vorgabe des Nutzers)
 
 Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in die Knie und bringt am richtigen Punkt Tempo, `S` allein schaut über die Schulter und bremst leicht. `Strg`+`S` ist der Stall: hart bremsen, auch mit `A`/`D`, ohne Schub aus der Hocke, Blick bleibt vorn. Kurz vor der Lippe geht er in die sanfte Bremse über, je schneller sie näher kommt, desto früher (`TUNE.stall*` in `surfer.js`). Cutback: `D`+`S`, dann `S`+`A`. Mit den Brettern: im Turn mit `S` kurz `Strg` antippen löst das Heck.
+
+Maus: Taste halten und ziehen dreht nur den Kopf, beim Loslassen geht der Blick weich zurück. `K` oder der Knopf im Menü blendet den Körper aus und ein, die Wahl bleibt gespeichert.
 
 ## Aufbau
 
@@ -21,9 +23,11 @@ Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in 
 - `surfer.js` Physik, `autopilot.js` fährt für Startbild und Tests, `rig.js` Kamera und Körper, `spray.js` Gischt, `sky.js`, `audio.js`, `input.js`
 - `weisswasser.js`: 3D-Weißwasser aus der Simulation. Zeit wird zu Ort: Die Stelle z zeigt das Bild zur Zeit t = s / perT. Jeder Sektionstyp nimmt seine eigene Aufnahme, fehlt sie, springt „hohl" ein. `wwformat.js` packt und liest die Datei
 - `spot.js` (Sektionen aus 54 gerechneten Swells, `PASSUNG` = bewusste Abweichungen, damit die Tube fahrbar ist): Saint-Leu, eigene Sektionstypen je Swell statt `TYPES`. `land.js`: Küste, Ort, Berge
+- Körper: `figur.js` lädt `public/surfer.glb` und macht nasse Haut und Stoff daraus, `pose.js` rechnet die Haltung im Raum des Bretts (ohne Bild, testbar). Nur Aussehen: Der Körper richtet sich nach Auge und Brett, nie umgekehrt. Haltungen sind geschätzt, nicht aufgenommen. Hände und Unterarme weichen dem Brett aus (`frei` in `pose.js`), die Beine schwingen im Liegen mit eigener Trägheit (`beine`). `eintauchen.js` macht Tropfen, Schaumwirbel und Ringe an den Händen (`uHand` im Wasser-Shader). Was unter Wasser liegt, wird ein zweites Mal durchscheinend gezeichnet, dafür hinterlässt das Wasser eine Marke im Schablonenbild (`MARKE` in `water.js`)
+- `surfer.glb` nie von Hand ändern, sondern mit `figur/bauen.py` neu bauen (Blender 5.2 ohne Fenster, dazu die Erweiterung MPFB; Haut, Haare und Hände aus den CC0-Paketen von MakeHuman in `daten/figur/`)
 - `boards.js` rechnet Fahrwerte aus den Maßen, `boardmenu.js` ist die Auswahl
 - `stufen.js`: Schwierigkeitsgrade, gewählt im Menü oder in der Pause mit Pfeil hoch/runter, gültig ab dem nächsten Start im Line-up (`R`). „mittel" ist voreingestellt. Ab „mittel" holt einen nach `D` nichts mehr in die Wand zurück (`echt` in `surfer.js`), und die Übungswelle bricht schneller (`tempo` auf `k`, `WAVE.peel` bleibt 5,2). In Saint-Leu ändern sich nur die Fahrhilfen
-- Tests: `ride.mjs` Übungswelle, `stufen.mjs` die Schwierigkeitsgrade, `spot.mjs` alle 54 Swells von Saint-Leu, `boards.mjs` die Bretter
+- Tests: `ride.mjs` Übungswelle, `stufen.mjs` die Schwierigkeitsgrade, `spot.mjs` alle 54 Swells von Saint-Leu, `boards.mjs` die Bretter, `figur.mjs` der Körper über den ganzen Kreislauf (Füße auf dem Brett, nichts springt, Hände nicht im Brett, aber im Wasser)
 
 ## Colab
 
@@ -57,4 +61,6 @@ Seit 23.12.2026 hat jede Sektion ihre eigene Weißwasser-Aufnahme in Feinheit 48
 
 Die Schwierigkeitsgrade ist der Nutzer noch nicht selbst gefahren. Mit dem Autopiloten kommt man gut gepumpt auf jeder Stufe durch, nur „Fish 3× dick" schafft auf „schwer" bloß etwa die Hälfte.
 
-Offen: eigenes Brett des Nutzers, Arme und Füße, besserer Ton, ein seltener Sprung ins Wellental, wenn man unter der Lippe durchtaucht (`fly` in `src/surfer.js`, bis 8,5 m; kleinere Rucke beim Aufsetzen klingen weich aus). Ungeprüft: Ton, Vollbild mit Tastatursperre, alles auf dem Mac. Bekannt: Der Schaum wirkt ganz nah eher wie Schnee oder Fels.
+Seit 23.12.2026 hat der Surfer auf dem Branch `figur` einen Körper (Ich-Perspektive). Der Nutzer hat ihn noch nicht abgenommen. Kosten auf dem M4 höchstens 0,4 ms je Bild, auf dem Intel-Notebook noch nicht gemessen. Danach geplant: Außenansicht mit `V`.
+
+Offen: eigenes Brett des Nutzers, besserer Ton, ein seltener Sprung ins Wellental, wenn man unter der Lippe durchtaucht (`fly` in `src/surfer.js`, bis 8,5 m; kleinere Rucke beim Aufsetzen klingen weich aus). Ungeprüft: Ton, Vollbild mit Tastatursperre, alles auf dem Mac. Bekannt: Der Schaum wirkt ganz nah eher wie Schnee oder Fels.
