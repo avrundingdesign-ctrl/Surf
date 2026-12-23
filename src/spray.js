@@ -1,15 +1,17 @@
 // Gischt: Lippe, Einschlag, Walze und Board. Partikel im Bezugssystem der Welle.
 import * as THREE from 'three';
 import { WAVE, dot } from './wave.js';
+import { smooth } from './profile.js';
 import { SUN } from './sky.js';
 
-const MAX = 4400, R = Math.random;
+const MAX = 6400, R = Math.random;
 
 export class Spray {
   constructor(wave) {
     this.wave = wave; this.n = 0; this.carry = {};
     this.p = new Float32Array(MAX * 3); this.v = new Float32Array(MAX * 3); this.a = new Float32Array(MAX * 4); // Größe, Alpha, Alter, Leben
     this.k = new Float32Array(MAX * 3); // Grundgröße, Grundalpha, Wachstum
+    this.ruht = new Float32Array(MAX); // Tempo der stehenden Luft: 0 = läuft mit der Welle, -c = steht über Grund
     this.out = new Float32Array(MAX * 3); this.look = new Float32Array(MAX * 3); this.i = 0;
     const g = this.geo = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.out, 3).setUsage(THREE.DynamicDrawUsage));
@@ -34,8 +36,8 @@ export class Spray {
     this.mesh = new THREE.Points(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
 
-  add(x, y, z, vx, vy, vz, size, alpha, life, grow = 1) {
-    const i = this.i; this.i = (i + 1) % MAX;
+  add(x, y, z, vx, vy, vz, size, alpha, life, grow = 1, ruht = 0) {
+    const i = this.i; this.ruht[i] = ruht; this.i = (i + 1) % MAX;
     this.p[i * 3] = x; this.p[i * 3 + 1] = y; this.p[i * 3 + 2] = z; this.v[i * 3] = vx; this.v[i * 3 + 1] = vy; this.v[i * 3 + 2] = vz;
     this.a[i * 4 + 2] = 0; this.a[i * 4 + 3] = life; this.k[i * 3] = size; this.k[i * 3 + 1] = alpha; this.k[i * 3 + 2] = grow; this.look[i * 3 + 2] = R();
   }
@@ -50,7 +52,19 @@ export class Spray {
     // Überall gleich dicht pro Meter Welle: bricht eine Sektion auf voller Länge, spritzt es auch auf voller Länge
     const along = (key, perM, fn) => this.rate(key, perM * 62, dt, () => { const z = zb - 26 + R() * 62; fn(z, w.sAt(z)); });
     // Wind reißt feine Gischt von der Kante
-    along('lip', 13, (z, s) => { if (s < -10 || s > 1) return; at(P.uTip - 6 + R() * 12, z, s); this.add(o[0], o[1] + 0.05, z, -2.5 - R() * 3, 1.2 + R() * 2.2, (R() - 0.5), 0.10 + R() * 0.16, 0.20, 0.7 + R() * 0.7, 3); });
+    // Ablandig weht sie als Fahne über den Rücken der Welle und regnet dahinter herunter, auflandig bleibt sie an der Lippe
+    const wi = w.wind, ab = smooth(3.5, 10.5, -wi.auf) * wi.boe, auf = wi.auflandig, U = wi.U;
+    along('lip', 13 - 5 * auf, (z, s) => { if (s < -10 || s > 1) return; at(P.uTip - 6 + R() * 12, z, s); this.add(o[0], o[1] + 0.05, z, -2.5 - R() * 3 + auf * 5, 1.2 + R() * 2.2, (R() - 0.5), 0.10 + R() * 0.16, 0.20, 0.7 + R() * 0.7, 3); });
+    // Die Fahne: dicht an der Kante, wo die Lippe gerade wirft, und schubweise mit den Böen
+    if (ab > 0.02) along('fahne', 150 * ab, (z, s) => { const d = smooth(-17, -5, s) * smooth(2.5, -0.5, s) * (0.55 + 0.45 * Math.sin(z * 0.9 + w.time * 1.7) * Math.sin(z * 0.37 - w.time * 0.8)); if (R() > d) return; at(P.uTip - 12 + R() * 14, z, s); const k = R(); this.add(o[0], o[1] + 0.06, z, -4 - k * 4 - U * 0.3, 1.6 + R() * 3.4, (R() - 0.5) * 1.4, 0.16 + k * 0.34, 0.50, 0.8 + R() * 1.3, 4.2); });
+    if (ab > 0.05) along('regen', 22 * ab, (z, s) => { if (s < -14 || s > 0.5) return; at(P.uTip - 4 + R() * 8, z, s); this.add(o[0], o[1] + 0.08, z, -3 - R() * 3 - U * 0.3, 1.8 + R() * 3.2, (R() - 0.5) * 1.5, 0.015 + R() * 0.03, 0.75, 1.5 + R() * 0.8, 0.3); });
+    // Von brechenden Kämmen der Windsee reißt der Wind Tropfen ab
+    if (wi.stark > 0.5 && wi.form > 0.5 && wi.schwelle < 2.4) this.rate('kamm', 1500 * smooth(2.4, 1.6, wi.schwelle), dt, () => {
+      const r = 3 + 42 * R(), q = R() * 6.283, x = surfer.p[0] + r * Math.cos(q), z = surfer.p[2] + r * Math.sin(q); if (x > -10 && x < 16) return; const X = x + w.muster[0], Z = z + w.muster[1], k = wi.kamm(X, Z); if (k < 0.05) return;
+      const [dx, dz] = wi.richtung, m = 0.35 + R() * 0.3; this.add(x, wi.hoehe(X, Z) + 0.03, z, dx * U * m - WAVE.c, 0.5 + R() * 1.5, dz * U * m, 0.03 + R() * 0.12, 0.35 + R() * 0.3, 0.35 + R() * 0.5, 2.5, -WAVE.c);
+    });
+    // Eine Kabbelwelle klatscht dem Liegenden ins Gesicht
+    if (surfer.spritzer) { const s = surfer, [dx, dz] = wi.richtung; for (let i = 0; i < 90 * s.spritzer; i++) { const k = R(), l = (R() - 0.5) * 1.6; this.add(s.p[0] + s.h[0] * 0.9 + s.right[0] * l, s.p[1] + 0.25 + R() * 0.3, s.p[2] + s.h[2] * 0.9 + s.right[2] * l, dx * (1 + 3 * k) - WAVE.c, 1.0 + R() * 2.6, dz * (1 + 3 * k), 0.02 + R() * 0.08, 0.75, 0.4 + R() * 0.5, 1.5, -WAVE.c); } s.spritzer = 0; }
     // Lippe schlägt ein, danach die Walze: aus der Simulation, sonst gewürfelt
     if (this.sim) this.sim(this, along); else {
     along('hit', 105, (z, s) => { if (s < -0.4 || s > w.param(z, 'bore', 0) + 2.4) return; const k = R(); at(P.uTip, z, Math.min(s, 0.2)); this.add(o[0] + R() * 1.0, Math.max(0, o[1]) + 0.1 + R() * 0.4, z, 0.5 + R() * 3.4, 2.2 + k * 4.6, (R() - 0.6) * 3, 0.16 + R() * 0.42, 0.62, 0.6 + k * 0.6, 1.8); });
@@ -69,14 +83,14 @@ export class Spray {
       });
       emit(1, 40 + power * 85);
     }
-    const { p, v, a, k, out, look } = this;
+    const { p, v, a, k, out, look, ruht } = this, [mx, mz] = wi.stark || !wi.ruhig ? wi.mehr : [0, 0], zug = dt * 1.4;      // Wind nimmt die Tropfen mit, gerechnet als Unterschied zum gewohnten Wind
     for (let i = 0; i < MAX; i++) {
       const i3 = i * 3, i4 = i * 4;
       if (a[i4 + 3] <= 0) { look[i3 + 1] = 0; continue; }
       a[i4 + 2] += dt; const t = a[i4 + 2] / a[i4 + 3];
       if (t >= 1) { a[i4 + 3] = 0; look[i3 + 1] = 0; continue; }
       const drag = Math.exp(-dt * 0.9);
-      v[i3] = v[i3] * drag; v[i3 + 1] = v[i3 + 1] * drag - WAVE.g * dt * 0.85; v[i3 + 2] *= drag;
+      v[i3] = ruht[i] + (v[i3] - ruht[i]) * drag + mx * zug; v[i3 + 1] = v[i3 + 1] * drag - WAVE.g * dt * 0.85; v[i3 + 2] = v[i3 + 2] * drag + mz * zug;
       p[i3] += v[i3] * dt; p[i3 + 1] += v[i3 + 1] * dt; p[i3 + 2] += v[i3 + 2] * dt;
       out[i3] = p[i3]; out[i3 + 1] = p[i3 + 1]; out[i3 + 2] = p[i3 + 2] - oz;
       look[i3] = k[i3] * (1 + k[i3 + 2] * t); look[i3 + 1] = k[i3 + 1] * Math.min(1, t * 12) * (1 - t) ** 1.3;

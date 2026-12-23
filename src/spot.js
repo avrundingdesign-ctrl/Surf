@@ -64,14 +64,15 @@ export class SpotWave extends Wave {
 
 // Die am echten Querschnitt gerechnete Form, die zur Sektion passt: möglichst nah am Ort und ähnlich groß.
 // Weiche Sektionen behalten die von Hand gebaute Form, dort wirft die Welle keine Lippe
-function mitForm(T, t, swell, formen, passung) {
+function mitForm(T, t, swell, formen, passung, wind) {
   if (!formen?.length || t.art === 'weich') return T;
   const o = swell.ort[Math.min(Math.round((t.von + t.bis) / 20), swell.ort.length - 1)], fern = (f) => Math.hypot(f.ort[0] - o[0], f.ort[1] - o[1]) / 100 + 2 * Math.abs(Math.log(T.H / f.H)), f = formen.reduce((a, b) => (fern(b) < fern(a) ? b : a));
-  const q = T.H / f.H, e = f.s.at(-1) * Math.sqrt(q) * passung.dehn, n = { ...T, sim: f, ...passung, ...(T.H < 2.3 ? KLEIN : {}), hollow: 0, bore: [e - 1.8, e + 4.5] }; n.jetV = Math.max(0.5, (f.wurf * q * passung.weit - 0.55 * (T.H / 3)) / fallTime(T)); return n;
+  const q = T.H / f.H, mitWind = (p) => (wind ? wind.passen(p) : p), P = mitWind({ ...passung, ...(T.H < 2.3 ? KLEIN : {}) }), e = f.s.at(-1) * Math.sqrt(q) * P.dehn, n = { ...T, sim: f, ...P, hollow: 0, bore: [e - 1.8, e + 4.5] }; n.jetV = Math.max(0.5, (f.wurf * q * mitWind(passung).weit - 0.55 * (T.H / 3)) / fallTime(T)); return n;
 }
 
 // Alle Sektionstypen dieses Swells, dazu die auslaufende Schulter im Pass
-export const typenFuer = (swell, formen, passung = PASSUNG) => [...swell.teile.map((t) => mitForm(sektionstyp(t), t, swell, formen, passung)), { ...sektionstyp({ art: 'weich', H: swell.teile.at(-1).H * 0.8, iribarren: 0.5 }), k: 1.9 }];
+// wind: ohne Angabe gilt die Form für schwachen ablandigen Wind
+export const typenFuer = (swell, formen, passung = PASSUNG, wind = null) => [...swell.teile.map((t) => { const T = sektionstyp(t), F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }), { ...sektionstyp({ art: 'weich', H: swell.teile.at(-1).H * 0.8, iribarren: 0.5 }), k: 1.9 }];
 
 // Kleine Wellen laufen langsamer: gleiches Verhältnis von Tempo zu Wandhöhe wie in der Übungswelle (Froude)
 export function wellentempo(swell, typen = typenFuer(swell)) {
@@ -93,7 +94,7 @@ const WAHL = [['hoehe', 'Swell', (v) => WORT.hoehe[v] ?? komma(v) + ' m'], ['ric
 export async function ladeSpot(opt) {
   const roh = (n) => fetch(n).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(n + ' fehlt')))), [daten, land, formen] = await Promise.all([fetch('saint-leu.json').then((r) => r.json()), roh('saint-leu-land.bin').then(leseLand), roh('saint-leu-formen.bin').then(leseFormen)]), wunsch = {};
   for (const [k] of WAHL) if (opt.has(k) && Number.isFinite(+opt.get(k))) wunsch[k] = +opt.get(k);
-  const swell = waehlen(daten, wunsch); return { daten, land, swell, wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen }) };
+  const swell = waehlen(daten, wunsch); return { daten, land, swell, typen: (wind) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, PASSUNG, wind), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen }) };
 }
 
 // Zeigt im Menü die Swell-Wahl. Ein Klick lädt die Seite mit dem neuen Swell

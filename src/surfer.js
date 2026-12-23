@@ -9,6 +9,7 @@ export const TUNE = {
   crouchDrag: 0.80,    // geduckt: weniger Widerstand
   flow: 0.82,          // Anteil der Strömung, der am Board zieht
   rebound: 9.5,        // Rückstoß vom Weißwasser am Ende des Cutbacks, m/s²
+  kabbel: 3.0,         // [Gefühl] so viel bremst eine Wand mit Kabbelwellen, m/s² je Meter bei 8 m/s
   drive: 2.8,          // Schub, wenn man geduckt durch den steilen Teil abfährt, m/s²
   stand: 1.42, crouch: 0.84, // Augenhöhe über dem Board, m
 };
@@ -181,6 +182,14 @@ export class Surfer {
       this.lean += (Math.sin(j) + Math.sin(j * 1.7 + 1)) * 0.55 * f.white * dt;
     }
 
+    // --- Wind: drückt auf den Körper, und auf der kabbeligen Wand schlägt das Board auf (wind.js). Mit RUHE ist beides null ---
+    const wind = W.wind;
+    if (wind.stark) {
+      const [x, z] = wind.druck(this.v[0] + WAVE.c, this.v[2], lerp(0.0055, 0.0033, this.crouch)), rauh = 0.5 * wind.sigma * wind.form * wind.stark, j = this.time * 9;
+      a = add(add(a, [x, 0, z], this.inTube ? 0.2 : 1), rel, -TUNE.kabbel * rauh * w / 64);
+      this.lean += (Math.sin(j) + Math.sin(j * 1.7 + 1)) * 2.2 * rauh * dt;
+    }
+
     // --- Bewegen und auf der Wasserfläche halten ---
     this.v = add(this.v, a, dt);
     this.climb = dot(this.v, f.up);
@@ -263,7 +272,7 @@ export class Surfer {
     const W = this.wave, T = this.T; this.skid = this.skidT = this.skidMax = this.push = 0;
     this.airTime += dt;
     if (this.late > 0) { this.late -= dt; if (!input.crouch) this.pop(clamp(0.3 + this.late * 3.5), this.f); }
-    this.v[1] -= G * dt;
+    this.v[1] -= G * dt; if (W.wind.stark) { const [x, z] = W.wind.druck(this.v[0] + WAVE.c, this.v[2], 0.0045); this.v = add(this.v, [x, 0, z], dt); }
     this.p = add(this.p, this.v, dt); this.z = this.p[2]; this.apex = Math.max(this.apex, this.p[1]);
     this.load *= Math.exp(-dt / 0.05); this.side *= Math.exp(-dt / 0.05);
     this.u = W.nearest(this.p[0], this.p[1], this.z, this.u);

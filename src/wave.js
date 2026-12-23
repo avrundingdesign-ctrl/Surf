@@ -4,6 +4,8 @@
 // bricht: s = S(z) + prog. Wo S flach ist, bricht die Welle auf ganzer Länge fast gleichzeitig.
 import { WAVE, TYPES, TYPE, lipX, buildProfile, clamp, lerp, smooth } from './profile.js';
 
+import { Wind, windform } from './wind.js';
+
 export { WAVE, TYPES, TYPE };
 
 const Z0 = 300, STEP = 0.5;                    // Tabelle beginnt bei z = +300 und wächst nach -z
@@ -11,7 +13,10 @@ export const KANAL = -13, KANAL_BREIT = 20;
 export const SEC_N = 2400, SEC_Z = 260;        // Ausschnitt für den Shader: z lokal von +260 abwärts
 
 export class Wave {
-  constructor(profile = buildProfile(), opt = {}) { this.P = profile; this.typen = profile.typen; this.reset(opt); }
+  constructor(profile = buildProfile(), opt = {}) { this.P = profile; this.typen = profile.typen; this.wind = new Wind(); this.muster = [0, 0]; this.reset(opt); }
+
+  // neue Wellenform, etwa weil der Wind gedreht hat. Lage und Reihenfolge der Sektionen bleiben
+  form(profile) { this.P = profile; this.typen = profile.typen; }
 
   // only: nur ein Typ (für Tests), seed: andere Reihenfolge, laenge: danach läuft die Welle im Kanal als Schulter aus (ohne Angabe endlos)
   reset({ only = null, seed = 1, laenge = 0 } = {}) {
@@ -23,7 +28,7 @@ export class Wave {
     this.zBreak = 0;
   }
 
-  step(dt) { this.time += dt; this.prog += WAVE.peel * dt; this.zBreak = this.zAt(0, this.zBreak); }
+  step(dt) { this.time += dt; this.prog += WAVE.peel * dt; this.zBreak = this.zAt(0, this.zBreak); this.wind.step(dt, this.time); }
 
   addSections() {
     const r = this.rand, put = (id, L, k) => { const z = this.sec.at(-1).end; this.sec.push({ type: TYPE[id], z, end: z - L * (0.88 + 0.24 * r()), k: k ?? TYPES[TYPE[id]].k }); };
@@ -101,6 +106,18 @@ export class Wave {
     const { nu, ns, sMin, ds, A } = this.P, fu = clamp(u, 0, nu - 1.001), fs = clamp((s - sMin) / ds, 0, ns - 1.001), i = Math.floor(fu), j = Math.floor(fs), a = fu - i, b = fs - j;
     const an = (t, k, l) => { const o = ((t * ns + j + l) * nu + i + k) * 4; return A[o + 2] - A[o]; }, typ = (t) => lerp(lerp(an(t, 0, 0), an(t, 1, 0), a), lerp(an(t, 0, 1), an(t, 1, 1), a), b);
     return mx.m < 0.001 ? typ(mx.a) : mx.m > 0.999 ? typ(mx.b) : lerp(typ(mx.a), typ(mx.b), mx.m);
+  }
+
+  // Dicke des Wassers senkrecht zur Oberfläche, m (Tabelle B)
+  dicke(u, s, mx) {
+    const { nu, ns, sMin, ds, B } = this.P, i = Math.round(clamp(u, 0, nu - 1)), j = Math.round(clamp((s - sMin) / ds, 0, ns - 1)), an = (t) => B[((t * ns + j) * nu + i) * 4 + 2]; return lerp(an(mx.a), an(mx.b), mx.m);
+  }
+  // Windsee unter einem Punkt der Oberfläche (u = null: weit weg von der Welle). fest: Anteil des festen Musters, siehe ruecken in water.js. Gibt eine Funktion
+  // (a, b) -> Höhe zurück, a und b sind Schritte im Muster
+  windsee(f, u, fest = 0) {
+    const w = this.wind; if (!w.form) return null;
+    const k = windform(f.x, f.y, f.s, u === null ? 12 : this.dicke(u, f.s, f.mx)), X = f.x + this.muster[0], Z = f.z + this.muster[1], D = u === null ? 0 : this.versatz(u, f.s, f.mx);
+    return (a = 0, b = 0) => k * ((fest < 1 ? (1 - fest) * w.hoehe(X + D + a, Z + b) : 0) + (fest > 0 ? fest * w.hoehe(X + a, Z + b) : 0));
   }
 
   // Lage der Oberfläche mit Tangenten, Normale und Wasserströmung

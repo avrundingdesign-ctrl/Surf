@@ -1,5 +1,5 @@
 // Einfacher, komplett erzeugter Klang: Wellendonner, Wasser am Board, Fahrtwind
-import { clamp } from './profile.js';
+import { clamp, WAVE } from './profile.js';
 export class Sound {
   start() {
     if (this.ctx) return this.ctx.resume();
@@ -18,6 +18,8 @@ export class Sound {
     this.set(this.wash, under ? 0 : near * 0.34 + s.f.white * 0.5, 700 + near * 700, pan);
     const side = Math.abs(s.side), wet = s.air || under ? 0 : 1;
     this.set(this.hiss, wet * (0.02 + clamp((s.w - 4) / 10) * 0.10 + clamp((side - 5) / 14) * 0.34 + s.skid * 0.30), (1700 + s.w * 130 + side * 40) * (1 - 0.35 * s.skid));   // rutscht das Heck, rauscht es tiefer und lauter
-    this.set(this.wind, under ? 0 : clamp((s.w - 5) / 10) * 0.20, 380 + s.w * 32);
+    // Wind: im Sitzen wie im Fahren hört man die Luft, die am Ohr vorbeizieht. Böen heulen etwas höher
+    const wi = s.wave.wind, luft = wi.stark * Math.hypot(wi.U * wi.boe * wi.richtung[0] - s.v[0] - WAVE.c, wi.U * wi.boe * wi.richtung[1] - s.v[2]);
+    this.set(this.wind, under ? 0 : clamp((s.w - 5) / 10) * 0.20 + clamp(luft / 20) ** 1.5 * 0.55, 380 + s.w * 32 + luft * 16 * wi.boe);
   }
 }

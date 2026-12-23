@@ -17,6 +17,8 @@ export const PADDEL = {
   luft: 2.6,             // so lange bleibt man höchstens unten, s
   mitreissen: 0.85,      // Anteil des Wellentempos, mit dem der Schaum einen nimmt
   los: 2.3,              // so schnell lässt er wieder los, s
+  drift: 0.015,          // Anteil des Windes, mit dem man abtreibt
+  kabbel: 0.30,          // Anteil ihres Tempos, mit dem eine brechende Kabbelwelle einen zurückwirft
 };
 const G = WAVE.g, tangent = (a, n) => norm(add(a, n, -dot(a, n))), VOL = rideValues(BOARDS.shortboard).measured.vol;
 
@@ -33,7 +35,7 @@ export class Paddler {
 
   neu() {
     Object.assign(this, { zustand: 'liegen', status: 'paddeln', zug: 0, armT: [9, 9], armZ: 0, letzter: 0, seit: 9, halt: [0, 0], tief: 0, tauchT: 0, sperre: 0, sitz: 0, griff: 1, untenT: 0, gleitT: 0, gleitet: false, kopf: 0, wunsch: 0, fertig: false,
-      event: null, time: this.time ?? 0, air: false, side: 0, skid: 0, load: G, lean: 0, w: 0, roll: 0, imSchaum: false, getaucht: false, alt: {}, u: null, weich: 0, p: null });
+      event: null, time: this.time ?? 0, air: false, side: 0, skid: 0, load: G, lean: 0, w: 0, roll: 0, imSchaum: false, getaucht: false, alt: {}, u: null, weich: 0, p: null, imKamm: false, nass: 0, spritzer: 0, treffer: 0 });
   }
 
   // An eine Stelle am Riff legen. blick: 0 = zum Strand, PI = aufs Meer
@@ -97,7 +99,7 @@ export class Paddler {
     }
     this.bewegen(dt);
     const d = this.lineup.wechsel(this.x); if (d) { this.x += d; this.versatz = (this.versatz || 0) + d; this.imSchaum = this.getaucht = false; this.flaeche(true); }     // die nächste Welle übernimmt
-    this.lage(dt); if (this.zustand !== 'unten') this.schaum(dt);
+    this.lage(dt); if (this.zustand !== 'unten') { this.schaum(dt); this.kabbeln(dt); }
   }
 
   liegen(dt, inp, zug, auf) {
@@ -116,12 +118,14 @@ export class Paddler {
     const rest = (this.dreh || 0) * (1 - Math.exp(-dt / 0.16)); this.dreh = (this.dreh || 0) - rest;
     this.psi += dreh * dt + rest; this.roll += (clamp(dreh * 0.12 + rest / dt * 0.2, -0.3, 0.3) - this.roll) * (1 - Math.exp(-dt / 0.15));
     // Wer mit der Nase zum Meer über eine Welle paddelt, hält dagegen und wird weniger zurückgetragen (angepasst, sonst 10 m je Welle)
-    const h = this.h, r = this.right, gegen = 0.75 * smooth(0.2, 0.6, -h[0]); let rel = add(this.v, f.up, -lerp(f.q, WAVE.c, gegen)); rel = add(rel, f.n, -dot(rel, f.n)); const w = Math.max(len(rel), 0.02), wf = dot(rel, h); this.w = w;
+    const h = this.h, r = this.right, gegen = 0.75 * smooth(0.2, 0.6, -h[0]); let rel = add(this.v, f.up, -lerp(f.q, WAVE.c, gegen)); const wi = this.wave.wind; if (wi.stark) rel = add(rel, [wi.richtung[0], 0, wi.richtung[1]], -PADDEL.drift * wi.U * wi.stark); rel = add(rel, f.n, -dot(rel, f.n)); const w = Math.max(len(rel), 0.02), wf = dot(rel, h); this.w = w;
     // Erst verdrängt das Brett Wasser, ab dem Gleittempo läuft es obenauf
     // Kleine Wellen laufen langsamer, dort muss auch das Brett früher gleiten (angepasst, gleiches Verhältnis wie wellentempo in spot.js)
     const k = Math.min(1, WAVE.c / 8), gleit = T.slowV * k, D = lerp(this.wasser * w * w, T.drag * dragRatio(T, w) * w * w + 0.35 * k, smooth(0.62 * gleit, 1.05 * gleit, w)) + 1.6 * this.sitz * w;
     const a1 = this.zug * (1 - Math.exp(-dt / 0.18)); this.zug -= a1;
-    let a = add([0, -G * (1 - gegen), 0], rel, -D / w); a = add(a, r, -dot(rel, r) * 3); this.v = add(add(this.v, a, dt), h, a1 * clamp(1 - Math.max(0, wf) / 4.2));
+    let a = add([0, -G * (1 - gegen), 0], rel, -(D + (wi.form ? 0.25 * wi.sigma * w * w : 0)) / w);                       // kurze Wellen bremsen das Brett
+    if (wi.stark && f.y > 0.2) { const [x, z] = wi.druck(...this.vg, 0.0018); a = add(a, [x, 0, z], smooth(0.2, 0.8, f.y)); }        // ablandiger Wind greift unter das Brett und hält einen oben fest
+    a = add(a, r, -dot(rel, r) * 3); this.v = add(add(this.v, a, dt), h, a1 * clamp(1 - Math.max(0, wf) / 4.2));
 
     // Gleiten: die Welle hat das Brett
     // Entweder läuft es schnell genug durchs Wasser, oder es ist oben auf der Wand so schnell wie die Welle selbst
@@ -160,6 +164,22 @@ export class Paddler {
     this.schieben(dt, 1 - halt);
   }
   schieben(dt, k) { this.griff *= Math.exp(-dt / PADDEL.los); const ziel = PADDEL.mitreissen * WAVE.c * k * this.griff - WAVE.c; this.v[0] += (ziel - this.v[0]) * (1 - Math.exp(-dt * 6)); this.v[2] *= Math.exp(-dt * 2); }
+
+  // Bricht ein Kamm der Windsee über einem, schiebt er zurück und spritzt ins Gesicht. Wer rechtzeitig taucht, lässt ihn über sich weg
+  kabbeln(dt) {
+    this.nass = Math.max(0, this.nass - dt / 0.8); const w = this.wave.wind; if (!(w.form > 0.5)) return;
+    const k = this.frei ? w.kamm(...this.muster) : -9; if (k < -0.3) this.imKamm = false; if (k < 0 || this.imKamm) return; this.imKamm = true;
+    const halt = smooth(0.2, 0.6, this.tief), wucht = clamp(w.H / 0.6, 0.4, 1.3), [dx, dz] = w.richtung, vorn = this.vonVorn; if (halt > 0.5) { if (vorn) this.sagt('kabbel'); return; }
+    const v = PADDEL.kabbel * w.tempo * wucht * (1 - halt), b = vorn ? 0.45 : 1, [gx, gz] = this.vg; this.v[0] = gx * b + dx * v - WAVE.c; this.v[2] = gz * b + dz * v;
+    this.treffer++; if (vorn) { this.armZ = Math.max(this.armZ, 0.55); this.zug = 0; this.nass = Math.max(this.nass, wucht); this.spritzer = wucht; this.sagt('klatsch'); }
+  }
+  // Hier zählt die Windsee, weiter vorn an der Wand und im Weißwasser zählt die große Welle
+  get frei() { return !this.gleitet && this.zustand !== 'unten' && this.f.y < 0.5 && (this.x > 14 || this.x < -9); }
+  // Laufen die Kabbelwellen gegen einen oder von der Seite? Von hinten schieben sie nur an
+  get vonVorn() { const [dx, dz] = this.wave.wind.richtung; return Math.cos(this.psi) * dx + Math.sin(this.psi) * dz < 0.35; }
+  // Kommt in so vielen Sekunden ein brechender Kamm?
+  kabbel(t) { const w = this.wave.wind; return this.frei && w.form > 0.5 && this.vonVorn && w.kamm(this.muster[0] + this.vg[0] * t, this.muster[1] + this.vg[1] * t, t) > 0; }
+  sagt(type) { if (!this.event || this.time - this.event.t > 1.6) this.event = { type, t: this.time }; }
 
   reissen(t) { Object.assign(this, { zustand: 'unten', untenT: t, sitz: 0, gleitet: false, gleitT: 0, kopf: 0, wunsch: 0, zug: 0, dreh: 0, imSchaum: false, getaucht: false }); }
   wirbel(dt) {
