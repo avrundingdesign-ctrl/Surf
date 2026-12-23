@@ -96,6 +96,13 @@ export class Wave {
     out[0] += x * k; out[1] += y * k;
   }
 
+  // So weit ist das Muster hier gegen seinen festen Platz versetzt, m (Tabelle A, linear wie im Shader)
+  versatz(u, s, mx) {
+    const { nu, ns, sMin, ds, A } = this.P, fu = clamp(u, 0, nu - 1.001), fs = clamp((s - sMin) / ds, 0, ns - 1.001), i = Math.floor(fu), j = Math.floor(fs), a = fu - i, b = fs - j;
+    const an = (t, k, l) => { const o = ((t * ns + j + l) * nu + i + k) * 4; return A[o + 2] - A[o]; }, typ = (t) => lerp(lerp(an(t, 0, 0), an(t, 1, 0), a), lerp(an(t, 0, 1), an(t, 1, 1), a), b);
+    return mx.m < 0.001 ? typ(mx.a) : mx.m > 0.999 ? typ(mx.b) : lerp(typ(mx.a), typ(mx.b), mx.m);
+  }
+
   // Lage der Oberfläche mit Tangenten, Normale und Wasserströmung
   frame(u, z) {
     const e = 0.75, h = 0.12, s = this.sAt(z), mx = this.mixAt(z);

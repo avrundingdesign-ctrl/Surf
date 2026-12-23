@@ -1,7 +1,7 @@
 // Kopf und Körper: Die Kamera sitzt auf federnden Beinen, legt sich in Turns und schaut voraus
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from './profile.js';
-import { chop } from './water.js';
+import { chop, ruecken } from './water.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const spring = (o, k, target, w, dt) => { const v = k + 'V'; const a = (target - o[k]) * w * w - 2 * w * o[v]; o[v] += a * dt; o[k] += o[v] * dt; };
@@ -9,7 +9,7 @@ const spring = (o, k, target, w, dt) => { const v = k + 'V'; const a = (target -
 export class Rig {
   constructor(camera, board) { this.cam = camera; this.board = board; this.reset(); }
   reset() {
-    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null });
+    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null, unter: 0 });
     this.body = new THREE.Vector3(0, 1, 0);
   }
   // Beim Aufstehen und Hinlegen sitzt der Kopf plötzlich anders. Der Unterschied klingt weich ab
@@ -22,8 +22,13 @@ export class Rig {
 
   // Im Wasser: liegen, sitzen, tauchen, durchgewirbelt werden. m = Versatz des Musters [x, z]
   paddeln(dt, p, input, oz, t, m) {
-    const n = V(p.nb), h = V(p.h), right = V(p.right), pos = V(p.p); pos.z -= oz; const ab = 1 - p.tief, unten = p.zustand === 'unten';
-    const X = p.f.x + m[0], Z = p.z + m[1], H = (a, b) => chop(X + a, Z + b, t, this.see), e = 0.6, sx = (H(e, 0) - H(-e, 0)) / (2 * e), sz = (H(0, e) - H(0, -e)) / (2 * e);
+    const liegt = p.auflage(), n = V(liegt.n), h = V(liegt.h), right = h.clone().cross(n), pos = V(p.p).addScaledVector(n, liegt.heb), oben = V([p.f.x, p.f.y, p.z - oz]), nOben = V(p.f.n); pos.z -= oz; const ab = 1 - p.tief, unten = p.zustand === 'unten';
+    // Je tiefer man taucht, desto weniger folgt das Brett der Fläche darüber: Die Welle zieht drüber weg und reißt es nicht mit herum
+    if (p.tief > 0) { n.lerp(new THREE.Vector3(0, 1, 0), smooth(0, 0.7, p.tief)).normalize(); h.lerp(new THREE.Vector3(Math.cos(p.psi), 0, Math.sin(p.psi)), smooth(0, 0.7, p.tief)); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n); }
+    const blick = h.clone();                                                    // vor dem Seegang, sonst nickt der Kopf bei jeder kleinen Welle
+    const X = p.f.x + m[0], Z = p.z + m[1], w = ruecken(p.f.x, p.f.n[1], this.see), D = p.u === null ? 0 : p.wave.versatz(p.u, p.f.s, p.f.mx), e = 0.6,
+      H = (a, b) => (1 - w) * chop(X + D + a, Z + b, t, this.see) + w * chop(X + a, Z + b, t, this.see),      // dieselben zwei Muster wie im Shader
+      sx = (H(e, 0) - H(-e, 0)) / (2 * e), sz = (H(0, e) - H(0, -e)) / (2 * e);
     pos.addScaledVector(n, (H(0, 0) + 0.03) * ab); n.addScaledVector(new THREE.Vector3(1, 0, 0), -sx * ab).addScaledVector(new THREE.Vector3(0, 0, 1), -sz * ab).normalize(); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n);      // das Brett liegt auf dem Seegang
     // Brett: im Sitzen taucht das Heck ein, beim Duckdive zeigt die Nase erst nach unten, dann nach oben
     const kipp = 0.22 * p.sitz + (p.zustand === 'tauchen' ? (p.weg ? 0.4 : -0.45) * Math.sin(Math.PI * clamp(p.tief)) : 0), roll = p.roll * 0.9 + (p.rolle && !unten ? Math.PI * smooth(0.1, 0.9, p.tief) : 0);
@@ -32,14 +37,16 @@ export class Rig {
 
     this.body.lerp(n.clone().lerp(new THREE.Vector3(0, 1, 0), 0.5).normalize(), 1 - Math.exp(-dt / 0.15)).normalize();
     const eye = pos.clone().addScaledVector(n, lerp(0.40, 0.20, p.tief) * (1 - p.sitz)).addScaledVector(this.body, 0.84 * p.sitz).addScaledVector(h, lerp(0.22, -0.25, p.sitz));
-    let yaw = Math.atan2(p.h[0], -p.h[2]); this.um += ((input.um && !unten ? 1 : 0) - this.um) * (1 - Math.exp(-dt / 0.1)); if (input.um && !unten) yaw = Math.atan2(-1, -0.25);      // umschauen: aufs Meer, dorthin, wo sie bricht
+    const vor = Math.cos(p.psi), bx0 = vor > 0 ? Math.max(blick.x, 0.3 * vor) : Math.min(blick.x, 0.3 * vor);      // an einer überhängenden Wand zeigt die Nase nach hinten, der Kopf schaut trotzdem weiter nach vorn
+    let yaw = Math.atan2(bx0, -blick.z); this.um += ((input.um && !unten ? 1 : 0) - this.um) * (1 - Math.exp(-dt / 0.1)); if (input.um && !unten) yaw = Math.atan2(-1, -0.25);      // umschauen: aufs Meer, dorthin, wo sie bricht
     while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;
-    const pitch = -0.10 + 0.05 * p.sitz + clamp(p.h[1], -0.7, 0.7) * 0.75 * (1 - this.um) + 0.06 * this.um + (p.zustand === 'tauchen' ? 0.35 * kipp : 0);
+    const pitch = -0.10 + 0.05 * p.sitz + clamp(blick.y, -0.7, 0.7) * 0.75 * (1 - this.um) + 0.06 * this.um + (p.zustand === 'tauchen' ? 0.35 * kipp : 0);
     if (this.first) { this.yaw = yaw; this.pitch = pitch; this.first = false; }
     spring(this, 'yaw', yaw, 7 + 4 * this.um, dt); spring(this, 'pitch', pitch, 7, dt); spring(this, 'fov', 74 + 8 * clamp((p.w - 2.5) / 4), 3, dt); this.back = this.flight = 0;
     this.tumble = unten ? this.tumble + dt : 0; const q = Math.min(1, this.tumble * 3) * clamp(p.untenT, 0, 1), y = this.yaw + Math.sin(t * 3.1) * 0.9 * q, pi = this.pitch + Math.sin(t * 2.3 + 1) * 0.7 * q, a = p.armT, schwung = (Math.exp(-((a[1] - 0.18) ** 2) / 0.02) - Math.exp(-((a[0] - 0.18) ** 2) / 0.02)) * 0.035 * ab;
     const d = new THREE.Vector3(Math.sin(y) * Math.cos(pi), Math.sin(pi), -Math.cos(y) * Math.cos(pi)), kopf = new THREE.Vector3(0, 1, 0).lerp(this.body, 0.35).normalize().applyAxisAngle(d, schwung + p.roll * 0.25 + Math.sin(t * 2.7) * 1.6 * q);
-    this.uebergang('wasser', eye, oz, dt); const c = this.cam; c.position.copy(eye); c.up.copy(kopf); c.lookAt(eye.clone().add(d)); c.fov = this.fov; c.updateProjectionMatrix(); c.updateMatrixWorld();
+    this.uebergang('wasser', eye, oz, dt); this.unter = Math.max(smooth(0, 0.25, p.tief), (1 - smooth(-0.05, 0.05, eye.clone().sub(oben).dot(nOben) - H(0, 0))) * smooth(0.3, 0.7, nOben.y)); const c = this.cam;      // Auge unter der Oberfläche? An der steilen Wand taugt der Vergleich mit der Ebene nicht
+     c.position.copy(eye); c.up.copy(kopf); c.lookAt(eye.clone().add(d)); c.fov = this.fov; c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
 
   update(dt, s, input, oz, t, external, m) {

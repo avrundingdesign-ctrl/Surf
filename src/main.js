@@ -31,7 +31,7 @@ if (opt.has('welle') && !sim) console.warn('Keine simulierte Welle gefunden: ers
 const spot = opt.get('spot') === 'saint-leu' ? await ladeSpot(opt) : null; if (spot) spotMenue(spot, $('#go'));
 const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot = new Autopilot(), pilotW = new PaddelPilot({ weg: opt.get('weg') ?? 'innen' }), input = new Input(), sound = new Sound();
 const shared = {
-  uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
+  uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uUnter: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
   uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uSpray: { value: 0 }, uWeiss: { value: 0 },
 };
@@ -90,6 +90,7 @@ function advance(dt) {
   if (secAt !== oz) { secAt = oz; const t = water.material.uniforms.tS.value; wave.fill(oz, t.image.data); t.needsUpdate = true; }
   shared.uBoard.value.set(wer.p[0], wer.p[1], wer.p[2] - oz); shared.uBoardH.value.fromArray(wer.h);
   water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.sAt(wer.z), wave.typeAt(wer.z));
+  shared.uUnter.value = see ? rig.unter : 0;
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   water.material.uniforms.uGridZ.value = camera.position.z; schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : []);
   $('#wipe').style.opacity = see ? 0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2) : 0;

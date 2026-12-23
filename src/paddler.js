@@ -77,6 +77,14 @@ export class Paddler {
     const ziel = lerp(f.y, Math.min(f.y, -0.85), smooth(0, 1, this.tief)), weit = this.weich > 0 && this.p ? 10 * dt : 99; this.p = [this.x, (this.p?.[1] ?? ziel) + clamp(ziel - (this.p?.[1] ?? ziel), -weit, weit), this.z];
   }
 
+  // Fürs Bild: Das Brett liegt auf seiner ganzen Länge auf und nicht nur auf einem Punkt. So kippt es weich über die Kante statt in einem Bild von senkrecht auf flach
+  auflage() {
+    const f = this.f, W = this.wave, frei = { n: f.n, h: this.h, heb: 0 }, k = this.u === null ? 0 : smooth(10, 7, Math.abs(f.x)) * (1 - smooth(0, 0.7, this.tief)); if (k <= 0) return frei;
+    const weit = this.board.length * 0.42, ende = (d) => { let u = this.u, l = 0, p = [f.x, f.y]; const o = [0, 0]; for (let i = 0; i < 90 && l < weit; i++) { u += d; if (u < 3 || u > W.P.nu - 5) break; W.profile(u, f.s, f.mx, o); const e = Math.hypot(o[0] - p[0], o[1] - p[1]), t = Math.min(1, (weit - l) / (e || 1)); p = [lerp(p[0], o[0], t), lerp(p[1], o[1], t)]; l += e; } return p; };
+    const a = ende(-1), b = ende(1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, q = k * Math.abs(Math.cos(this.psi)), up = norm([lerp(f.up[0], (b[0] - a[0]) / l, q), lerp(f.up[1], (b[1] - a[1]) / l, q), 0]), n = norm(cross(up, f.pz)), c = Math.cos(this.psi);
+    return { n, h: tangent([-up[0] * c, -up[1] * c, Math.sin(this.psi)], n), heb: q * Math.max(0, ((a[0] + b[0]) / 2 - f.x) * n[0] + ((a[1] + b[1]) / 2 - f.y) * n[1]) };       // heb: in einer Mulde liegt es nur vorn und hinten auf
+  }
+
   // inp: a, d = Arme, sitz = S, tauch = Strg, auf = Leertaste
   step(dt, inp) {
     this.time += dt; this.seit += dt; this.armT[0] += dt; this.armT[1] += dt; this.sperre = Math.max(0, this.sperre - dt); this.armZ = Math.max(0, this.armZ - dt);

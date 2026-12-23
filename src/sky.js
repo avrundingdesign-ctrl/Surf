@@ -45,6 +45,8 @@ vec3 clouds(vec3 d, vec3 c){
   vec3 lit = mix(vec3(.80,.84,.90), vec3(1.25,1.06,.86), pow(s, 4.));
   return mix(c, lit * (1.05 - .35 * smoothstep(.6, .85, n)), k * .62);
 }
+// Blick ins Wasser hinein, wenn das Auge untergetaucht ist
+vec3 wassertiefe(vec3 d){ return mix(vec3(.016,.135,.150), vec3(.003,.030,.042), smoothstep(0., .75, -d.y)) * (1. + .5 * pow(max(dot(normalize(vec3(d.x, .3, d.z)), uSun), 0.), 3.)); }
 // billige Fassung für Spiegelungen
 vec3 cloudsLite(vec3 d, vec3 c){
   float n = texture2D(tFoam, d.xz / (d.y + .12) * .035).b;
@@ -63,8 +65,10 @@ export function createSky(shared, echteKueste = false) {
   const m = new THREE.ShaderMaterial({
     uniforms: shared, defines: echteKueste ? { ECHTE_KUESTE: 1 } : {}, side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 vD; ${SKY_GLSL}
-      void main(){ vec3 d = normalize(vD); d.y = max(d.y, 0.0005); gl_FragColor = vec4(skyFull(d), 1.);
+    fragmentShader: `varying vec3 vD; uniform float uUnter, uSee; ${SKY_GLSL}
+      void main(){ vec3 d = normalize(vD); float ab = -d.y; vec3 tief = wassertiefe(d); d.y = max(d.y, 0.0005); vec3 c = skyFull(d);
+      // Unter dem Horizont ist kein Himmel, sondern Wasser. Zu sehen nur, wenn das Auge eintaucht (uUnter), sonst liegt dort immer die Oberfläche
+      c = mix(c, tief, smoothstep(mix(mix(.05, .02, uSee), -.007, uUnter), mix(mix(.15, .05, uSee), -.003, uUnter), ab)); gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`,
