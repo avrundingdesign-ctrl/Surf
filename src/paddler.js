@@ -98,7 +98,7 @@ export class Paddler {
       else this.liegen(dt, inp, zug, auf);
     }
     this.bewegen(dt);
-    const d = this.lineup.wechsel(this.x); if (d) { this.x += d; this.versatz = (this.versatz || 0) + d; this.imSchaum = this.getaucht = false; this.flaeche(true); }     // die nächste Welle übernimmt
+    const d = this.lineup.wechsel(this.x, this.f?.y); if (d) { this.x += d; this.versatz = (this.versatz || 0) + d; this.imSchaum = this.getaucht = false; this.flaeche(true); }     // die nächste Welle übernimmt
     this.lage(dt); if (this.zustand !== 'unten') { this.schaum(dt); this.kabbeln(dt); }
   }
 
@@ -192,7 +192,8 @@ export class Paddler {
     const L = this.lineup, W = this.wave, f = this.f, unter = this.zustand === 'unten' || this.zustand === 'tauchen';
     if (this.fertig) return;
     // am Rand des Reviers geht es nicht weiter
-    const e = this.e, g = this.vg; if ((e < -130 && g[0] < 0) || (e > 75 && g[0] > 0)) this.v[0] = -WAVE.c; if ((this.z > 28 && g[1] > 0) || (this.z < W.ende - 70 && g[1] < 0)) this.v[2] = 0;
+    const e = this.e, g = this.vg, innen = Math.min(75, (W.strand?.(this.z) ?? 999) - 12); if ((e < -130 && g[0] < 0) || (e > innen && g[0] > 0)) this.v[0] = -WAVE.c; if (e > innen + 2 && innen < 75) this.v[0] = Math.min(this.v[0], -WAVE.c - 0.8);      // vor dem Strand zieht einen der Rücklauf wieder hinaus
+    if ((this.z > 28 && g[1] > 0) || (this.z < W.ende - 70 && g[1] < 0)) this.v[2] = 0;
     const dx = this.v[0] * dt, dz = this.v[2] * dt; this.muster[0] += dx + WAVE.c * dt; this.muster[1] += dz;
     if (!unter && this.u !== null) { const vx = this.v[0] - f.pt[0] - f.pz[0] * this.v[2], vy = this.v[1] - f.pt[1] - f.pz[1] * this.v[2]; this.u = clamp(this.u + (vx * f.up[0] + vy * f.up[1]) / Math.max(f.lu, 0.0015) * dt, 3, W.P.nu - 5); }
     this.x += dx; this.z += dz;

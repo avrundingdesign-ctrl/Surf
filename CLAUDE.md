@@ -5,8 +5,8 @@ Surfdemo aus der Ich-Perspektive im Browser: Three.js, eigene GLSL-Shader, reine
 ## Starten und prüfen
 
 - `npm install`, dann `npm run dev` (http://localhost:5173), `npm test`, `npm run build`
-- Adresszusätze: `?spot=saint-leu` echter Spot, dazu `&hoehe=1|1.8|2.8&richtung=200|215|235&periode=12|16&stand=-0.3|0.1|0.5`, `?nur=hohl|steil|zu|weich` hält eine Sektion fest, `?skala=0.75` feste Auflösung, `?schaum=alt` altes Weißwasser, `?fenster=1` kein Vollbild, `?stufe=leicht|mittel|schwer`. Dazu `?fps` für die Bildrate, `?brett=shortboard|fish|longboard|fishdick` und `?form=hand` (Saint-Leu ohne gerechnete Wellenformen), `?figur=aus` ohne Körper, `?schatten=aus` ohne Schatten von Figur und Brett
-- `werkzeug/` fernsteuert ein unsichtbares Chrome: `koerper.mjs` (der Körper im Spiel: unten, hocke, turn, zug, seite, zurueck, liegen, sitzen, tauchen, pop, aussen, zugaussen), `figur.mjs` (die Figur allein), `bilder.mjs` (welle, fahrt, tube, uebergang), `bildrate.mjs`, `weisspruefen.mjs`, `notebook_probe.py`. Aufruf steht jeweils oben in der Datei, die Adresse des Spiels in der Variablen `SPIEL`
+- Adresszusätze: `?spot=saint-leu` echter Spot, dazu `&hoehe=1|1.8|2.8&richtung=200|215|235&periode=12|16&stand=-0.3|0.1|0.5`. `?spot=pipeline` mit `&hoehe=1|1.4|1.8&richtung=285|300|310&periode=13|17&stand=-0.3|0|0.3`. `?nur=hohl|steil|zu|weich` hält eine Sektion fest, `?skala=0.75` feste Auflösung, `?schaum=alt` altes Weißwasser, `?fenster=1` kein Vollbild, `?stufe=leicht|mittel|schwer`, `?wind=0…60&weht=ablandig|cross|auflandig` oder ein Winkel in Grad (0 = zum Strand, 180 = aufs Meer). Dazu `?fps` für die Bildrate, `?brett=shortboard|fish|longboard|fishdick` und `?form=hand` (echter Spot ohne gerechnete Wellenformen), `?figur=aus` ohne Körper, `?schatten=aus` ohne Schatten von Figur und Brett
+- `werkzeug/` fernsteuert ein unsichtbares Chrome: `koerper.mjs` (der Körper im Spiel: unten, hocke, turn, zug, seite, zurueck, liegen, sitzen, tauchen, pop, aussen, zugaussen), `figur.mjs` (die Figur allein), `bilder.mjs` (welle, fahrt, tube, paddel, uebergang), `bildrate.mjs`, `weisspruefen.mjs`, `notebook_probe.py`. Aufruf steht jeweils oben in der Datei, die Adresse des Spiels in der Variablen `SPIEL`
 - Änderungen am Aussehen immer mit `bilder.mjs` ansehen, Shaderfehler erscheinen dort als FEHLER. Standbilder reichen nicht: bei allem, was sich bewegt, mehrere Bilder kurz nacheinander vergleichen, im Liegen genauso wie auf der Welle. Der Nutzer spielt auf dem Mac in **Safari**, `werkzeug/safari.swift` macht Bilder in dessen Engine. Die Warnung X3595 unter Windows ist harmlos
 
 ## Steuerung (Vorgabe des Nutzers)
@@ -15,6 +15,8 @@ Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in 
 
 Maus: Taste halten und ziehen dreht nur den Kopf, beim Loslassen geht der Blick weich zurück. `K` oder der Knopf im Menü blendet den Körper aus und ein, die Wahl bleibt gespeichert.
 
+Wind: Im Menü und in der Pause mit Windrose, Regler und fünf Vorgaben (`VORGABEN` in `windmenu.js`), die Wahl bleibt gespeichert. Bricht im Liegen eine Kabbelwelle über einem, kurz mit `Strg` drunter durch.
+
 ## Aufbau
 
 - Bezugssystem der Welle: x zum Strand, y nach oben, gefahren wird nach -z. `s` = Meter bis zum Einschlag der Lippe, 0 ist der Einschlag, positiv dahinter
@@ -22,12 +24,14 @@ Maus: Taste halten und ziehen dreht nur den Kopf, beim Loslassen geht der Blick 
 - Muster auf dem Wasser (Riffel, Schaum, Seegang): Auf der Wand läuft es mit dem Wasser hoch und ist dahinter bis zu 30 m versetzt. Beim Paddeln gilt hinter dem Kamm das feste Muster (`ruecken` in `water.js`), dazwischen wird überblendet. Nie verschieben, das gibt Strudel. Das Loch im großen Netz (`uLoch`) muss in Spalten und Reihen zum feinen Netz passen, sonst sieht man hindurch
 - `surfer.js` Physik, `autopilot.js` fährt für Startbild und Tests, `rig.js` Kamera und Körper, `spray.js` Gischt, `sky.js`, `audio.js`, `input.js`
 - `weisswasser.js`: 3D-Weißwasser aus der Simulation. Zeit wird zu Ort: Die Stelle z zeigt das Bild zur Zeit t = s / perT. Jeder Sektionstyp nimmt seine eigene Aufnahme, fehlt sie, springt „hohl" ein. `wwformat.js` packt und liest die Datei
-- `spot.js` (Sektionen aus 54 gerechneten Swells, `PASSUNG` = bewusste Abweichungen, damit die Tube fahrbar ist): Saint-Leu, eigene Sektionstypen je Swell statt `TYPES`. `land.js`: Küste, Ort, Berge
+- `spot.js` (Sektionen aus 54 gerechneten Swells je Spot, `PASSUNG` = bewusste Abweichungen, damit die Tube fahrbar ist): Saint-Leu und Pipeline, eigene Sektionstypen je Swell statt `TYPES`. Alles, was je Spot anders ist, steht in der Tabelle `SPOTS`. `land.js`: Küste, Ort, Berge. Nahes Land hat seine echte Tiefe, fernes liegt gestaffelt hinter dem Wasser (`TIEFE`)
+- `lineup.js`: Unter 180 m Riff wird der Rückweg weniger gerafft. `strand` in `pipeline.json` ist der gemessene Abstand zum Sand, 12 m davor ist für den Paddler Schluss
+- `wind.js`: Windsee, Schaumkronen, Böen, Luftwiderstand und was der Wind mit der Wellenform macht. Was gerechnet, geschätzt und angepasst ist, steht oben in der Datei. Bei `RUHE` (10 km/h ablandig) ändert sich an Fahrgefühl und Wellenform nichts, daran hängen alle Tests außer `wind.mjs`. Physik, Kamera und Shader lesen dieselben Wellen (`hoehe` und `windhoehe`, `windform` steht zweimal: `wind.js` und `water.js`). Dreht der Wind, baut `neueForm` in `main.js` die Wellentabelle neu, am echten Spot mit dessen `passung`. `windmenu.js` ist das Bedienfeld im Menü und in der Pause
 - Körper: `figur.js` lädt `public/surfer.glb` und macht nasse Haut und Stoff daraus, `pose.js` rechnet die Haltung im Raum des Bretts (ohne Bild, testbar). Nur Aussehen: Der Körper richtet sich nach Auge und Brett, nie umgekehrt. Haltungen sind geschätzt, nicht aufgenommen. Hände und Unterarme weichen dem Brett aus (`frei` in `pose.js`), die Beine schwingen im Liegen mit eigener Trägheit (`beine`). `eintauchen.js` macht Tropfen, Schaumwirbel und Ringe an den Händen (`uHand` im Wasser-Shader). Was unter Wasser liegt, wird ein zweites Mal durchscheinend gezeichnet, dafür hinterlässt das Wasser eine Marke im Schablonenbild (`MARKE` in `water.js`)
 - `surfer.glb` nie von Hand ändern, sondern mit `figur/bauen.py` neu bauen (Blender 5.2 ohne Fenster, dazu die Erweiterung MPFB; Haut, Haare und Hände aus den CC0-Paketen von MakeHuman in `daten/figur/`)
 - `boards.js` rechnet Fahrwerte aus den Maßen, `boardmenu.js` ist die Auswahl
-- `stufen.js`: Schwierigkeitsgrade, gewählt im Menü oder in der Pause mit Pfeil hoch/runter, gültig ab dem nächsten Start im Line-up (`R`). „mittel" ist voreingestellt. Ab „mittel" holt einen nach `D` nichts mehr in die Wand zurück (`echt` in `surfer.js`), und die Übungswelle bricht schneller (`tempo` auf `k`, `WAVE.peel` bleibt 5,2). In Saint-Leu ändern sich nur die Fahrhilfen
-- Tests: `ride.mjs` Übungswelle, `stufen.mjs` die Schwierigkeitsgrade, `spot.mjs` alle 54 Swells von Saint-Leu, `boards.mjs` die Bretter, `figur.mjs` der Körper über den ganzen Kreislauf (Füße auf dem Brett, nichts springt, Hände nicht im Brett, aber im Wasser)
+- `stufen.js`: Schwierigkeitsgrade, gewählt im Menü oder in der Pause mit Pfeil hoch/runter, gültig ab dem nächsten Start im Line-up (`R`). „mittel" ist voreingestellt. Ab „mittel" holt einen nach `D` nichts mehr in die Wand zurück (`echt` in `surfer.js`), und die Übungswelle bricht schneller (`tempo` auf `k`, `WAVE.peel` bleibt 5,2). An den echten Spots ändern sich nur die Fahrhilfen
+- Tests: `ride.mjs` Übungswelle, `stufen.mjs` die Schwierigkeitsgrade, `spot.mjs [pipeline]` alle 54 Swells eines Spots, `paddel.mjs [pipeline]` Paddeln, Tauchen und Rückweg, `boards.mjs` die Bretter, `wind.mjs` Fahrt und Kreislauf bei Wind, `figur.mjs` der Körper über den ganzen Kreislauf (Füße auf dem Brett, nichts springt, Hände nicht im Brett, aber im Wasser)
 
 ## Colab
 
@@ -38,7 +42,18 @@ Nur zum Vorausberechnen, das Spiel selbst läuft lokal. Der Nutzer hat Colab Pro
 - Ergebnis einbauen: `node colab/weisswasser.mjs szurf_voll_hohl.szurf szurf_voll_steil.szurf szurf_voll_zu.szurf szurf_voll_weich.szurf` schreibt `public/weisswasser.bin`. Danach `weisspruefen.mjs`, Bilder aller vier Sektionen und der Übergänge. Der Umrechner greift an drei Stellen ein, das ist nicht simuliert: Löcher oben am Schaumberg werden geschlossen, vor dem Einschlag gibt es kein Spritzwasser, die Linie hinten folgt einer geglätteten Grenze
 - `colab/szurf_saintleu.ipynb`: Swells über dem Riff, ist gelaufen und eingebaut
 
-Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Leu von Shom, IGN und Copernicus). Zum Spielen und Entwickeln nicht nötig, nur um Boden, Land und Wellenformen neu zu berechnen.
+## Pipeline (Oʻahu), gerechnet auf dem Mac ohne Colab
+
+Dieselbe Kette wie Saint-Leu, der Spot steht in `colab/spots.py` und wird mit `SPOT=pipeline` gewählt. Reihenfolge, jeweils `SPOT=pipeline daten/venv/bin/python -I colab/…`: `boden_pipeline.py`, `saintleu.py` (54 Swells, rund 13 Minuten), `sektionen.py`, `riffwellen.py 48` (2 Minuten), dann `node colab/einlesen.mjs --riff pipeline`, dazu `landschaft_pipeline.py`.
+
+- **Nicht das globale Python nehmen:** numpy 2.2.6 rechnet unter Python 3.14 bei großen Feldern still falsch. `daten/venv` hat numpy 2.5.5
+- Gemessen: Boden (Laser USACE/NOAA, Herbst 2013, unter allen Fahrten 100 %), Strand, Gelände, Hausumrisse (OpenStreetMap, ODbL). Tiefer als der Laser reicht: CUDEM von NOAA
+- Gerechnet: wo, wann und wie hoch sie bricht, Tempo, Form der Lippe. Ab 2,2 m Höhe wirft der Löser eine Lippe, die Iribarren-Zahl trennt dort nicht. Er lässt sie erst 28 bis 51 m hinter der Bruchstelle des Swell-Rechners überschlagen, im Spiel sitzt sie an dessen Bruchstelle
+- Angepasst: Weite der Lippe und Öffnung der Tube (`PASSUNG`, dieselben Werte wie Saint-Leu). Der Start liegt am Rand des Gipfels, nicht darin (`anlauf`), sonst kommt man aus dem Paddeln nicht hinein
+- Geschätzt: Bäume, Haushöhen, Farben, ab welcher Höhe die Düne bewachsen ist. Die Sonne steht wie an einem Januarnachmittag
+- Fehlt: die Rechte (Backdoor), Höhlen im Riff, und der Sand kann heute anders liegen. Aus Nordwest ist die Linke kurz oder macht zu, das ist in echt auch so
+
+Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Leu von Shom, IGN und Copernicus, in `daten/pipeline` rund 230 MB zu Pipeline). Zum Spielen und Entwickeln nicht nötig, nur um Boden, Land und Wellenformen neu zu berechnen.
 
 ## Regeln
 
@@ -46,21 +61,18 @@ Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Le
 - Das Shortboard ist der Maßstab und muss bei gutem Fahren genau so fahren wie bisher. Bezug ist die Stufe „leicht": Alle Tests außer `stufen.mjs` fahren darauf, dort nichts ändern
 - Wer nach rechts aus der Wand fährt und keinen Schwung mehr hat, soll wie in echt den Moment zum Zurückdrehen verpassen können (Wunsch des Nutzers, ab „mittel")
 - Tempo muss man sich holen (Wunsch des Nutzers): Nach 5 s ohne gelungenen Pump verliert man Schwung (`ruhe`, `schwer`, `netto`), hektische Kantenwechsel bremsen, dauernd `Strg` bringt nichts
+- `public/saint-leu*` nicht neu erzeugen, wenn die Rohdaten fehlen. Auf dem Mac liegen sie nicht
 - Beim echten Spot immer sagen, was gemessen, gerechnet, geschätzt oder angepasst ist
 - Vor jedem Download fragen: Datei, Quelle, Größe
 
-## Stand 22.12.2026
+## Stand 23.12.2026
 
-Saint-Leu, Surfbretter und 3D-Weißwasser sind auf `main` zusammengeführt. Die Branches `saint-leu`, `claude/surfbretter-3939ce` und `weisswasser` sind darin enthalten, neue Arbeit geht von `main` aus.
+Schwierigkeitsgrade, Wind, Körper und Pipeline laufen zusammen in einem Spiel, dazu alles Frühere (Saint-Leu, Surfbretter, 3D-Weißwasser, Paddeln).
 
-- Saint-Leu und das Aussehen des Weißwassers hat der Nutzer abgenommen
-- Die Bretter warten auf seine Rückmeldung vom Probefahren. „Fish 3× dick" ist ein Versuch und kommt vielleicht wieder raus
-- Alle Bretter sind in Saint-Leu mit dem Autopiloten auf neun Swells gefahren, ohne Sprünge und ähnlich weit wie das Shortboard. Von Hand ist das noch nicht probiert
+- Abgenommen vom Nutzer: Saint-Leu und das Aussehen des alten Weißwassers
+- Gebaut und geprüft, aber vom Nutzer noch nicht abgenommen: Schwierigkeitsgrade, Wind, Körper, Pipeline, die Weißwasser-Aufnahme je Sektion (Feinheit 48) und die Bretter. „Fish 3× dick" ist ein Versuch und kommt vielleicht wieder raus
+- Schwierigkeitsgrade: Mit dem Autopiloten kommt man gut gepumpt auf jeder Stufe durch, nur „Fish 3× dick" schafft auf „schwer" bloß etwa die Hälfte
+- Körper: kostet auf dem M4 höchstens 0,4 ms je Bild. Danach geplant: Außenansicht mit `V`. Bekannt: Im Cutback in der Hocke ragt der Ärmel rechts ins Bild. Auf dem Longboard springt eine Hand selten für ein Bild, `figur.mjs` trifft das mit seinen festen Startwerten nicht
+- Pipeline: Mit dem Autopiloten sind alle 54 Swells im Stehen ganz zu schaffen, aus dem Paddeln auf „mittel" schafft es das Shortboard bei 9 von 27 Starts bis in den Kanal, im Mittel fährt es 10 s
 
-Seit 23.12.2026 hat jede Sektion ihre eigene Weißwasser-Aufnahme in Feinheit 48. Das neue Aussehen hat der Nutzer noch nicht abgenommen.
-
-Die Schwierigkeitsgrade ist der Nutzer noch nicht selbst gefahren. Mit dem Autopiloten kommt man gut gepumpt auf jeder Stufe durch, nur „Fish 3× dick" schafft auf „schwer" bloß etwa die Hälfte.
-
-Seit 23.12.2026 hat der Surfer auf dem Branch `figur` einen Körper (Ich-Perspektive). Der Nutzer hat ihn noch nicht abgenommen. Kosten auf dem M4 höchstens 0,4 ms je Bild, auf dem Intel-Notebook noch nicht gemessen. Danach geplant: Außenansicht mit `V`.
-
-Offen: eigenes Brett des Nutzers, besserer Ton, ein seltener Sprung ins Wellental, wenn man unter der Lippe durchtaucht (`fly` in `src/surfer.js`, bis 8,5 m; kleinere Rucke beim Aufsetzen klingen weich aus). Ungeprüft: Ton, Vollbild mit Tastatursperre, alles auf dem Mac. Bekannt: Der Schaum wirkt ganz nah eher wie Schnee oder Fels.
+Offen: eigenes Brett des Nutzers, besserer Ton, ein seltener Sprung ins Wellental, wenn man unter der Lippe durchtaucht (`fly` in `src/surfer.js`, bis 8,5 m; kleinere Rucke beim Aufsetzen klingen weich aus). Ungeprüft: Ton, Vollbild mit Tastatursperre, Bildrate auf dem Intel-Notebook mit Wind, Körper und Pipeline. Bekannt: Der Schaum wirkt ganz nah eher wie Schnee oder Fels.

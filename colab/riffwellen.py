@@ -12,9 +12,10 @@ from wasser import *
 import ablauf
 from ablauf import *
 
-DATEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'daten'); ZIEL = os.path.join(DATEN, 'formen')
-STELLEN = {'knick': 690, 'mitte': 810, 'innen': 950}          # Meter entlang der Riffkante, wie in sektionen.py
-SWELLS = {'klein': (1.0, 16, 215, 0.1), 'mittel': (1.8, 16, 215, 0.1), 'gross': (2.8, 16, 215, 0.1)}
+from spots import DATEN, SPOT
+ZIEL = os.path.join(DATEN, 'formen')
+STELLEN = SPOT['stellen']                                     # Meter entlang der Riffkante, wie in sektionen.py
+SWELLS = SPOT['groessen']
 
 
 class Schnitt:
@@ -42,7 +43,7 @@ def querschnitt(stelle, swell):
 
 def lauf(s, bis, every=0.05, hist=22):
     """Rechnet bis zum Einschlag der Lippe und noch `bis` weiter. Bilder der Füllung alle 0,05, dazu Zwischenstände der Teilchen."""
-    fr, tt, snaps, hit, nxt, n = [], [], [], None, s.t, round(1 / s.dx); fels = host(s.vol)[:, :, 0] == 0
+    fr, tt, snaps, hit, wo, nxt, n = [], [], [], None, 0, s.t, round(1 / s.dx); fels = host(s.vol)[:, :, 0] == 0
     for _ in range(6000):
         s.step()
         if s.t < nxt: continue
@@ -50,10 +51,10 @@ def lauf(s, bis, every=0.05, hist=22):
         if len(tt) % 4 == 0: snaps = (snaps + [(s.t, [host(a) for a in (s.x, s.y, s.z, s.u, s.v, s.w)])])[-hist:]
         if hit is None:
             front = np.nonzero(f[:, int(1.12 * n)] > 128)[0]; k = front.max() if len(front) else 0
-            if len(front) and tube(f[max(0, k - 2 * n):k + n]) > 0.006 * n * n: hit = s.t
+            if len(front) and tube(f[max(0, k - 2 * n):k + n]) > 0.006 * n * n: hit, wo = s.t, k * s.dx
             if k * s.dx > s.nx * s.dx - 0.5: break
         if hit and s.t > hit + bis: break
-    return dict(f=fr, t=tt, snaps=snaps, hit=hit)
+    return dict(f=fr, t=tt, snaps=snaps, hit=hit, wo=wo)
 
 
 def fenster(g, s0, vor, n, zurueck=4.5, voraus=5.0):
@@ -81,9 +82,10 @@ def vergroessern(f, k):
 
 def rechne(stelle, swell, n, grob=24, vor=2.6, nach=1.2):
     t0 = time.time(); q = querschnitt(stelle, swell); h0 = q['h0']; flach = max(0.10, float(q['tiefe'][-60:].mean()) / h0); x = np.r_[0, TOE, TOE + q['s'][1:] / h0, 99]; y = np.r_[0, 0, 1 - np.maximum(q['tiefe'][1:] / h0, 0.10), 1 - flach]
-    bed = Schnitt(x, y); eps = min(q['H0'], q['Hb'], 0.62 * h0) / h0; L = round(TOE + q['bruch'] / h0 + 7); name = f'{stelle}_{swell}'; s = Water(1 / grob, (L, HOCH, 0), bed)
+    bed = Schnitt(x, y); eps = min(q['H0'], q['Hb'], 0.62 * h0) / h0; L = round(TOE + q['bruch'] / h0 + SPOT.get('becken', 7)); name = f'{stelle}_{swell}'; s = Water(1 / grob, (L, HOCH, 0), bed)
     s.seed(lambda X, Y: (lambda e: (Y < 1 + e[0], e[1], e[2]))(solitary(eps, X - 3.3, Y))); g = lauf(s, nach); q.update(L=L, eps=eps, grob=time.time() - t0)
-    if g['hit'] is None: return name, dict(q, sekunden=time.time() - t0), None
+    if g['hit'] is None or np.interp((g['wo'] - TOE) * h0 + 10, q['s'], q['tiefe']) < 0:               # keine Lippe, oder erst keine 10 m vor dem Strand
+        return name, dict(q, sekunden=time.time() - t0), None
     w, x0 = fenster(g, s, vor, n); tw = w.t; r = lauf(w, nach); k = n // grob; assert n % grob == 0; q['sekunden'] = time.time() - t0; hit = r['hit']
     if hit is None: return name, q, None
     # Ein Film aus beiden Läufen: anfangs das grobe Bild, danach das feine Fenster darin

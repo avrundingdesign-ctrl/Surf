@@ -1,6 +1,7 @@
-// Paddeln, Tauchen, Aufstehen und der ganze Kreislauf auf beiden Spots.
+// Paddeln, Tauchen, Aufstehen und der ganze Kreislauf auf der Übungswelle und an den echten Spots.
 //   node tests/paddel.mjs              alles nacheinander
 //   node tests/paddel.mjs grund|runde|spot1|spot2|spot3   nur ein Teil, npm test rechnet sie gleichzeitig. Zusatz "alle" listet jeden Swell
+//   node tests/paddel.mjs pipeline [spot1|spot2|spot3|weg]   dasselbe in Pipeline, ohne Angabe Saint-Leu
 import { readFileSync } from 'node:fs';
 import { Wave, WAVE } from '../src/wave.js';
 import { buildProfile, leseFormen } from '../src/profile.js';
@@ -8,9 +9,9 @@ import { Surfer } from '../src/surfer.js';
 import { Ablauf } from '../src/ablauf.js';
 import { Autopilot, PaddelPilot } from '../src/autopilot.js';
 import { BOARDS } from '../src/boards.js';
-import { baueSpot, waehlen } from '../src/spot.js';
+import { SPOTS, baueSpot, waehlen } from '../src/spot.js';
 
-const teil = process.argv.slice(2).find((a) => a !== 'alle'), an = (t) => !teil || teil === t, liste = process.argv.includes('alle');
+const ARG = process.argv.slice(2), ORT = ARG.find((a) => a in SPOTS) ?? 'saint-leu', S = SPOTS[ORT], leu = ORT === 'saint-leu', teil = ARG.find((a) => a !== 'alle' && !(a in SPOTS)), an = (t) => (!teil || teil === t) && (leu || !['grund', 'runde'].includes(t)), liste = ARG.includes('alle');
 const DT = 1 / 240, P = buildProfile(), NICHTS = { a: false, d: false, sitz: false, tauch: false, auf: false };
 let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };
 const neu = (brett = 'shortboard', { seed = 1, wave = new Wave(P, { seed, laenge: 260 }), warte } = {}) => { const s = new Surfer(wave, BOARDS[brett]), A = new Ablauf(wave, s); A.start({ seed, warte }); return A; };
@@ -92,12 +93,14 @@ check('Übungswelle: zwei Wellen mit Rückweg dazwischen', ueb.every((r) => r.we
 check('Übungswelle: keine Sprünge, keine ungültigen Werte', ueb.every((r) => r.gueltig && r.sprung < 0.3), `höchstens ${max(ueb).sprung.toFixed(2)} m, ${max(ueb).wo}`);
 }
 
-const daten = JSON.parse(readFileSync(new URL('../public/saint-leu.json', import.meta.url))), fb = readFileSync(new URL('../public/saint-leu-formen.bin', import.meta.url)), formen = leseFormen(fb.buffer.slice(fb.byteOffset, fb.byteOffset + fb.length));
+const daten = JSON.parse(readFileSync(new URL(`../public/${S.datei}.json`, import.meta.url))), fb = readFileSync(new URL(`../public/${S.datei}-formen.bin`, import.meta.url)), formen = leseFormen(fb.buffer.slice(fb.byteOffset, fb.byteOffset + fb.length));
 for (const n of [1, 2, 3]) if (an('spot' + n)) {                        // die 54 Swells in drei Teilen
-  const spots = daten.swells.map((sw, i) => [sw, i]).filter(([, i]) => i % 3 === n - 1).map(([sw, i]) => { const wave = baueSpot(sw, { formen }); return { name: `${sw.hoehe} m ${sw.periode} s ${sw.richtung}° ${sw.stand}`, ...kreislauf(neu('shortboard', { seed: i + 1, wave }), i + 1, (i / 3 | 0) % 2 ? 'aussen' : 'innen') }; });
+  const spots = daten.swells.map((sw, i) => [sw, i]).filter(([, i]) => i % 3 === n - 1).map(([sw, i]) => { const wave = baueSpot(sw, { formen, passung: S.passung }); return { name: `${sw.hoehe} m ${sw.periode} s ${sw.richtung}° ${sw.stand}`, ...kreislauf(neu('shortboard', { seed: i + 1, wave }), i + 1, (i / 3 | 0) % 2 ? 'aussen' : 'innen') }; });
   if (liste) for (const r of spots) console.log('      ', r.name.padEnd(24), r.wellen, 'Wellen, Sprung', r.sprung.toFixed(2), r.wo);
-  check(`Saint-Leu ${n}/3: auf jedem Swell zwei Wellen mit Rückweg`, spots.every((r) => r.wellen >= 2), `${spots.filter((r) => r.wellen >= 2).length} von ${spots.length}${spots.filter((r) => r.wellen < 2).map((r) => ', nicht ' + r.name).join('')}`);
-  check(`Saint-Leu ${n}/3: keine Sprünge, keine ungültigen Werte`, spots.every((r) => r.gueltig && r.sprung < 0.3), `höchstens ${max(spots).sprung.toFixed(2)} m, ${max(spots).name} ${max(spots).wo}. Bekannt und nicht geprüft: ${spots.filter((r) => r.satz > 0.3).length}-mal Ruck beim Aufsetzen, bis ${Math.max(...spots.map((r) => r.satz)).toFixed(1)} m`);
+  check(`${S.name.split(',')[0]} ${n}/3: auf jedem Swell zwei Wellen mit Rückweg`, spots.every((r) => r.wellen >= 2), `${spots.filter((r) => r.wellen >= 2).length} von ${spots.length}${spots.filter((r) => r.wellen < 2).map((r) => ', nicht ' + r.name).join('')}`);
+  check(`${S.name.split(',')[0]} ${n}/3: keine Sprünge, keine ungültigen Werte`, spots.every((r) => r.gueltig && r.sprung < 0.3), `höchstens ${max(spots).sprung.toFixed(2)} m, ${max(spots).name} ${max(spots).wo}. Bekannt und nicht geprüft: ${spots.filter((r) => r.satz > 0.3).length}-mal Ruck beim Aufsetzen, bis ${Math.max(...spots.map((r) => r.satz)).toFixed(1)} m`);
 }
 if (an('runde')) for (const richtung of [200, 235]) { const w = () => baueSpot(waehlen(daten, { richtung }), { formen }), a = [1, 2, 3].map((s) => rueckweg('aussen', true, s, w())), i = [1, 2, 3].map((s) => rueckweg('innen', true, s, w())); check(`Saint-Leu ${richtung}°: Rückweg 45 bis 90 s, innen schneller`, [...a, ...i].every((t) => t > 45 && t < 92) && mittel(i) < mittel(a), `außen ${zeig(a, 0)}, innen ${zeig(i, 0)} s`); }
+// Erwischt einen die Welle im Set, die weiter draußen bricht, dauert ein Rückweg länger, darum das Mittel
+if (!leu && an('weg')) for (const richtung of new Set(daten.swells.map((s) => s.richtung))) { const w = () => baueSpot(waehlen(daten, { ...S.vorgabe, richtung }), { formen, passung: S.passung }), a = [1, 2, 3].map((s) => rueckweg('aussen', true, s, w())), i = [1, 2, 3].map((s) => rueckweg('innen', true, s, w())); check(`${S.name.split(',')[0]} ${richtung}°: Rückweg im Mittel 25 bis 90 s`, [a, i].every((l) => mittel(l) > 25 && mittel(l) < 90 && Math.max(...l) < 120), `${-w().ende} m, außen ${zeig(a, 0)}, innen ${zeig(i, 0)} s`); }
 process.exit(bad ? 1 : 0);

@@ -1,5 +1,5 @@
-// Der echte Spot Saint-Leu: die Sektionen kommen nicht aus dem Zufall, sondern aus dem Swell, der über den
-// vermessenen Meeresboden gerechnet wurde (public/saint-leu.json, gebaut mit colab/sektionen.py).
+// Echte Spots, Saint-Leu und Pipeline: die Sektionen kommen nicht aus dem Zufall, sondern aus dem Swell, der über den
+// vermessenen Meeresboden gerechnet wurde (public/saint-leu.json und pipeline.json, gebaut mit colab/sektionen.py).
 //
 // Gemessen oder daraus gerechnet: wo und wann die Welle bricht, ihre Höhe und die Bodenneigung.
 // Die Form von Lippe und Tube rechnete colab/riffwellen.py am echten Querschnitt des Riffs, siehe aber PASSUNG.
@@ -17,7 +17,21 @@ import { TYPES, TYPE, WAVE, buildProfile, clamp, fallTime, leseFormen, lerp, smo
 // aufsteilt als langer Swell. Darum gilt seine Form erst ab "ab" Metern vor dem Einschlag, weiter vorn die von Hand gebaute.
 export const PASSUNG = { weit: 1.8, heb: 0.25, dehn: 1.9, ab: [-9, -4] }, KLEIN = { weit: 1.4, heb: 0.3, ab: [-3, -0.5] };      // KLEIN: Wellen unter 2,3 m
 const VOR = 40, STEP = 0.5;                                  // so weit reicht die Welle hinter den Start, Schritt der Tabelle in wave.js
-export const RICHTUNG = { 200: 'Süd', 215: 'Südwest', 235: 'West' };
+
+// datei: Anfang der Dateinamen in public/. vorgabe: Swell ohne Angabe in der Adresse. sonne: Höhe und Himmelsrichtung in Grad,
+// ohne Angabe die aus sky.js. In Pipeline steht die Sonne im Winter nie im Norden, also Januarnachmittag aus Südwest
+export const SPOTS = {
+  'saint-leu': {
+    name: 'Saint-Leu, La Réunion', datei: 'saint-leu', passung: PASSUNG, vorgabe: { hoehe: 1.8, periode: 16, richtung: 215, stand: 0.1 }, weg: 'vom Riffknick bis in den Pass',
+    wort: { hoehe: { 1: 'klein', 1.8: 'mittel', 2.8: 'groß' }, richtung: { 200: 'Süd', 215: 'Südwest', 235: 'West' }, stand: { '-0.3': 'Ebbe', 0.1: 'mittel', 0.5: 'Flut' } },
+    fuss: 'Lücken im Riff, Bäume, Haushöhen und Farben sind geschätzt.',
+  },
+  pipeline: {
+    name: 'Pipeline, Oʻahu', datei: 'pipeline', passung: PASSUNG, vorgabe: { hoehe: 1.4, periode: 17, richtung: 300, stand: 0 }, weg: 'von der Riffspitze bis in den Kanal', sonne: [22.4, 232.4],
+    wort: { hoehe: { 1: 'klein', 1.4: 'mittel', 1.8: 'groß' }, richtung: { 285: 'West', 300: 'Westnordwest', 310: 'Nordwest' }, stand: { '-0.3': 'Ebbe', 0: 'mittel', 0.3: 'Flut' } },
+    fuss: 'Die Rechte, Backdoor, fehlt. Höhlen im Riff sieht der Laser nicht. Bäume, Haushöhen und Farben sind geschätzt.',
+  },
+};
 
 // Form der Welle an einer Sektion: Grundform nach Art, Größe nach gerechneter Höhe.
 // Kleine Wellen brechen auch hohl, aber in die Tube passt niemand hinein: dort gilt die steile Form.
@@ -56,8 +70,10 @@ export class SpotWave extends Wave {
       this.A.push(a.type); this.B.push(b.type); this.M.push(m); const k = this.kAt(z); this.K.push(k); this.S.push(i ? this.S[i - 1] - STEP * 0.5 * (k + this.K[i - 1]) : 0);
     }
   }
-  // Stelle auf der Karte (Ost und Nord in Metern, UTM 40 Süd ab 320000/7655000)
+  // Stelle auf der Karte: Ost und Nord in Metern ab der Ecke des Spots (Saint-Leu UTM 40 Süd ab 320000/7655000, Pipeline UTM 4 Nord ab 596000/2394000)
   ort(z) { const o = this.swell.ort, g = clamp(-z / (5 * this.netz), 0, o.length - 1.001), i = Math.floor(g); return [lerp(o[i][0], o[i + 1][0], g - i), lerp(o[i][1], o[i + 1][1], g - i)]; }
+  // So weit ist es von der Bruchlinie bis zum Sand, m. Gemessen, steht nur bei Spots mit nahem Strand in der Datei
+  strand(z) { const l = this.swell.strand; if (!l) return 999; const g = clamp(-z / (5 * this.netz), 0, l.length - 1.001), i = Math.floor(g); return lerp(l[i], l[i + 1], g - i); }
   // Laufrichtung der Welle dort, Grad ab Nord, über 60 m gemittelt
   lauf(z) { const l = this.swell.lauf; let s = 0; for (let k = -30; k <= 30; k += 5) { const g = clamp(-(z + k) / (5 * this.netz), 0, l.length - 1.001), i = Math.floor(g); s += lerp(l[i], l[i + 1], g - i); } return s / 13; }
 }
@@ -88,21 +104,26 @@ export function waehlen(daten, { hoehe = 1.8, periode = 16, richtung = 215, stan
 }
 
 // --- Laden und Menü (nur im Browser) ---
-const WORT = { hoehe: { 1: 'klein', 1.8: 'mittel', 2.8: 'groß' }, stand: { '-0.3': 'Ebbe', 0.1: 'mittel', 0.5: 'Flut' } }, komma = (x) => x.toFixed(1).replace('.', ',');
-const WAHL = [['hoehe', 'Swell', (v) => WORT.hoehe[v] ?? komma(v) + ' m'], ['richtung', 'Richtung', (v) => RICHTUNG[v] ?? v + '°'], ['periode', 'Periode', (v) => v + ' s'], ['stand', 'Wasserstand', (v) => WORT.stand[v] ?? komma(v) + ' m']];
+const komma = (x) => x.toFixed(1).replace('.', ','), WAHL = [['hoehe', 'Swell', (v) => komma(v) + ' m'], ['richtung', 'Richtung', (v) => v + '°'], ['periode', 'Periode', (v) => v + ' s'], ['stand', 'Wasserstand', (v) => komma(v) + ' m']];
 
 export async function ladeSpot(opt) {
-  const roh = (n) => fetch(n).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(n + ' fehlt')))), [daten, land, formen] = await Promise.all([fetch('saint-leu.json').then((r) => r.json()), roh('saint-leu-land.bin').then(leseLand), roh('saint-leu-formen.bin').then(leseFormen)]), wunsch = {};
+  const ort = SPOTS[opt.get('spot')]; if (!ort) return null;
+  const roh = (n) => fetch(n).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(n + ' fehlt')))), [daten, land, formen] = await Promise.all([fetch(ort.datei + '.json').then((r) => r.json()), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
   for (const [k] of WAHL) if (opt.has(k) && Number.isFinite(+opt.get(k))) wunsch[k] = +opt.get(k);
-  const swell = waehlen(daten, wunsch); return { daten, land, swell, typen: (wind) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, PASSUNG, wind), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen }) };
+  const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung }) };
+}
+
+// Richtung zur Sonne im Bezugssystem der Welle (x zum Strand, gefahren wird nach -z), aus ihrem Stand am Himmel und der Laufrichtung der Welle
+export function sonneZurWelle([hoehe, richtung], swell) {
+  const R = Math.PI / 180, l = swell.lauf.reduce((a, b) => a + b, 0) / swell.lauf.length, w = (richtung - l) * R, h = Math.cos(hoehe * R); return [h * Math.cos(w), Math.sin(hoehe * R), h * Math.sin(w)];
 }
 
 // Zeigt im Menü die Swell-Wahl. Ein Klick lädt die Seite mit dem neuen Swell
-export function spotMenue({ daten, swell, land }, vor) {
+export function spotMenue({ ort, daten, swell, land }, vor) {
   const box = document.createElement('div'), zu = (k, v) => { const q = new URLSearchParams(location.search); for (const [n] of WAHL) q.set(n, n === k ? v : swell[n]); return '?' + q; };
   box.id = 'spot'; box.addEventListener('click', (e) => e.stopPropagation());
-  box.innerHTML = `<p><b>Saint-Leu, La Réunion.</b> ${swell.laenge} m vom Riffknick bis in den Pass, Wellen bis ${komma(Math.max(...swell.teile.map((t) => t.H)))} m.</p>`
-    + WAHL.map(([k, name, wort]) => `<div><span>${name}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${wort(v)}</a>`).join('')}</div>`).join('')
-    + `<small>${daten.quelle}. ${land.kopf.quelle}. Lücken im Riff, Bäume, Haushöhen und Farben sind geschätzt.</small>`;
+  box.innerHTML = `<p><b>${ort.name}.</b> ${swell.laenge} m ${ort.weg}, Wellen bis ${komma(Math.max(...swell.teile.map((t) => t.H)))} m.</p>`
+    + WAHL.map(([k, name, wort]) => `<div><span>${name}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ?? wort(v)}</a>`).join('')}</div>`).join('')
+    + `<small>${daten.quelle}. ${land.kopf.quelle}. ${ort.fuss}</small>`;
   vor.before(box);
 }

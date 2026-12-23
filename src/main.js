@@ -16,7 +16,7 @@ import { STUFEN } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
 import { clamp, TYPES, WAVE } from './profile.js';
-import { ladeSpot, spotMenue } from './spot.js';
+import { ladeSpot, sonneZurWelle, spotMenue } from './spot.js';
 import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
 import { WindMenu, windWunsch } from './windmenu.js';
@@ -31,8 +31,8 @@ const aniso = Math.min(+(opt.get('aniso') || 2), renderer.capabilities.getMaxAni
 // ?welle=colab nimmt die simulierte Wellenform, ohne Angabe gilt die von Hand geformte
 const sim = opt.get('welle') === 'colab' ? await fetch('welle_colab.bin').then((r) => (r.ok && !r.headers.get('content-type')?.includes('html') ? r.arrayBuffer().then(readSim) : null)).catch(() => null) : null;
 if (opt.has('welle') && !sim) console.warn('Keine simulierte Welle gefunden: erst node colab/einlesen.mjs szurf_test.szurf ausführen');
-// ?spot=saint-leu fährt den echten Spot, dort kommen die Sektionen aus dem gerechneten Swell
-const spot = opt.get('spot') === 'saint-leu' ? await ladeSpot(opt) : null; if (spot) spotMenue(spot, $('#go'));
+// ?spot=saint-leu und ?spot=pipeline fahren einen echten Spot, dort kommen die Sektionen aus dem gerechneten Swell
+const spot = await ladeSpot(opt); if (spot) spotMenue(spot, $('#go')); if (spot?.ort.sonne) SUN.fromArray(sonneZurWelle(spot.ort.sonne, spot.swell));
 const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot = new Autopilot(), pilotW = new PaddelPilot({ weg: opt.get('weg') ?? 'innen' }), input = new Input(), sound = new Sound();
 const shared = {
   uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uUnter: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
@@ -41,7 +41,7 @@ const shared = {
 };
 const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
-const land = spot && createLand(spot.land, shared); if (land) scene.add(land);
+const land = spot && createLand(spot.land, shared, spot.ort); if (land) scene.add(land);
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
 const rig = new Rig(camera, board); rig.maus = input.maus;
 // Der Körper des Surfers. ?figur=aus lässt ihn weg, ohne die Datei läuft das Spiel wie früher
@@ -87,7 +87,7 @@ if (figur) { let an = true; try { an = localStorage.getItem('szurf.koerper') !==
 const boards = new BoardMenu($('#boards'), opt.get('brett'), () => mode === 'menu' || mode === 'pause', (b) => { lauf.setBoard(b); stelleBrett(b); if (mode === 'menu') restart('menu'); else pause(); });
 lauf.setBoard(boards.board); stelleBrett(boards.board);
 async function go() { if (mode !== 'menu') return; sound.start(); restart('paddeln'); if (!opt.has('fenster')) lockKeys(); }
-$('#menu').addEventListener('click', go); $('#andere').addEventListener('click', (e) => e.stopPropagation()); if (spot) { $('#andere').href = '?'; $('#andere').textContent = 'Zurück zur Übungswelle'; }
+$('#menu').addEventListener('click', go); $('#andere').addEventListener('click', (e) => e.stopPropagation()); $(`#andere a[href="${spot ? '?spot=' + opt.get('spot') : '?'}"]`).className = 'an';
 input.on.Enter = () => mode === 'menu' && go();
 input.on.KeyR = () => mode !== 'menu' && restart('paddeln');
 input.on.KeyH = () => { hints = !hints; };
