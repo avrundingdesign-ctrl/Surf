@@ -3,19 +3,26 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth } from './profile.js';
 import { chop, ruecken } from './water.js';
 
+const vor = new THREE.Vector3();
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const spring = (o, k, target, w, dt) => { const v = k + 'V'; const a = (target - o[k]) * w * w - 2 * w * o[v]; o[v] += a * dt; o[k] += o[v] * dt; };
 
 export class Rig {
-  constructor(camera, board) { this.cam = camera; this.board = board; this.reset(); }
+  constructor(camera, board) { this.spiegel = new THREE.Vector4(0, 1, 0, 0); this.cam = camera; this.board = board; this.reset(); }
   reset() {
-    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null, unter: 0 });
+    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null, unter: 0, kopf: new THREE.Vector3(0, 1.4, 0), schau: [0, 0] });
     this.body = new THREE.Vector3(0, 1, 0);
   }
   // Beim Aufstehen und Hinlegen sitzt der Kopf plötzlich anders. Der Unterschied klingt weich ab
   uebergang(art, eye, oz, dt) {
     if (this.art && this.art !== art && this.auge) this.rest.set(this.auge.x - eye.x, this.auge.y - eye.y, this.auge.z - oz - eye.z);
     this.art = art; this.rest.multiplyScalar(Math.exp(-dt / 0.17)); eye.add(this.rest); this.auge = { x: eye.x, y: eye.y, z: eye.z + oz };
+  }
+  // Blick mit der Maus: kommt auf den Blick des Spiels obendrauf und klingt nach dem Loslassen aus. Ohne Maus ändert sich nichts.
+  // Wer nach unten schaut, beugt den Kopf vor: das Auge wandert ein Stück nach vorn
+  umsehen(dt, eye, y, pi) {
+    const m = this.maus ?? { an: false, x: 0, y: 0 }, s = this.schau, k = 1 - Math.exp(-dt / (m.an ? 0.045 : 0.20)); s[0] += ((m.an ? m.x : 0) - s[0]) * k; s[1] += ((m.an ? m.y : 0) - s[1]) * k; if (!m.an && Math.abs(s[0]) + Math.abs(s[1]) < 1e-4) s[0] = s[1] = 0;
+    if (!s[0] && !s[1]) return [y, pi]; const p = clamp(pi + s[1], Math.min(pi, -1.32), Math.max(pi, 1.2)), vor = 0.075 * smooth(0.35, 1.25, -p) * smooth(0, 0.5, -s[1]); y += s[0]; eye.x += Math.sin(y) * vor; eye.z -= Math.cos(y) * vor; eye.y -= vor * 0.3; return [y, p];
   }
   // die Bezugswelle hat gewechselt
   schieben(dx) { if (this.auge) this.auge.x += dx; }
@@ -34,6 +41,7 @@ export class Rig {
     const kipp = 0.22 * p.sitz + (p.zustand === 'tauchen' ? (p.weg ? 0.4 : -0.45) * Math.sin(Math.PI * clamp(p.tief)) : 0), roll = p.roll * 0.9 + (p.rolle && !unten ? Math.PI * smooth(0.1, 0.9, p.tief) : 0);
     const up = n.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll)), nose = h.clone().multiplyScalar(Math.cos(kipp)).addScaledVector(n, Math.sin(kipp)).normalize(), bx = nose.clone().cross(up).normalize(), by = bx.clone().cross(nose), b = pos.clone().addScaledVector(n, -0.12 * p.sitz);
     this.board.matrixAutoUpdate = false; this.board.matrix.makeBasis(bx, by, nose.clone().negate()).setPosition(b.x, b.y, b.z); this.board.matrixWorldNeedsUpdate = true;
+    this.spiegel.set(n.x, n.y, n.z, -n.dot(pos) + 0.03 * ab + liegt.heb);      // Wasserspiegel am Brett als Ebene, für alles, was darunter durchscheint
 
     this.body.lerp(n.clone().lerp(new THREE.Vector3(0, 1, 0), 0.5).normalize(), 1 - Math.exp(-dt / 0.15)).normalize();
     const eye = pos.clone().addScaledVector(n, lerp(0.40, 0.20, p.tief) * (1 - p.sitz)).addScaledVector(this.body, 0.84 * p.sitz).addScaledVector(h, lerp(0.22, -0.25, p.sitz));
@@ -43,9 +51,11 @@ export class Rig {
     const pitch = -0.10 + 0.05 * p.sitz + clamp(blick.y, -0.7, 0.7) * 0.75 * (1 - this.um) + 0.06 * this.um + (p.zustand === 'tauchen' ? 0.35 * kipp : 0);
     if (this.first) { this.yaw = yaw; this.pitch = pitch; this.first = false; }
     spring(this, 'yaw', yaw, 7 + 4 * this.um, dt); spring(this, 'pitch', pitch, 7, dt); spring(this, 'fov', 74 + 8 * clamp((p.w - 2.5) / 4), 3, dt); this.back = this.flight = 0;
-    this.tumble = unten ? this.tumble + dt : 0; const q = Math.min(1, this.tumble * 3) * clamp(p.untenT, 0, 1), y = this.yaw + Math.sin(t * 3.1) * 0.9 * q, pi = this.pitch + Math.sin(t * 2.3 + 1) * 0.7 * q, a = p.armT, schwung = (Math.exp(-((a[1] - 0.18) ** 2) / 0.02) - Math.exp(-((a[0] - 0.18) ** 2) / 0.02)) * 0.035 * ab;
+    this.tumble = unten ? this.tumble + dt : 0; const q = Math.min(1, this.tumble * 3) * clamp(p.untenT, 0, 1), a = p.armT, schwung = (Math.exp(-((a[1] - 0.18) ** 2) / 0.02) - Math.exp(-((a[0] - 0.18) ** 2) / 0.02)) * 0.035 * ab;
+    this.uebergang('wasser', eye, oz, dt); this.kopf.copy(eye); { const g = this.schau[0], k = smooth(1.0, 2.3, Math.abs(g)) * ab; eye.addScaledVector(right, Math.sign(g) * 0.13 * k).addScaledVector(n, 0.12 * k).addScaledVector(h, 0.05 * k); }      // Blick zurück: Kopf und Schulter drehen auf, man schaut an sich entlang
+    const [y, pi] = this.umsehen(dt, eye, this.yaw + Math.sin(t * 3.1) * 0.9 * q, this.pitch + Math.sin(t * 2.3 + 1) * 0.7 * q);
     const d = new THREE.Vector3(Math.sin(y) * Math.cos(pi), Math.sin(pi), -Math.cos(y) * Math.cos(pi)), kopf = new THREE.Vector3(0, 1, 0).lerp(this.body, 0.35).normalize().applyAxisAngle(d, schwung + p.roll * 0.25 + Math.sin(t * 2.7) * 1.6 * q);
-    this.uebergang('wasser', eye, oz, dt); this.unter = Math.max(smooth(0, 0.25, p.tief), (1 - smooth(-0.05, 0.05, eye.clone().sub(oben).dot(nOben) - H(0, 0))) * smooth(0.3, 0.7, nOben.y)); const c = this.cam;      // Auge unter der Oberfläche? An der steilen Wand taugt der Vergleich mit der Ebene nicht
+    this.unter = Math.max(smooth(0, 0.25, p.tief), (1 - smooth(-0.05, 0.05, eye.clone().sub(oben).dot(nOben) - H(0, 0))) * smooth(0.3, 0.7, nOben.y)); const c = this.cam;      // Auge unter der Oberfläche? An der steilen Wand taugt der Vergleich mit der Ebene nicht
      c.position.copy(eye); c.up.copy(kopf); c.lookAt(eye.clone().add(d)); c.fov = this.fov; c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
 
@@ -84,7 +94,7 @@ export class Rig {
     spring(this, 'fov', 76 + clamp((s.w - 7) * 1.5, 0, 11) + 5 * this.flight, 3, dt);
 
     const sh = clamp(s.w / 12) * 0.006 + s.f.white * 0.035 + s.skid * 0.007, a = t * 23;
-    const y = this.yaw + Math.sin(a * 0.7) * sh * 0.6, pi = this.pitch + (Math.sin(a) + Math.sin(a * 1.9 + 1)) * sh * 0.5;
+    const [y, pi] = this.umsehen(dt, vor.set(0, 0, 0), this.yaw + Math.sin(a * 0.7) * sh * 0.6, this.pitch + (Math.sin(a) + Math.sin(a * 1.9 + 1)) * sh * 0.5);
     const d = new THREE.Vector3(Math.sin(y) * Math.cos(pi), Math.sin(pi), -Math.cos(y) * Math.cos(pi));
     const headUp = new THREE.Vector3(0, 1, 0).lerp(this.body, lerp(0.45, 0.28, this.flight)).normalize();
     const c = this.cam;
@@ -92,7 +102,7 @@ export class Rig {
       this.tumble += dt; const q = this.tumble;
       eye.y -= Math.min(1.9, q * 2.6); d.applyAxisAngle(headUp, Math.sin(q * 3) * 1.1); headUp.applyAxisAngle(d, q * 3.6);
     }
-    this.uebergang('stehen', eye, oz, dt);
+    this.uebergang('stehen', eye, oz, dt); this.kopf.copy(eye); eye.add(vor);
     if (external) { const e = p.clone().add(new THREE.Vector3(...external)); c.position.copy(e); c.up.set(0, 1, 0); c.lookAt(p.x - 0.3, p.y + 0.7, p.z); c.fov = 50; }
     else { c.position.copy(eye); c.up.copy(headUp); c.lookAt(eye.clone().add(d)); c.fov = this.fov; }
     c.updateProjectionMatrix(); c.updateMatrixWorld();
