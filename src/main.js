@@ -15,9 +15,11 @@ import { BoardMenu, StufenMenu } from './boardmenu.js';
 import { STUFEN } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
-import { clamp, WAVE } from './profile.js';
+import { clamp, TYPES, WAVE } from './profile.js';
 import { ladeSpot, spotMenue } from './spot.js';
 import { createLand, stelleLand } from './land.js';
+import { windUniforms, fuelleUniforms } from './wind.js';
+import { WindMenu, windWunsch } from './windmenu.js';
 
 const $ = (q) => document.querySelector(q), opt = new URLSearchParams(location.search);
 const canvas = $('#c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: opt.get('msaa') !== '0', powerPreference: 'high-performance' });
@@ -34,7 +36,7 @@ const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Su
 const shared = {
   uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uUnter: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
-  uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uSpray: { value: 0 }, uWeiss: { value: 0 },
+  uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uSpray: { value: 0 }, uWeiss: { value: 0 }, ...windUniforms(wave.wind),
 };
 const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
@@ -44,6 +46,17 @@ const rig = new Rig(camera, board);
 const wwDaten = opt.get('schaum') === 'alt' ? null : await ladeWeisswasser(), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
 { const m = water.material, [loch, fleck] = water.userData.stoffe; for (const k of [loch, m]) { water.material = k; fleck.visible = nachbarn.children[0].visible = k === loch; renderer.compile(scene, camera); } }      // alles vorab übersetzen, sonst hakt es beim ersten Paddeln
+
+// --- Wind ---
+// Wasser, Gischt und Physik lesen wave.wind direkt. Die Form der Welle steckt in der Tabelle, die wird neu gebaut, sobald der Regler zur Ruhe kommt
+const wind = wave.wind, formWert = () => `${wind.ablandig.toFixed(2)} ${wind.auflandig.toFixed(2)}`; let formNun = '0.00 0.00', formT = 0;
+function neueForm() {
+  if (formWert() === formNun) return; formNun = formWert(); const typen = spot ? spot.typen(wind) : TYPES.map((T) => wind.formen(T)), P = buildProfile({ sim, typen });
+  wave.form(P); water.userData.tabelle(P); schaum?.userData.formen(typen);
+}
+function windNeu() { fuelleUniforms(shared, wind); clearTimeout(formT); formT = setTimeout(neueForm, 180); }
+const windmenu = new WindMenu(wind, { lauf: spot ? wave.lauf(wave.ende / 2) : null, wunsch: windWunsch(opt), onChange: windNeu }), windPlatz = () => ($('#spot') ? $('#spot').append(windmenu.el) : $('#boards').before(windmenu.el));
+windPlatz(); fuelleUniforms(shared, wind); neueForm();
 
 // --- Ablauf ---
 // mode: menu, spiel, pause. Was der Surfer gerade tut, steht in lauf.modus (paddeln, ride)
@@ -57,7 +70,7 @@ function restart(m, seed = Math.floor(Math.random() * 1e6)) {
   const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; surfer.setStufe(stufe);
   mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo }); wave.time = Math.random() * 40; secAt = null;
   m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); landE = null;
-  $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0;
+  if (m === 'menu') windPlatz(); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0;
 }
 const boards = new BoardMenu($('#boards'), opt.get('brett'), () => mode === 'menu' || mode === 'pause', (b) => { lauf.setBoard(b); board.set(b); if (mode === 'menu') restart('menu'); else pause(); });
 lauf.setBoard(boards.board); board.set(boards.board);
@@ -69,7 +82,7 @@ input.on.KeyH = () => { hints = !hints; };
 input.on.KeyM = () => { sound.mute = !sound.mute; };
 input.on.KeyP = () => { if (mode === 'spiel') { mode = 'pause'; pause(); } else if (mode === 'pause') { mode = 'spiel'; $('#end').classList.remove('on'); } };
 input.on.blur = () => mode === 'spiel' && !opt.has('fenster') && input.on.KeyP();
-function pause() { end('Pause', `<kbd>P</kbd> weiter &nbsp; <kbd>R</kbd> zurück ins Line-up<br><br>${boards.hint()}<br><br>${stufen.hint()}${surfer.stufe === stufen.stufe ? '' : '<br><small>gilt ab dem Line-up, <kbd>R</kbd></small>'}`); }
+function pause() { end('Pause', `<kbd>P</kbd> weiter &nbsp; <kbd>R</kbd> zurück ins Line-up<br><br>${boards.hint()}<br><br>${stufen.hint()}${surfer.stufe === stufen.stufe ? '' : '<br><small>gilt ab dem Line-up, <kbd>R</kbd></small>'}`); $('#end').append(windmenu.el); }
 function end(title, text) { $('#end b').textContent = title; $('#end span').innerHTML = text; $('#end').classList.add('on'); }
 
 function advance(dt) {
@@ -97,7 +110,7 @@ function advance(dt) {
   shared.uUnter.value = see ? rig.unter : 0;
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   water.material.uniforms.uGridZ.value = camera.position.z; schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : []);
-  $('#wipe').style.opacity = see ? 0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2) : 0;
+  $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : 0;
   hud(cmd, dt);
   sound.update(wer, rig.yaw, mode === 'spiel');
 }
@@ -140,7 +153,7 @@ function hud(cmd, dt) {
 }
 
 // Im Wasser: wo geht es zum Line-up, was kommt, was ist jetzt zu tun?
-const elW = $('#weg span'), elP = $('#weg i'), dreh = (a) => Math.atan2(Math.sin(a), Math.cos(a)), TEXT = { duck: 'Sauberer Duckdive', turtle: 'Turtle Roll' };
+const elW = $('#weg span'), elP = $('#weg i'), dreh = (a) => Math.atan2(Math.sin(a), Math.cos(a)), TEXT = { duck: 'Sauberer Duckdive', turtle: 'Turtle Roll', kabbel: 'Drunter durch', klatsch: 'Kabbelwelle ins Gesicht' };
 function hudSee(dt) {
   const p = lauf.paddler, L = lauf.lineup, e = p.e, ziel = lauf.eStart, steig = (wave.sRoh(p.z + 1) - wave.sRoh(p.z - 1)) / 2 * L.jeS, dz = -3 - p.z, de = ziel - e, da = Math.abs(dz) < 14 && Math.abs(de) < 7;
   // Pfeil: in welche Richtung paddeln? Am Riff entlang zählt jeder Meter mehrfach
@@ -156,6 +169,7 @@ function hudSee(dt) {
     if (p.gleitet) tip = '<kbd>Leertaste</kbd> aufstehen!';
     else if (p.zustand === 'tauchen') tip = p.weg ? '' : 'Unten bleiben, bis es über dir durch ist';
     else if (zeit < 2.6 && bricht && !strand) tip = zeit < 1.0 ? '<kbd>Strg</kbd> halten: tauchen!' : 'Gleich mit <kbd>Strg</kbd> untertauchen';
+    else if (!p.sperre && [0.4, 0.65, 0.9].some((t) => p.kabbel(t))) tip = 'Kabbelwelle: kurz mit <kbd>Strg</kbd> drunter durch';
     else if (da && zeit < 14 && !strand) tip = 'Umdrehen: <kbd>S</kbd> halten und <kbd>A</kbd> oder <kbd>D</kbd>';
     else if (da && strand && zeit < 3.6) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel: anpaddeln!';
     else if (da && strand) tip = 'Etwas schräg stellen und warten. <kbd>W</kbd> schaut nach hinten';
@@ -215,7 +229,7 @@ function frame(now) {
 }
 // Zugriff für Tests: Zeit von Hand weiterdrehen und Einzelbilder ansehen
 window.__szurf = {
-  manual: false, pilot, pilotW, lauf, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, input,
+  manual: false, wind: windmenu, neueForm, pilot, pilotW, lauf, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, input,
   // cmdW: Eingabe im Wasser, ohne Angabe paddelt der Autopilot
   run(sec, cmd, ext, cmdW) { this.manual = true; forcedW = cmdW || null; forced = typeof cmd === 'function' ? cmd : cmd ? () => ({ steer: 0, back: false, crouch: false, ...cmd }) : null; external = ext || null; for (let t = 0; t < sec; t += 1 / 60) advance(1 / 60); renderer.render(scene, camera); const s = surfer; return { status: s.status, reason: s.reason, s: +s.f.s.toFixed(1), y: +s.p[1].toFixed(2), w: +s.w.toFixed(1), kmh: +s.kmh.toFixed(0), cut: s.cutbacks }; },
   play() { this.manual = false; forced = forcedW = null; external = null; last = performance.now(); requestAnimationFrame(frame); },

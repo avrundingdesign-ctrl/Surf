@@ -51,7 +51,7 @@ export class Autopilot {
 //   weg: 'aussen' um die Sets herum, 'innen' durch die Bruchzone; tauchen: false lässt sich jedes Mal überrollen
 export class PaddelPilot {
   constructor({ weg = 'aussen', tauchen = true, auf = 0.12, winkel = 0.45, takt = 0.42, vorlauf = 0.62 } = {}) { Object.assign(this, { weg, tauchen, auf, winkel, takt, vorlauf }); this.reset(); }
-  reset() { this.t = 0; this.arm = 1; this.taste = 0; this.unten = false; this.startet = false; this.fehl = 0; }
+  reset() { this.kabbel = 0; this.t = 0; this.arm = 1; this.taste = 0; this.unten = false; this.startet = false; this.fehl = 0; }
 
   read(p, dt = 1 / 240) {
     const o = { a: false, d: false, sitz: false, tauch: false, auf: false }, L = p.lineup, W = p.wave, e = p.e, c = WAVE.c; this.t += dt; this.taste = Math.max(0, this.taste - dt);
@@ -61,6 +61,8 @@ export class PaddelPilot {
     if (this.unten) { if (p.x < -3.5 || p.x > 40) this.unten = false; }
     else if (this.tauchen && gefahr && da < this.vorlauf * (p.rolle ? 1.35 : 1) && x > -2 && !p.gleitet && !p.sperre && !this.startet) this.unten = true;
     if (this.unten) { o.tauch = true; return o; }
+    // Bricht gleich eine Kabbelwelle über einem? Kurz drunter durch
+    if (this.kabbel > 0) { this.kabbel -= dt; o.tauch = true; return o; } if (this.tauchen && !p.sperre && !this.startet && p.tief === 0 && p.wave.wind.H > 0.3 && p.kabbel(0.35)) { this.kabbel = 0.75; o.tauch = true; return o; }
     const T = p.T, eStart = L.eStart(T) - Math.min(this.fehl, 4) * 3, oben = p.z > -14, bereit = oben && Math.abs(e - eStart) < 7;
     // Die Welle passt: umdrehen, anpaddeln, aufstehen
     if (this.startet && (p.x < -4 || (p.x > 40 && this.t > 25))) this.startet = false;

@@ -20,7 +20,7 @@ export class Ablauf {
 
   // paddeln: Eingabe im Wasser, fahren: Eingabe im Stehen (beides Funktionen, gefragt wird nur die passende)
   step(dt, paddeln, fahren) {
-    const w = this.wave, s = this.surfer, p = this.paddler; w.step(dt);
+    const w = this.wave, s = this.surfer, p = this.paddler; w.step(dt); w.muster = this.muster;
     if (this.modus === 'paddeln') {
       p.muster = [p.x + this.muster[0], p.z + this.muster[1]]; p.step(dt, paddeln()); this.muster = [p.muster[0] - p.x, p.muster[1] - p.z];
       if (p.versatz) { this.sprung += p.versatz; p.versatz = 0; }
