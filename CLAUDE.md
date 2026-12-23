@@ -5,13 +5,13 @@ Surfdemo aus der Ich-Perspektive im Browser: Three.js, eigene GLSL-Shader, reine
 ## Starten und prüfen
 
 - `npm install`, dann `npm run dev` (http://localhost:5173), `npm test`, `npm run build`
-- Adresszusätze: `?spot=saint-leu` echter Spot, dazu `&hoehe=1|1.8|2.8&richtung=200|215|235&periode=12|16&stand=-0.3|0.1|0.5`, `?nur=hohl|steil|zu|weich` hält eine Sektion fest, `?skala=0.75` feste Auflösung, `?schaum=alt` altes Weißwasser, `?fenster=1` kein Vollbild. Dazu `?fps` für die Bildrate, `?brett=shortboard|fish|longboard|fishdick` und `?form=hand` (Saint-Leu ohne gerechnete Wellenformen)
+- Adresszusätze: `?spot=saint-leu` echter Spot, dazu `&hoehe=1|1.8|2.8&richtung=200|215|235&periode=12|16&stand=-0.3|0.1|0.5`, `?nur=hohl|steil|zu|weich` hält eine Sektion fest, `?skala=0.75` feste Auflösung, `?schaum=alt` altes Weißwasser, `?fenster=1` kein Vollbild, `?stufe=leicht|mittel|schwer`. Dazu `?fps` für die Bildrate, `?brett=shortboard|fish|longboard|fishdick` und `?form=hand` (Saint-Leu ohne gerechnete Wellenformen)
 - `werkzeug/` fernsteuert ein unsichtbares Chrome: `bilder.mjs` (welle, fahrt, tube, uebergang), `bildrate.mjs`, `weisspruefen.mjs`, `notebook_probe.py`. Aufruf steht jeweils oben in der Datei, die Adresse des Spiels in der Variablen `SPIEL`
 - Änderungen am Aussehen immer mit `bilder.mjs` ansehen, Shaderfehler erscheinen dort als FEHLER. Standbilder reichen nicht: bei allem, was sich bewegt, mehrere Bilder kurz nacheinander vergleichen, im Liegen genauso wie auf der Welle. Der Nutzer spielt auf dem Mac in **Safari**, `werkzeug/safari.swift` macht Bilder in dessen Engine. Die Warnung X3595 unter Windows ist harmlos
 
 ## Steuerung (Vorgabe des Nutzers)
 
-Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in die Knie und bringt am richtigen Punkt Tempo, `S` dreht zurück. Cutback: `D`+`S`, dann `S`+`A`. Mit den Brettern: im Turn mit `S` kurz `Strg` antippen löst das Heck.
+Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in die Knie und bringt am richtigen Punkt Tempo, `S` allein schaut über die Schulter und bremst leicht. `Strg`+`S` ist der Stall: hart bremsen, auch mit `A`/`D`, ohne Schub aus der Hocke, Blick bleibt vorn. Kurz vor der Lippe geht er in die sanfte Bremse über, je schneller sie näher kommt, desto früher (`TUNE.stall*` in `surfer.js`). Cutback: `D`+`S`, dann `S`+`A`. Mit den Brettern: im Turn mit `S` kurz `Strg` antippen löst das Heck.
 
 ## Aufbau
 
@@ -22,7 +22,8 @@ Goofy auf einer Linken. `A`/`D` carven die Wand hoch und runter, `Strg` geht in 
 - `weisswasser.js`: 3D-Weißwasser aus der Simulation. Zeit wird zu Ort: Die Stelle z zeigt das Bild zur Zeit t = s / perT. Jeder Sektionstyp nimmt seine eigene Aufnahme, fehlt sie, springt „hohl" ein. `wwformat.js` packt und liest die Datei
 - `spot.js` (Sektionen aus 54 gerechneten Swells, `PASSUNG` = bewusste Abweichungen, damit die Tube fahrbar ist): Saint-Leu, eigene Sektionstypen je Swell statt `TYPES`. `land.js`: Küste, Ort, Berge
 - `boards.js` rechnet Fahrwerte aus den Maßen, `boardmenu.js` ist die Auswahl
-- Tests: `ride.mjs` Übungswelle, `spot.mjs` alle 54 Swells von Saint-Leu, `boards.mjs` die Bretter
+- `stufen.js`: Schwierigkeitsgrade, gewählt im Menü oder in der Pause mit Pfeil hoch/runter, gültig ab dem nächsten Start im Line-up (`R`). „mittel" ist voreingestellt. Ab „mittel" holt einen nach `D` nichts mehr in die Wand zurück (`echt` in `surfer.js`), und die Übungswelle bricht schneller (`tempo` auf `k`, `WAVE.peel` bleibt 5,2). In Saint-Leu ändern sich nur die Fahrhilfen
+- Tests: `ride.mjs` Übungswelle, `stufen.mjs` die Schwierigkeitsgrade, `spot.mjs` alle 54 Swells von Saint-Leu, `boards.mjs` die Bretter
 
 ## Colab
 
@@ -38,7 +39,9 @@ Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Le
 ## Regeln
 
 - 60 Bilder pro Sekunde halten. Nur Werte aus derselben Fahrt vergleichen und nur messen, wenn nichts anderes die Grafikkarte nutzt. Zuletzt gemessen (Intel-Notebook, Auflösung 0,75): 60 fps ohne verpasstes Bild, auf der Übungswelle und in Saint-Leu bei großem Swell. Auf dem M4 (Chrome, 0,75) ebenfalls 60 fps, in Safari noch nicht gemessen
-- Das Shortboard ist der Maßstab und muss genau so fahren wie bisher
+- Das Shortboard ist der Maßstab und muss bei gutem Fahren genau so fahren wie bisher. Bezug ist die Stufe „leicht": Alle Tests außer `stufen.mjs` fahren darauf, dort nichts ändern
+- Wer nach rechts aus der Wand fährt und keinen Schwung mehr hat, soll wie in echt den Moment zum Zurückdrehen verpassen können (Wunsch des Nutzers, ab „mittel")
+- Tempo muss man sich holen (Wunsch des Nutzers): Nach 5 s ohne gelungenen Pump verliert man Schwung (`ruhe`, `schwer`, `netto`), hektische Kantenwechsel bremsen, dauernd `Strg` bringt nichts
 - Beim echten Spot immer sagen, was gemessen, gerechnet, geschätzt oder angepasst ist
 - Vor jedem Download fragen: Datei, Quelle, Größe
 
@@ -52,4 +55,6 @@ Saint-Leu, Surfbretter und 3D-Weißwasser sind auf `main` zusammengeführt. Die 
 
 Seit 23.12.2026 hat jede Sektion ihre eigene Weißwasser-Aufnahme in Feinheit 48. Das neue Aussehen hat der Nutzer noch nicht abgenommen.
 
-Offen: eigenes Brett des Nutzers, Arme und Füße, besserer Ton, seltenes ruckartiges Aufsetzen in `src/surfer.js` (2 von 216 Testfahrten). Ungeprüft: Ton, Vollbild mit Tastatursperre, alles auf dem Mac. Bekannt: Der Schaum wirkt ganz nah eher wie Schnee oder Fels.
+Die Schwierigkeitsgrade ist der Nutzer noch nicht selbst gefahren. Mit dem Autopiloten kommt man gut gepumpt auf jeder Stufe durch, nur „Fish 3× dick" schafft auf „schwer" bloß etwa die Hälfte.
+
+Offen: eigenes Brett des Nutzers, Arme und Füße, besserer Ton, ein seltener Sprung ins Wellental, wenn man unter der Lippe durchtaucht (`fly` in `src/surfer.js`, bis 8,5 m; kleinere Rucke beim Aufsetzen klingen weich aus). Ungeprüft: Ton, Vollbild mit Tastatursperre, alles auf dem Mac. Bekannt: Der Schaum wirkt ganz nah eher wie Schnee oder Fels.

@@ -9,7 +9,7 @@ const spring = (o, k, target, w, dt) => { const v = k + 'V'; const a = (target -
 export class Rig {
   constructor(camera, board) { this.cam = camera; this.board = board; this.reset(); }
   reset() {
-    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null, unter: 0 });
+    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, allein: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null, unter: 0 });
     this.body = new THREE.Vector3(0, 1, 0);
   }
   // Beim Aufstehen und Hinlegen sitzt der Kopf plötzlich anders. Der Unterschied klingt weich ab
@@ -56,7 +56,7 @@ export class Rig {
 
     // Board
     const roll = s.lean * lerp(0.42, 0.66, s.weight), up = n.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll));
-    const nose = h.clone().addScaledVector(up, 0.05 + 0.14 * s.weight + (s.air ? 0.1 : 0)).normalize();
+    const nose = h.clone().addScaledVector(up, 0.05 + 0.14 * s.weight + 0.11 * s.stall + (s.air ? 0.1 : 0)).normalize();
     const bx = nose.clone().cross(up).normalize(), by = bx.clone().cross(nose);
     this.board.matrixAutoUpdate = false;
     this.board.matrix.makeBasis(bx, by, nose.clone().negate()).setPosition(p.x, p.y, p.z);
@@ -74,9 +74,13 @@ export class Rig {
     const look = h.clone().multiplyScalar(s.w * lerp(0.55, 1.1, this.flight)).add(V(s.v).multiplyScalar(lerp(0.75, 0.12, this.flight))); look.y *= 0.75; look.normalize();
     let yaw = Math.atan2(look.x, -look.z);
     yaw += s.lean * lerp(0.20, 0.85, s.weight);
-    const glance = input.back && Math.abs(input.steer) < 0.05 ? 1 : 0;
+    // Strg + S: Langsam dreht sich das Board in die hochlaufende Strömung, der Fahrer schaut trotzdem die Welle entlang
+    if (s.dir > 0) yaw = lerp(yaw, clamp(yaw, -0.25, 0.30), s.stall);
+    // Erst nach einem Moment S allein: Strg und S kommen und gehen nie genau gleichzeitig, sonst zuckt der Kopf nach hinten
+    this.allein = input.back && !input.crouch && Math.abs(input.steer) < 0.05 ? this.allein + dt : 0;
+    const glance = this.allein > 0.12 ? 1 : 0;
     this.back += (glance - this.back) * (1 - Math.exp(-dt / 0.09));
-    if (s.dir > 0) yaw = lerp(yaw, -2.72, this.back); else yaw += 2.4 * this.back;   // S allein: Blick über die Schulter
+    if (s.dir > 0) yaw = lerp(yaw, -2.72, this.back); else yaw += 2.4 * this.back;   // S allein: Blick über die Schulter. Strg + S: Blick bleibt vorn
     while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;
     const pitch = -0.27 + clamp(look.y, -0.5, 0.5) * 0.55 - 0.05 * s.crouch + 0.10 * this.back - this.flight * clamp(0.10 - s.v[1] * 0.035, 0, 0.32);
     if (this.first) { this.yaw = yaw; this.pitch = pitch; this.first = false; }

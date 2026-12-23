@@ -11,7 +11,8 @@ import { rippleTexture, foamTexture } from './textures.js';
 import { createSky, SUN } from './sky.js';
 import { createWater, createNachbarn } from './water.js';
 import { createBoard } from './board.js';
-import { BoardMenu } from './boardmenu.js';
+import { BoardMenu, StufenMenu } from './boardmenu.js';
+import { STUFEN } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
 import { clamp, WAVE } from './profile.js';
@@ -49,9 +50,12 @@ if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.use
 const LAENGE = 260;                                             // Übungswelle, m
 let mode = 'menu', oz = 0, acc = 0, last = 0, hints = true, external = null, forced = null, forcedW = null, landE = 0, secAt = null, teppich = 0;
 const DT = 1 / 240, lauf = new Ablauf(wave, surfer), inSee = () => lauf.modus === 'paddeln';
+// Die Schwierigkeit gilt ab dem nächsten Start im Line-up, denn die Welle selbst ändert sich mit. Das Startbild fährt immer leicht
+const stufen = new StufenMenu($('#stufen'), opt.get('stufe'), () => mode === 'menu' || mode === 'pause', () => mode === 'pause' && pause(), !!spot);
 // m: menu = Autopilot auf der Welle, paddeln = im Line-up, ride = gleich stehend auf der Welle (für die Werkzeuge)
 function restart(m, seed = Math.floor(Math.random() * 1e6)) {
-  mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE }); wave.time = Math.random() * 40; secAt = null;
+  const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; surfer.setStufe(stufe);
+  mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo }); wave.time = Math.random() * 40; secAt = null;
   m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); landE = null;
   $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0;
 }
@@ -65,7 +69,7 @@ input.on.KeyH = () => { hints = !hints; };
 input.on.KeyM = () => { sound.mute = !sound.mute; };
 input.on.KeyP = () => { if (mode === 'spiel') { mode = 'pause'; pause(); } else if (mode === 'pause') { mode = 'spiel'; $('#end').classList.remove('on'); } };
 input.on.blur = () => mode === 'spiel' && !opt.has('fenster') && input.on.KeyP();
-function pause() { end('Pause', `<kbd>P</kbd> weiter &nbsp; <kbd>R</kbd> zurück ins Line-up<br><br>${boards.hint()}`); }
+function pause() { end('Pause', `<kbd>P</kbd> weiter &nbsp; <kbd>R</kbd> zurück ins Line-up<br><br>${boards.hint()}<br><br>${stufen.hint()}${surfer.stufe === stufen.stufe ? '' : '<br><small>gilt ab dem Line-up, <kbd>R</kbd></small>'}`); }
 function end(title, text) { $('#end b').textContent = title; $('#end span').innerHTML = text; $('#end').classList.add('on'); }
 
 function advance(dt) {
@@ -111,7 +115,8 @@ function zeige(tip, dt) { tipT = tip ? 0.5 : tipT - dt; if (tip && elT.innerHTML
 function hud(cmd, dt) {
   if (mode !== 'spiel') return;
   $('#hud').classList.toggle('see', inSee()); if (inSee()) return hudSee(dt);
-  const s = surfer; shown += (s.kmh - shown) * (1 - Math.exp(-dt * 8)); elS.textContent = Math.round(shown);
+  // Tempo im Wasser, nicht über Grund: allein die Welle trägt einen mit 29 km/h, da sähe man vom Bremsen kaum etwas
+  const s = surfer; shown += (s.w * 3.6 - shown) * (1 - Math.exp(-dt * 8)); elS.textContent = Math.round(shown);
   elG.style.opacity = clamp(1.3 - s.pumpAge); if (s.pumpAge < 0.05) elG.textContent = `+${(s.lastPump * 3.6).toFixed(1)}`;
   elI.style.left = clamp((3 - s.f.s) / 36) * 100 + '%';
   let tip = '';
@@ -127,6 +132,8 @@ function hud(cmd, dt) {
     else if (s.dir < 0) tip = s.f.s > -11 ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';
     else if (s.f.s < -17) tip = 'Zu weit draußen: <kbd>D</kbd> + <kbd>S</kbd> für den Cutback';
     else if (s.f.s > -3.5 && s.time > 3) tip = 'Der Schaum holt dich ein: Tempo machen';
+    else if (s.stufe.echt && s.stufe.linie && s.dir > 0 && s.hf < 0.25 && s.time > 1.5 && s.idle > 0.8) tip = 'Zurück in die Wand mit <kbd>A</kbd>, bevor du stehst';
+    else if (s.schwer > 0.4) tip = 'Du verlierst Schwung: runter mit <kbd>Strg</kbd>, unten loslassen';
     else if (s.time < 22 && s.pumpAge > 6) tip = s.v[1] < -0.8 && s.hf > 0.45 ? '<kbd>Strg</kbd> halten' : s.hf < 0.35 && s.crouch > 0.5 ? '<kbd>Strg</kbd> loslassen und <kbd>A</kbd>' : '';
   }
   zeige(tip, dt);

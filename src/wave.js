@@ -14,9 +14,10 @@ export class Wave {
   constructor(profile = buildProfile(), opt = {}) { this.P = profile; this.typen = profile.typen; this.reset(opt); }
 
   // only: nur ein Typ (für Tests), seed: andere Reihenfolge, laenge: danach läuft die Welle im Kanal als Schulter aus (ohne Angabe endlos)
-  reset({ only = null, seed = 1, laenge = 0 } = {}) {
-    this.only = only; this.laenge = laenge; this.ende = -Infinity; this.rand = rng(seed); this.time = 0; this.prog = 0; this.round = 0;
-    this.sec = [{ type: only ? TYPE[only] : TYPE.steil, z: Z0 + 50, end: only ? -34 : -30, k: 1 }];
+  // tempo: Faktor auf k je Typ, z. B. { steil: 0.8 } bricht schneller (stufen.js). WAVE.peel bleibt, daran hängen Lippenform, Weißwasser und Saint-Leu
+  reset({ only = null, seed = 1, laenge = 0, tempo = {} } = {}) {
+    this.tempo = tempo; this.only = only; this.laenge = laenge; this.ende = -Infinity; this.rand = rng(seed); this.time = 0; this.prog = 0; this.round = 0;
+    this.sec = [{ type: only ? TYPE[only] : TYPE.steil, z: Z0 + 50, end: only ? -34 : -30, k: tempo[only ?? 'steil'] ?? 1 }];
     this.S = []; this.K = []; this.A = []; this.B = []; this.M = [];
     this.at = 0; this.extend(Math.min(-200, -laenge - 80));
     const i0 = Z0 / STEP, off = this.S[i0]; for (let i = 0; i < this.S.length; i++) this.S[i] -= off;
@@ -26,7 +27,7 @@ export class Wave {
   step(dt) { this.time += dt; this.prog += WAVE.peel * dt; this.zBreak = this.zAt(0, this.zBreak); }
 
   addSections() {
-    const r = this.rand, put = (id, L, k) => { const z = this.sec.at(-1).end; this.sec.push({ type: TYPE[id], z, end: z - L * (0.88 + 0.24 * r()), k: k ?? TYPES[TYPE[id]].k }); };
+    const r = this.rand, put = (id, L, k) => { const z = this.sec.at(-1).end; this.sec.push({ type: TYPE[id], z, end: z - L * (0.88 + 0.24 * r()), k: k ?? TYPES[TYPE[id]].k * (this.tempo[id] ?? 1) }); };
     if (this.laenge && this.sec.at(-1).end < 60 - this.laenge) {                // letzte Sektion, dann der Kanal: k = 1,9 wie im Pass von Saint-Leu
       put(this.only ?? 'weich', 30); const z = this.ende = this.sec.at(-1).end; this.sec.push({ type: TYPE.weich, z, end: -1e6, k: 1.9 }); return;
     }

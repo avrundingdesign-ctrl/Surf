@@ -68,6 +68,13 @@ export class Spray {
         this.add(q(0), q(1), q(2), vv(0), vv(1), vv(2), 0.035 + R() * 0.13, 0.62, 0.35 + R() * 0.65, 2.4);
       });
       emit(1, 40 + power * 85);
+      // Strg + S: Das eingesunkene Heck schiebt Wasser zu beiden Seiten weg und wirft es nach hinten hoch
+      this.rate('heck', 260 * s.stall * Math.min(1.3, s.w / 7), dt, () => {
+        const l = 0.12 - 0.5 * s.board.length + R() * 0.45, e = (R() < 0.5 ? -1 : 1) * s.board.width * (0.28 + R() * 0.2), k = R();
+        const q = (c) => s.p[c] + s.h[c] * l + s.right[c] * e + f.n[c] * 0.03;
+        const vv = (c) => s.v[c] * 0.45 + f.up[c] * f.q * 0.35 - s.h[c] * k * 1.2 + s.right[c] * Math.sign(e) * (0.5 + R() * 1.3) + f.n[c] * (0.7 + k * 1.7) + (R() - 0.5) * 0.7;
+        this.add(q(0), q(1), q(2), vv(0), vv(1), vv(2), 0.03 + R() * 0.11, 0.55, 0.3 + R() * 0.5, 2.2);
+      });
     }
     const { p, v, a, k, out, look } = this;
     for (let i = 0; i < MAX; i++) {

@@ -32,6 +32,16 @@ if (process.argv[1].endsWith('ride.mjs')) {
   check('Nur D dreht nicht um', d.s.dir === 1, d.s.reason);
   const st = ride(8, () => ({ back: true }));
   check('S allein bremst', st.rows.at(-1).w < ride(8, () => ({})).rows.at(-1).w - 0.4, `${st.rows.at(-1).w.toFixed(1)} m/s`);
+  // Stallen: 4 s fahren, dann bremsen. Auch beim Lenken muss es wirken, und Strg darf dabei nicht schieben
+  const halt = (keys) => { const a = new Autopilot({ pump: 'ohne', cutback: false, air: false, tube: false }); return ride(5.2, (t, s) => (t < 4 ? a.read(s, IN) : keys)).rows.at(-1).w; };
+  const [frei, nurS, stall, stallA, stallD] = [{}, { back: true }, { back: true, crouch: true }, { back: true, crouch: true, steer: -1 }, { back: true, crouch: true, steer: 1 }].map(halt);
+  check('Strg + S bremst härter als S, auch mit A und D', stall < frei - 2.5 && stall < nurS - 0.8 && Math.max(stallA, stallD) < frei - 2, `nach 1,2 s ${[frei, nurS, stall, stallA, stallD].map((w) => w.toFixed(1)).join(' / ')} m/s: nichts, S, Strg+S, mit A, mit D`);
+  // Tempo muss man sich holen: dauernd Strg hilft nicht, hektisches Lenken und Nichtstun kosten die Welle, ein kurzer Durchhänger nicht
+  const vorn = (r) => r.rows.filter((q) => q.t > 3 && q.t < 10), mw = (r) => vorn(r).reduce((m, q) => m + q.w, 0) / vorn(r).length, hocke = ride(60, () => ({ crouch: true }), { seed: 1 }), zappel = ride(60, (t) => ({ steer: Math.floor(t / 0.3) % 2 ? 1 : -1 }), { seed: 1 });
+  check('Dauernd Strg halten bringt kein Tempo', mw(hocke) < mw(idle) + 0.2, `${mw(hocke).toFixed(1)} / ${mw(idle).toFixed(1)} m/s`);
+  check('Hektisch lenken kostet die Welle', zappel.t < 30 && zappel.s.status === 'wipeout', `${zappel.t.toFixed(0)} s, ${zappel.s.reason}`);
+  const spaet = [1, 2, 3].map((seed) => { const a = new Autopilot({}); return ride(40, (t, s) => (t < 8 ? {} : a.read(s, IN)), { seed }).t; });
+  check('Nach 8 s Nichtstun kommt man mit gutem Pumpen wieder in Fahrt', spaet.every((t) => t > 39), spaet.map((t) => t.toFixed(0)).join(' ') + ' s');
   // --- Sektionen, Tube und Airs auf acht verschiedenen Wellen ---
   const waves = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => ride(80, auto({}), { seed })), num = (f) => waves.filter(f).length;
   const times = waves.map((w) => w.t).sort((a, b) => a - b);
