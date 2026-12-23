@@ -1,6 +1,6 @@
 // Macht aus der Colab-Datei die Wellenform fürs Spiel: node colab/einlesen.mjs szurf_test.szurf
 // Ergebnis: public/welle_colab.bin, im Spiel mit ?welle=colab
-// node colab/einlesen.mjs --riff liest alle Formen aus daten/formen (colab/riffwellen.py) und schreibt public/saint-leu-formen.bin
+// node colab/einlesen.mjs --riff [pipeline] liest alle Formen des Spots aus daten/formen oder daten/pipeline/formen (colab/riffwellen.py) und schreibt public/<spot>-formen.bin
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { TYPES, TYPE, WAVE, clamp, lerp, smooth, buildProfile } from '../src/profile.js';
@@ -111,8 +111,8 @@ export function riffDatei(ordner) {
 }
 
 if (process.argv[1]?.endsWith('einlesen.mjs') && process.argv[2] === '--riff') {
-  const r = riffDatei(new URL('../daten/formen', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')); for (const f of r.kopf) console.log(`${f.name}: ${f.H.toFixed(1)} m hoch, Lippe trifft ${f.wurf.toFixed(1)} m vor dem Kamm auf, Tempo ${f.tempo} m/s, s ${f.s[0]} bis ${f.s.at(-1)}, Boden ${Math.round(f.gemessen * 100)} % gemessen`);
-  writeFileSync(new URL('../public/saint-leu-formen.bin', import.meta.url), r.datei); console.log(Math.round(r.datei.length / 1000), 'kB');
+  const r = riffDatei(new URL(process.argv[3] ? `../daten/${process.argv[3]}/formen` : '../daten/formen', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')); for (const f of r.kopf) console.log(`${f.name}: ${f.H.toFixed(1)} m hoch, Lippe trifft ${f.wurf.toFixed(1)} m vor dem Kamm auf, Tempo ${f.tempo} m/s, s ${f.s[0]} bis ${f.s.at(-1)}, Boden ${Math.round(f.gemessen * 100)} % gemessen`);
+  writeFileSync(new URL(`../public/${process.argv[3] ?? 'saint-leu'}-formen.bin`, import.meta.url), r.datei); console.log(Math.round(r.datei.length / 1000), 'kB');
 } else if (process.argv[1]?.endsWith('einlesen.mjs')) {
   const d = lesen(process.argv[2] ?? 'szurf_test.szurf'), k = d.kopf, w = wellenform(d);
   console.log(`Gerechnet auf ${k.karte}: Welle ${k.welle.sekunden.toFixed(0)} s (Feinheit ${k.welle.n}), Weißwasser ${k.weisswasser ? k.weisswasser.sekunden.toFixed(0) + ' s (Feinheit ' + k.weisswasser.n + ')' : 'fehlt'}`, k.probe ?? '');

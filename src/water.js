@@ -219,7 +219,7 @@ export function createWater(profile, shared, step = 2) {
   fleck.frustumCulled = false; fleck.visible = false; mesh.add(fleck);
   // x = Platz des Bretts vor der Welle, s und typ wie in der Tabelle. Direkt an der Welle ist das große Netz fein genug, dort schrumpft das kleine weg
   mesh.userData.see = (an, x, s, typ) => {
-    let R = an ? Math.min(NAH_R, x > 0 ? x - 9 : -8 - x) : 0; if (R < 4) R = 0; shared.uNah.value = R; mesh.material = an ? loch : mat; fleck.visible = R > 0; if (!R) return;
+    let R = an ? Math.min(NAH_R, x > 0 ? x - 9 : -8 - x) : 0; if (R < 4) R = 0; shared.uNah.value = R; mesh.material = an ? loch : mat; fleck.visible = R > 0; if (!R) { uniforms.uLoch.value.set(0, 0, 0); return; }      // ohne feines Netz auch kein Loch, sonst schaut man beim Aufstehen durchs Wasser
     const j = Math.max(0, Math.min(ns - 1, Math.round((s - sMin) / ds))), o = (typ * ns + j) * nu, X = (u) => A[(o + u) * 4], fall = X(0) > X(nu - 1), vorn = x > 0;       // vorn = Strandseite
     let u = fall === vorn ? 0 : nu - 1; const dir = u ? -1 : 1, aussen = (v) => (vorn ? X(v) : -X(v));                                                                  // vom Rand zur Welle hin suchen, dort läuft x gleichmäßig
     for (let k = 0; k < NAH; k++) { const i = vorn ? NAH - 1 - k : k, ziel = (x + teil(i) * R) * (vorn ? 1 : -1); while (u + dir > 0 && u + dir < nu - 1 && aussen(u + dir) > ziel) u += dir; const a = aussen(u), b = aussen(u + dir), t = a === b ? 0 : (a - ziel) / (a - b); uSp.value[i] = Math.max(0, Math.min(nu - 1.001, u + dir * Math.max(0, Math.min(1, t)))); }

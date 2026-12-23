@@ -1,4 +1,4 @@
-# Aus einem gerechneten Swell ablesen, wie die Linke von Saint-Leu läuft: wo sie bricht, wie schnell der
+# Aus einem gerechneten Swell ablesen, wie die Linke des Spots läuft (Vorgabe Saint-Leu, sonst SPOT=pipeline davor): wo sie bricht, wie schnell der
 # Bruch am Kamm entlangläuft, wie hoch und wie hohl sie dort ist.
 #   python colab/sektionen.py [ordner]   alle Swells aus daten/swell oder daten/<ordner> (Colab: swell_colab)
 #
@@ -7,7 +7,7 @@
 import math, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-DATEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'daten')
+from spots import DATEN, SPOT, WURZEL
 G = 9.81; SCHRITT = 2.0
 
 
@@ -19,6 +19,7 @@ def weich(a, m):
 def kante(tiefe=1.2, von=2900, bis=2080):
     """Die Riffkante als Linie in gleichen Schritten: Tiefenlinie im geglätteten Boden."""
     import contourpy
+    if 'kante' in SPOT: return kante_zwischen(**SPOT['kante'])
     d = np.load(os.path.join(DATEN, 'boden.npz')); z = d['spot'].astype(float); x0, y0 = d['spot_ecke']; z = np.where(np.isfinite(z), z, -30)
     k = 9; c = np.cumsum(np.cumsum(np.pad(z, ((k + 1, k), (k + 1, k)), mode='edge'), 0), 1); q = 2 * k + 1; z = (c[q:, q:] - c[:-q, q:] - c[q:, :-q] + c[:-q, :-q]) / q ** 2
     l = max((a for a in contourpy.contour_generator(x0 + np.arange(z.shape[1]), y0 + np.arange(z.shape[0]), z).lines(-tiefe) if a[:, 1].min() < von + 50 and abs(a[:, 0] - 1850).min() < 60), key=len)
@@ -28,6 +29,14 @@ def kante(tiefe=1.2, von=2900, bis=2080):
     return np.stack([weich(p[:, i], 12) for i in (0, 1)], 1)
 
 
+def kante_zwischen(tiefe, von, bis, glatt):
+    """Dasselbe für andere Spots: die längste Tiefenlinie, von einem Punkt bis zu einem anderen."""
+    import contourpy
+    d = np.load(os.path.join(DATEN, 'boden.npz')); z = d['spot'].astype(float); x0, y0 = d['spot_ecke']; k = 9; c = np.cumsum(np.cumsum(np.pad(z, ((k + 1, k), (k + 1, k)), mode='edge'), 0), 1); q = 2 * k + 1; z = (c[q:, q:] - c[:-q, q:] - c[q:, :-q] + c[:-q, :-q]) / q ** 2
+    l = max(contourpy.contour_generator(x0 + np.arange(z.shape[1]), y0 + np.arange(z.shape[0]), z).lines(-tiefe), key=len); a, e = [int(np.argmin(np.hypot(*(l - np.array(p)).T))) for p in (von, bis)]; l = l[a:e] if a < e else l[e:a][::-1]
+    w = np.r_[0, np.cumsum(np.hypot(*np.diff(l, axis=0).T))]; s = np.arange(0, w[-1], SCHRITT); return np.stack([weich(np.interp(s, w, l[:, i]), glatt) for i in (0, 1)], 1)
+
+
 def ablesen(d, linie):
     """d: Felder aus saintleu.laden. Liefert je Punkt der Kante Bruchstelle, Zeit, Höhe, Tiefe, Neigung, Tempo."""
     f0 = np.array([d['E'][1, 0] - d['E'][0, 0], d['N'][1, 0] - d['N'][0, 0]]) / d['dx']; q0 = np.array([d['E'][0, 1] - d['E'][0, 0], d['N'][0, 1] - d['N'][0, 0]]) / d['dx']; o = np.array([d['E'][0, 0], d['N'][0, 0]]); dx = d['dx']
@@ -35,7 +44,7 @@ def ablesen(d, linie):
         r = p - o; i = np.clip(r @ f0 / dx, 0, a.shape[0] - 1.01); j = np.clip(r @ q0 / dx, 0, a.shape[1] - 1.01); m, n = i.astype(int), j.astype(int); u, v = i - m, j - n
         return (a[m, n] * (1 - v) + a[m, n + 1] * v) * (1 - u) + (a[m + 1, n] * (1 - v) + a[m + 1, n + 1] * v) * u
     t = np.gradient(linie, axis=0); t /= np.hypot(*t.T)[:, None]; aussen = np.stack([-t[:, 1], t[:, 0]], 1)     # links der Laufrichtung liegt das offene Wasser
-    weg = np.arange(-40, 160, 1.0); P = linie[:, None] + weg[None, :, None] * aussen[:, None]; b = hol(d['bruch'].astype(float), P) > 0.5
+    weg = np.arange(-40, SPOT['aussen'], 1.0); P = linie[:, None] + weg[None, :, None] * aussen[:, None]; b = hol(d['bruch'].astype(float), P) > 0.5
     # von innen nach außen: die äußerste Stelle, die noch mit dem Bruch an der Kante zusammenhängt (Lücken bis 12 m)
     ab = np.full(len(linie), np.nan)
     for i, r in enumerate(b):
@@ -56,25 +65,61 @@ def ablesen(d, linie):
 # --- Fürs Spiel ---
 # Gemessen am gerechneten Swell sind Tempo, Höhe und Neigung. Von uns gesetzt sind die Grenzen, ab wann eine
 # Sektion im Spiel "zu", "hohl", "steil" oder "weich" heißt, und die Grenzen für das Tempo (3 bis 20 m/s).
-ZU, HOHL, WEICH, KURZ = 13.0, 1.0, 4.6, 12.0          # Tempo m/s, Iribarren-Zahl, Tempo m/s, kürzeste Sektion m
+ZU, WEICH, KURZ = 13.0, 4.6, 12.0                       # Tempo m/s, Tempo m/s, kürzeste Sektion m. Ab wann sie hohl ist, steht je Spot in spots.py
 BLICK, MACHBAR = 50.0, 10.5                            # so weit muss die Welle fahrbar sein, m, und höchstens so schnell brechen, m/s
 PEEL, NETZ = 5.2, 2.0                                  # wie WAVE.peel in src/profile.js, Schritt der Tabelle in m
+
+
+def strecke(r, q, w, vor, gipfel):
+    """Für ein Riff mit mehreren Bruchzonen nebeneinander und einem Strand dahinter: die Strecke, auf der man am längsten auf der
+    größten Welle fährt. Anfangen kann sie, wo die Welle zuerst einschlägt, und hinter jedem Stück, das zu schnell bricht. Schluss ist, wo die Welle nur noch eine
+    auslaufende Schulter ist (Anteil ende der Höhe), wo der Bruch den Strand erreicht oder die nächste Bruchzone entgegenkommt.
+    Los geht es am Rand des Gipfels: Wo die Welle auf der nächsten kurzen Strecke fast gleichzeitig einschlägt (gipfel), startet auch in echt niemand."""
+    n = len(q); dt = np.r_[np.diff(r['zeit']), 0]; schnell = BLICK / np.maximum(vor, 0.1) > MACHBAR; ufer = weich(np.nan_to_num(r['abstand'], nan=99.0), 8) < 12
+    best = (0, 0, 12)
+    z = weich(r['zeit'], 6); spitzen = np.nonzero((z[1:-1] <= z[:-2]) & (z[1:-1] < z[2:]))[0] + 1                       # hier schlägt die Welle zuerst ein
+    for a in np.unique(np.r_[spitzen, np.nonzero(schnell[:-1] & ~schnell[1:])[0] + 1]):
+        if w[a] > SPOT['start']: break
+        H = r['H'][a:]; g = gegen_ab(r['zeit'][a:]); f = np.nonzero((H < SPOT['ende'] * np.maximum.accumulate(H)) | ufer[a:] | g)[0]; e = a + int(f[0]) + 1 if len(f) else n; gut = q[a:e] < ZU; wert = float((r['H'][a:e] * np.maximum(dt[a:e], 0) * gut).sum())
+        if e - a >= 12 and wert > best[0]: best = (wert, int(a), int(e))
+    a, e = best[1:]; rand = np.nonzero(~gipfel[a:max(a + 1, e - 12)])[0]; return a + (int(rand[0]) if len(rand) else 0), e
+
+
+def gegen_ab(zeit):
+    """Wahr, wo der Bruch schon früher ankam als weiter vorn: Da läuft eine andere Bruchzone in die Gegenrichtung."""
+    z = weich(zeit, 6) if len(zeit) > 20 else zeit; return np.maximum.accumulate(z) - z > 0.4
+
+
+def bis_strand(boden, x, y, lauf, weit=200):
+    """Meter von der Bruchstelle bis zum Sand (Boden 0,3 m über Mittelwasser), in Laufrichtung der Welle."""
+    s = np.arange(weit); a = math.radians(lauf); i, j = np.clip((y + s * math.cos(a)).astype(int), 0, boden.shape[0] - 1), np.clip((x + s * math.sin(a)).astype(int), 0, boden.shape[1] - 1); land = np.nonzero(boden[i, j] > 0.3)[0]
+    return int(land[0]) if len(land) else weit
+
+
+def stufen(H, i, j):
+    """Grenzen in einem Stück gleicher Art, in dem die Welle deutlich kleiner wird: Das Spiel kennt je Sektion nur eine Höhe. Geteilt wird,
+    wo zwei feste Höhen am besten passen, bis jedes Stück auf ein Viertel genau stimmt oder zu kurz zum Teilen ist."""
+    m = round(KURZ / NETZ)
+    if j - i < 2 * m or H[i:j].max() < 1.25 * H[i:j].min(): return [i, j]
+    c = min(range(i + m, j - m + 1), key=lambda c: H[i:c].var() * (c - i) + H[c:j].var() * (j - c)); return stufen(H, i, c) + stufen(H, c, j)
 
 
 def fahrt(r):
     """Der fahrbare Teil als Tabelle entlang des Kamms: ab der letzten Strecke, die auf BLICK Metern schneller als MACHBAR bricht."""
     q = np.clip(weich(np.clip(r['quer'], 0, 40), 8), 3, 20); n = len(q); w = np.arange(n) * SCHRITT; kamm = np.r_[0, np.cumsum(np.maximum(np.diff(r['zeit']), 0.02) * 0.5 * (q[:-1] + q[1:]))]; t = np.r_[0, np.cumsum(np.maximum(np.diff(r['zeit']), 0.02))]
-    vor = np.interp(kamm + BLICK, kamm, t) - t; schnell = np.nonzero((BLICK / np.maximum(vor, 0.1) > MACHBAR) & (w < 800))[0]; a = int(schnell[-1]) + 1 if len(schnell) else 0      # Start: von hier an ist jede Strecke zu schaffen
+    vor = np.interp(kamm + BLICK, kamm, t) - t; schnell = np.nonzero((BLICK / np.maximum(vor, 0.1) > MACHBAR) & (w < SPOT['start']))[0]; a = int(schnell[-1]) + 1 if len(schnell) else 0      # Start: von hier an ist jede Strecke zu schaffen
+    if 'ende' in SPOT: a, e = strecke(r, q, w, vor, SPOT['anlauf'] / np.maximum(np.interp(kamm + SPOT['anlauf'], kamm, t) - t, 0.1) > MACHBAR); r = {k: v[:e] for k, v in r.items()}; q = q[:e]
     dt = np.maximum(np.diff(r['zeit'][a:]), 0.02); y = np.r_[0, np.cumsum(dt * 0.5 * (q[a:-1] + q[a + 1:]))]; Y = np.arange(0, y[-1], NETZ); hol = lambda v: np.interp(Y, y, v[a:])
-    v, H, xi = hol(q), hol(r['H']), hol(np.clip(r['iribarren'], 0, 3)); art = np.where(v > ZU, 3, np.where(v < WEICH, 0, np.where(xi > HOHL, 2, 1)))
+    v, H, xi = hol(q), hol(r['H']), hol(np.clip(r['iribarren'], 0, 3)); lippe = H >= SPOT['hohl_ab'] if 'hohl_ab' in SPOT else (xi > SPOT['hohl']) & (v >= WEICH); art = np.where(v > ZU, 3, np.where(lippe, 2, np.where(v < WEICH, 0, 1)))
     grenzen = lambda: np.r_[0, np.nonzero(np.diff(art))[0] + 1, len(art)]
     while len(g := grenzen()) > 2 and (np.diff(g) * NETZ).min() < KURZ:                     # zu kurze Stücke gehen im längeren Nachbarn auf
         i = int(np.argmin(np.diff(g))); L = np.diff(g); j = i - 1 if i and (i == len(L) - 1 or L[i - 1] >= L[i + 1]) else i + 1; art[g[i]:g[i + 1]] = art[g[j]]
-    g = grenzen(); d = np.load(os.path.join(DATEN, 'boden.npz')); her = d['spot_h']; x0, y0 = d['spot_ecke']; E, N = hol(r['ort'][:, 0]), hol(r['ort'][:, 1]); teile = []
+    g = grenzen(); g = g if 'hohl_ab' not in SPOT else np.array(sorted({int(c) for i, j in zip(g[:-1], g[1:]) for c in stufen(H, i, j)})); d = np.load(os.path.join(DATEN, 'boden.npz')); her = d['spot_h']; x0, y0 = d['spot_ecke']; E, N = hol(r['ort'][:, 0]), hol(r['ort'][:, 1]); teile = []
     for i, j in zip(g[:-1], g[1:]):
         u = np.concatenate([her[int(b - y0) - 12:int(b - y0) + 13, int(a_ - x0) - 12:int(a_ - x0) + 13].ravel() for a_, b in zip(E[i:j], N[i:j])]); her_ = [round(float((u == k).mean()), 2) for k in range(3)]
         teile.append(dict(art=['weich', 'steil', 'hohl', 'zu'][art[i]], von=round(i * NETZ), bis=round(j * NETZ), H=round(float(H[i:j].mean()), 2), iribarren=round(float(xi[i:j].mean()), 2), tempo=round(float(v[i:j].mean()), 1), gemessen=her_[0], interpoliert=her_[1], geschaetzt=her_[2]))
-    return dict(k=[round(float(a), 3) for a in PEEL / v], ort=[[round(float(a)), round(float(b))] for a, b in zip(E[::5], N[::5])], lauf=[round(float(a)) for a in hol(r['lauf'])[::5]], teile=teile, dauer=round(float(dt.sum()), 1), laenge=round(float(Y[-1])))
+    nah = {} if 'ende' not in SPOT else dict(strand=[bis_strand(d['spot'], a - x0, b - y0, c) for a, b, c in zip(E[::5], N[::5], hol(r['lauf'])[::5])])
+    return dict(nah, k=[round(float(a), 3) for a in PEEL / v], ort=[[round(float(a)), round(float(b))] for a, b in zip(E[::5], N[::5])], lauf=[round(float(a)) for a in hol(r['lauf'])[::5]], teile=teile, dauer=round(float(dt.sum()), 1), laenge=round(float(Y[-1])))
 
 
 if __name__ == '__main__':
@@ -82,4 +127,4 @@ if __name__ == '__main__':
     for p in sorted(glob.glob(os.path.join(DATEN, sys.argv[1] if len(sys.argv) > 1 else 'swell', '*.npz'))):
         d = saintleu.laden(p); f = fahrt(ablesen(d, l)); swells.append(dict(hoehe=float(d['H0']), periode=int(d['T']), richtung=int(d['richtung']), stand=float(d['stand']), **f))
         print(f"\n{os.path.basename(p)[:-4]}: {f['laenge']} m in {f['dauer']:.0f} s"); [print(f"  {t['von']:4d} bis {t['bis']:3d} m  {t['art']:5s}  {t['H']:.1f} m hoch, Bruch {t['tempo']:4.1f} m/s, Iribarren {t['iribarren']:.2f}, Boden zu {100 * t['gemessen']:.0f} % gemessen, {100 * t['geschaetzt']:.0f} % geschätzt") for t in f['teile']]
-    json.dump(dict(quelle='Meeresboden: Litto3D Réunion 2016 und HOMONIM La Réunion, Shom/IGN, Licence Ouverte 2.0', netz=NETZ, swells=swells), open(os.path.join(DATEN, '..', 'public', 'saint-leu.json'), 'w', encoding='utf8', newline='\n'), ensure_ascii=False, separators=(',', ':'))
+    json.dump(dict(quelle=SPOT['quelle'], netz=NETZ, swells=swells), open(os.path.join(WURZEL, 'public', SPOT['datei'] + '.json'), 'w', encoding='utf8', newline='\n'), ensure_ascii=False, separators=(',', ':'))

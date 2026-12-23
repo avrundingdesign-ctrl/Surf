@@ -28,7 +28,7 @@ import os, sys, time
 os.makedirs('szurf/colab', exist_ok=True); os.makedirs('szurf/daten', exist_ok=True); os.makedirs('szurf/swell', exist_ok=True)
 sys.path.insert(0, os.path.abspath('szurf/colab'))
 ''', 'Ordner anlegen')
-for n, t in (('riff.py', 'Der Swell-Rechner'), ('saintleu.py', 'Der Spot')): zellen.append(dict(cell_type='code', execution_count=None, outputs=[], metadata={}, source=(f'%%writefile szurf/colab/{n}\n' + lies(n)).splitlines(True)))
+for n, t in (('riff.py', 'Der Swell-Rechner'), ('spots.py', 'Die Zahlen je Spot'), ('saintleu.py', 'Der Spot')): zellen.append(dict(cell_type='code', execution_count=None, outputs=[], metadata={}, source=(f'%%writefile szurf/colab/{n}\n' + lies(n)).splitlines(True)))
 code(f"import base64\nn = open('szurf/daten/boden_klein.npz', 'wb').write(base64.b64decode(\'\'\'\n{boden}\n\'\'\'))\nprint('Meeresboden:', n, 'Byte')", 'Meeresboden', True)
 code('''
 import saintleu

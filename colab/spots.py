@@ -1,0 +1,61 @@
+# Welcher Spot gerechnet wird. Vorgabe ist Saint-Leu, für Pipeline vor jeden Aufruf SPOT=pipeline schreiben:
+#   SPOT=pipeline python colab/saintleu.py
+# Eine Umgebungsvariable, weil die Rechnungen in eigenen Prozessen laufen und die sie erben.
+#
+# Alle Längen in Metern. Ost und Nord zählen ab der Ecke (e0, n0) in UTM.
+#   ecke      Mitte des Rechengebiets, wo die Welle zu brechen beginnt
+#   vor, nach, seite, tief   Rechengebiet: vor und hinter der Ecke, zu beiden Seiten, größte Tiefe
+#   fenster   so viel wird aufgehoben: vor der Ecke und zu beiden Seiten
+#   kante     Riffkante als Tiefenlinie: Tiefe, Anfang und Ende (Ost, Nord), Glättung in m. Saint-Leu hat seine eigenen Zahlen in sektionen.py
+#   aussen    so weit vor der Kante wird nach dem Bruch gesucht
+#   start     bis hierher (m entlang der Kante) darf die fahrbare Strecke beginnen, ende = Anteil der Höhe, ab dem sie ausgelaufen ist
+#   anlauf    so viele Meter nach dem Start müssen langsam genug brechen, damit man aus dem Paddeln hineinkommt
+#   fein      Gitter des Swell-Rechners in m
+#   hohl      wann die Welle eine Lippe wirft. Saint-Leu: ab dieser Iribarren-Zahl, wenn sie nicht langsam bricht (gesetzt)
+#   hohl_ab   Pipeline: ab dieser Höhe in m, an neun Querschnitten mit riffwellen.py geeicht. Alle sieben ab 2,2 m überschlagen sich, die beiden
+#             mit 1,8 m auf dem Riff nicht. Die Iribarren-Zahl trennt dort nicht (0,16 mit Lippe, 0,45 ohne)
+#   datei, quelle       Name der Dateien in public/ und Nennung der Quellen
+#   stellen, groessen    Querschnitte und Swells für riffwellen.py. becken: so weit rechnet es hinter der Bruchstelle weiter, in Wassertiefen (sonst 7).
+#             In Pipeline überschlägt sich die Welle im Löser erst 28 bis 51 m dahinter, mit 7 endete das Becken genau dort und die Lippe fehlte
+#   faelle    Höhe draußen, Periode, Richtung (woher), Wasserstand. mitte = die wichtigsten, die zuerst drankommen
+import math, os
+
+WURZEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+SPOTS = {
+    'saint-leu': dict(daten='daten', datei='saint-leu', quelle='Meeresboden: Litto3D Réunion 2016 und HOMONIM La Réunion, Shom/IGN, Licence Ouverte 2.0', hohl=1.0,
+                      ecke=(1850.0, 3650.0), vor=3200, nach=800, seite=1500, tief=150.0, fenster=(900, 900),
+                      faelle=((1.0, 1.8, 2.8), (12, 16), (200, 215, 235), (-0.3, 0.1, 0.5)), mitte=(1.8, 215, 0.1), aussen=160, start=800, fein=5.0,
+                      stellen={'knick': 690, 'mitte': 810, 'innen': 950}, groessen={'klein': (1.0, 16, 215, 0.1), 'mittel': (1.8, 16, 215, 0.1), 'gross': (2.8, 16, 215, 0.1)}),
+    'pipeline': dict(daten='daten/pipeline', datei='pipeline', quelle='Meeresboden: USACE/NOAA Topobathy Lidar Oʻahu 2013 und NOAA NCEI CUDEM 2021', hohl_ab=2.2,
+                     e0=596000, n0=2394000, meridian=-159, ecke=(1880.0, 2110.0), vor=3200, nach=600, seite=1500, tief=150.0, fenster=(900, 900),
+                     faelle=((1.0, 1.4, 1.8), (13, 17), (285, 300, 310), (-0.3, 0.0, 0.3)), mitte=(1.4, 300, 0.0), aussen=200, start=220, ende=0.4, anlauf=20, fein=4.0, becken=13,
+                     kante=dict(tiefe=1.2, von=(1880, 1830), bis=(2230, 2190), glatt=25),
+                     stellen={'spitze': 185, 'mitte': 215, 'innen': 240}, groessen={'klein': (1.0, 17, 300, 0.0), 'mittel': (1.4, 17, 300, 0.0), 'gross': (1.8, 17, 300, 0.0)}),
+}
+NAME = os.environ.get('SPOT', 'saint-leu'); SPOT = SPOTS[NAME]; DATEN = os.path.join(WURZEL, SPOT['daten'])
+
+
+# Umrechnung zwischen Länge/Breite und UTM (Krüger-Reihe, Nordhalbkugel). Saint-Leu hat seine eigene in boden.py
+_a, _f = 6378137.0, 1 / 298.257222101; _n = _f / (2 - _f); _A = _a / (1 + _n) * (1 + _n ** 2 / 4 + _n ** 4 / 64); _e = 2 * math.sqrt(_n) / (1 + _n)
+_AL = (_n / 2 - 2 * _n ** 2 / 3 + 5 * _n ** 3 / 16, 13 * _n ** 2 / 48 - 3 * _n ** 3 / 5, 61 * _n ** 3 / 240)
+_BE = (_n / 2 - 2 * _n ** 2 / 3 + 37 * _n ** 3 / 96, _n ** 2 / 48 + _n ** 3 / 15, 17 * _n ** 3 / 480)
+_DE = (2 * _n - 2 * _n ** 2 / 3 - 2 * _n ** 3, 7 * _n ** 2 / 3 - 8 * _n ** 3 / 5, 56 * _n ** 3 / 15)
+
+
+def nach_utm(lon, lat, s=None):
+    """Grad nach Meter ab der Ecke des Spots."""
+    import numpy as np
+    s = s or SPOT; p, l = np.radians(lat), np.radians(np.asarray(lon) - s['meridian']); t = np.sinh(np.arctanh(np.sin(p)) - _e * np.arctanh(_e * np.sin(p)))
+    xi, et = np.arctan2(t, np.cos(l)), np.arctanh(np.sin(l) / np.sqrt(1 + t * t)); E, N = et, xi
+    for j, c in enumerate(_AL, 1): E = E + c * np.cos(2 * j * xi) * np.sinh(2 * j * et); N = N + c * np.sin(2 * j * xi) * np.cosh(2 * j * et)
+    return 500000 + 0.9996 * _A * E - s['e0'], 0.9996 * _A * N - s['n0']
+
+
+def nach_grad(E, N, s=None):
+    """Meter ab der Ecke des Spots nach Länge und Breite."""
+    import numpy as np
+    s = s or SPOT; et, xi = (np.asarray(E) + s['e0'] - 500000) / (0.9996 * _A), (np.asarray(N) + s['n0']) / (0.9996 * _A); u, v = xi, et
+    for j, c in enumerate(_BE, 1): u = u - c * np.sin(2 * j * xi) * np.cosh(2 * j * et); v = v - c * np.cos(2 * j * xi) * np.sinh(2 * j * et)
+    k = np.arcsin(np.sin(u) / np.cosh(v)); p = k
+    for j, c in enumerate(_DE, 1): p = p + c * np.sin(2 * j * k)
+    return np.degrees(np.arctan2(np.sinh(v), np.cos(u))) + s['meridian'], np.degrees(p)

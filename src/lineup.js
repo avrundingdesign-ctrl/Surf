@@ -11,7 +11,7 @@ import { WAVE } from './wave.js';
 import { clamp, lerp, smooth } from './profile.js';
 
 export const PLAN = {
-  raffung: 7.5,          // so viel weiter kommt man am Riff, wenn keine Welle nah ist
+  raffung: 7.5,          // so viel weiter kommt man am Riff, wenn keine Welle nah ist. Unter 180 m Riff weniger, dort dauert der Rückweg auch in echt nicht lange
   strom: 0.75,           // in der Bruchzone läuft die Strömung zum Kanal, dagegen kommt man langsamer an
   pause: 25,             // zwischen zwei Sets, s
   periode: 12,           // Übungswelle, s
@@ -26,7 +26,7 @@ export class Lineup {
   // warte: Sekunden, bis die erste Welle am Anfang des Riffs bricht
   reset({ seed = 1, warte = 14 } = {}) {
     let a = (seed * 48271 + 11) % 2147483647; this.rand = () => (a = (a * 16807) % 2147483647) / 2147483647; this.rand();
-    const w = this.wave, sw = w.swell; this.periode = sw?.periode ?? PLAN.periode; this.laenge = -w.ende;
+    const w = this.wave, sw = w.swell; this.periode = sw?.periode ?? PLAN.periode; this.laenge = -w.ende; this.raffung = clamp((this.laenge / 60) ** 2, 2, PLAN.raffung);
     this.krumm = (sw ? biegung(sw.ort) : PLAN.biegung * Math.PI / 180) / this.laenge;                                     // rad je Meter Riff
     this.wellen = []; this.naechste = w.time + warte; this.bezug = null; this.planen(); this.nimm(this.wellen[0]);
   }
@@ -49,9 +49,9 @@ export class Lineup {
   // s dieser Welle an der Stelle z
   sVon(welle, z) { const w = this.wave; return Math.min(w.sRoh(z) - WAVE.peel * (welle.t0 - this.bezug.t0) + welle.off - this.bezug.off, z < w.ende - 15 ? -10 : 99); }
 
-  // Ist die Bezugswelle durch, übernimmt die nächste. Gibt zurück, um wie viel sich x dabei verschiebt
-  wechsel(x) {
-    this.planen(); if (x > -25) return 0;
+  // Ist die Bezugswelle durch und ihr Rücken unter dem Brett flach (y, m), übernimmt die nächste. Gibt zurück, um wie viel sich x dabei verschiebt
+  wechsel(x, y = 0) {
+    this.planen(); if (x > -25 || (x > -45 && y > 0.12)) return 0;
     const n = this.wellen[this.wellen.indexOf(this.bezug) + 1], d = this.hinter(n); this.nimm(n); return d;
   }
 
@@ -66,7 +66,7 @@ export class Lineup {
 
   // So viele Meter am Riff zählt ein gepaddelter Meter. Außen herum ist der Bogen länger, innen kürzer
   vorankommen(x, z, e) {
-    const bogen = clamp(1 - this.krumm * clamp(e, -110, 70), 0.6, 1.6), F = lerp(2, PLAN.raffung, smooth(4, 28, Math.abs(z))) * lerp(1, PLAN.strom, smooth(2, 14, e));
+    const bogen = clamp(1 - this.krumm * clamp(e, -110, 70), 0.6, 1.6), F = lerp(2, this.raffung, smooth(4, 28, Math.abs(z))) * lerp(1, PLAN.strom, smooth(2, 14, e));
     return lerp(1, F / bogen, Math.max(this.ruhe(x), 0.6 * smooth(-22, -30, e)));       // draußen heben einen die Wellen nur an
   }
 

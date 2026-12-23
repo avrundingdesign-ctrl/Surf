@@ -1,4 +1,5 @@
-# Swells über dem Boden von Saint-Leu rechnen. Braucht daten/boden.npz (python colab/boden.py).
+# Swells über dem Boden eines Spots rechnen, Vorgabe Saint-Leu. Braucht daten/boden.npz (python colab/boden.py).
+# Für Pipeline SPOT=pipeline davor schreiben, dann gilt daten/pipeline/ (python colab/boden_pipeline.py). Zahlen je Spot in spots.py.
 #   python colab/saintleu.py                alle Fälle aus FAELLE, mehrere gleichzeitig, nach daten/swell/
 #   python colab/saintleu.py 1.8 14 215 0   einzelne Fälle: Höhe m, Periode s, Richtung (woher) in Grad, Wasserstand m
 # Auf der Grafikkarte: colab/szurf_saintleu.ipynb (gebaut mit python colab/bauen_saintleu.py).
@@ -9,13 +10,12 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from riff import rechnen, GPU
+from spots import DATEN, SPOT
 
-DATEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'daten')
-ECKE = (1850.0, 3650.0)                       # Knick der Riffkante, Ost und Nord in Metern ab der Kachelecke
-VOR, NACH, SEITE, TIEF = 3200, 800, 1500, 150.0
-FENSTER = (900, 900)                          # aufgehoben wird: so weit vor den Knick, so weit zu beiden Seiten
-FAELLE = list(itertools.product((1.0, 1.8, 2.8), (12, 16), (200, 215, 235), (-0.3, 0.1, 0.5)))
-FAELLE.sort(key=lambda f: (f[3] != 0.1, f[2] != 215, f[0] != 1.8))      # die wichtigsten zuerst
+ECKE, FENSTER = SPOT['ecke'], SPOT['fenster']
+VOR, NACH, SEITE, TIEF = [SPOT[k] for k in ('vor', 'nach', 'seite', 'tief')]
+FAELLE = list(itertools.product(*SPOT['faelle']))
+FAELLE.sort(key=lambda f: (f[3] != SPOT['mitte'][2], f[2] != SPOT['mitte'][1], f[0] != SPOT['mitte'][0]))      # die wichtigsten zuerst
 
 
 def drehung(richtung):
@@ -59,4 +59,4 @@ if __name__ == '__main__' and '__file__' in globals():
     sys.stdout.reconfigure(encoding='utf8'); ziel = os.path.join(DATEN, 'swell'); os.makedirs(ziel, exist_ok=True); t = time.time(); v = [float(a) for a in sys.argv[1:]]
     faelle = [(v[i], int(v[i + 1]), int(v[i + 2]), v[i + 3]) for i in range(0, len(v), 4)] or FAELLE
     with ProcessPoolExecutor(1 if GPU else min(6, len(faelle))) as ex:
-        for n, a in enumerate(as_completed([ex.submit(lauf, f, ziel, 5.0) for f in faelle]), 1): print(f'{n}/{len(faelle)} nach {(time.time() - t) / 60:.1f} min: {a.result()}', flush=True)
+        for n, a in enumerate(as_completed([ex.submit(lauf, f, ziel, SPOT['fein']) for f in faelle]), 1): print(f'{n}/{len(faelle)} nach {(time.time() - t) / 60:.1f} min: {a.result()}', flush=True)
