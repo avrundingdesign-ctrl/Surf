@@ -56,9 +56,9 @@ export class Paddler {
 
   // Wasseroberfläche an der Stelle x. Nah am Kamm wird u mitgeführt, weil es unter der Lippe zwei Flächen gibt
   flaeche(neu) {
-    const W = this.wave, P = W.P, x = this.x, z = this.z, s = W.sAt(z), mx = W.mixAt(z);
-    if (x > 27 || x < -58) { this.u = null; this.f = { x, y: 0, z, s, u: 0, n: [0, 1, 0], up: [-1, 0, 0], pt: [0, 0, 0], pz: [0, 0, 1], lu: 1, q: WAVE.c, white: 0, mx }; return; }
-    if (neu || this.u === null || x > 13 || x < -11) this.u = x > 13 ? this.suche(x, s, mx, 3, P.uFace) : x < -11 ? this.suche(x, s, mx, P.uTip, P.nu - 4) : this.oben(x, s, mx);
+    const W = this.wave, P = W.P, L = W.L, x = this.x, z = this.z, s = W.sAt(z), mx = W.mixAt(z);
+    if (x > 27 * L || x < -58 * L) { this.u = null; this.f = { x, y: 0, z, s, u: 0, n: [0, 1, 0], up: [-1, 0, 0], pt: [0, 0, 0], pz: [0, 0, 1], lu: 1, q: WAVE.c, white: 0, mx }; return; }
+    if (neu || this.u === null || x > 13 * L || x < -11 * L) this.u = x > 13 * L ? this.suche(x, s, mx, 3, P.uFace) : x < -11 * L ? this.suche(x, s, mx, P.uTip, P.nu - 4) : this.oben(x, s, mx);
     this.f = W.frame(this.u, z);
   }
   // so viel Schaum liegt hier auf dem Wasser, 0 bis 1 (Tabelle A, wie im Shader)
@@ -81,7 +81,7 @@ export class Paddler {
 
   // Fürs Bild: Das Brett liegt auf seiner ganzen Länge auf und nicht nur auf einem Punkt. So kippt es weich über die Kante statt in einem Bild von senkrecht auf flach
   auflage() {
-    const f = this.f, W = this.wave, frei = { n: f.n, h: this.h, heb: 0 }, k = this.u === null ? 0 : smooth(10, 7, Math.abs(f.x)) * (1 - smooth(0, 0.7, this.tief)); if (k <= 0) return frei;
+    const f = this.f, W = this.wave, frei = { n: f.n, h: this.h, heb: 0 }, k = this.u === null ? 0 : smooth(10 * W.L, 7 * W.L, Math.abs(f.x)) * (1 - smooth(0, 0.7, this.tief)); if (k <= 0) return frei;
     const weit = this.board.length * 0.42, ende = (d) => { let u = this.u, l = 0, p = [f.x, f.y]; const o = [0, 0]; for (let i = 0; i < 90 && l < weit; i++) { u += d; if (u < 3 || u > W.P.nu - 5) break; W.profile(u, f.s, f.mx, o); const e = Math.hypot(o[0] - p[0], o[1] - p[1]), t = Math.min(1, (weit - l) / (e || 1)); p = [lerp(p[0], o[0], t), lerp(p[1], o[1], t)]; l += e; } return p; };
     const a = ende(-1), b = ende(1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, q = k * Math.abs(Math.cos(this.psi)), up = norm([lerp(f.up[0], (b[0] - a[0]) / l, q), lerp(f.up[1], (b[1] - a[1]) / l, q), 0]), n = norm(cross(up, f.pz)), c = Math.cos(this.psi);
     return { n, h: tangent([-up[0] * c, -up[1] * c, Math.sin(this.psi)], n), heb: q * Math.max(0, ((a[0] + b[0]) / 2 - f.x) * n[0] + ((a[1] + b[1]) / 2 - f.y) * n[1]) };       // heb: in einer Mulde liegt es nur vorn und hinten auf
@@ -129,7 +129,7 @@ export class Paddler {
 
     // Gleiten: die Welle hat das Brett
     // Entweder läuft es schnell genug durchs Wasser, oder es ist oben auf der Wand so schnell wie die Welle selbst
-    const wand = f.y > 0.3 && f.x > -1.8 && h[0] > 0.15 && f.up[1] > 0.22; this.gleitet = wand && this.sitz < 0.2 && (w > Math.max(3.2 * k, 0.97 * gleit) || this.v[0] > -0.5);
+    const wand = f.y > 0.3 && f.x > -1.8 * this.wave.L && h[0] > 0.15 && f.up[1] > 0.22; this.gleitet = wand && this.sitz < 0.2 && (w > Math.max(3.2 * k, 0.97 * gleit) || this.v[0] > -0.5);
     this.gleitT = this.gleitet ? this.gleitT + dt : 0;
     // Je steiler die Wand und je gerader hinunter, desto schneller taucht die Nase ein
     const steil = Math.max(0, f.up[1]), gerade = Math.max(0, -dot(h, f.up));
@@ -151,12 +151,12 @@ export class Paddler {
     this.tief = clamp(this.tief + (this.weg ? -dt / 0.5 : dt / (PADDEL.tauchzeit * (this.rolle ? 1.45 : 1)))); this.sitz = 0; this.gleitet = false; this.kopf = 0;
     const b = Math.exp(-dt * (this.rolle ? 1.6 : 0.45)), [gx, gz] = this.vg; this.v = [gx * b - WAVE.c, 0, gz * b]; this.w = Math.hypot(gx, gz);
     if (this.weg && this.tief <= 0) { this.zustand = 'liegen'; this.sperre = 0.45; this.flaeche(true); }
-    else if (this.tief < 0.4 && this.f.s > -4.5 && this.f.y > 0.8 && this.x > -1.2 && this.x < 1.6) { this.melde('Mit der Lippe über die Kante', true); this.reissen(2.4); }
+    else if (this.tief < 0.4 && this.f.s > -4.5 && this.f.y > 0.8 && this.x > -1.2 * this.wave.L && this.x < 1.6 * this.wave.L) { this.melde('Mit der Lippe über die Kante', true); this.reissen(2.4); }
   }
 
   // Trifft einen der Schaum, zählt nur, wie tief man gerade ist
   schaum(dt) {
-    const f = this.f, s = f.s, drin = this.x > -4 && this.x < 12 && this.wave.whiteAt(s, this.x, this.wave.P.uFace, f.mx) > 0.25;
+    const f = this.f, s = f.s, L = this.wave.L, drin = this.x > -4 * L && this.x < 12 * L && this.wave.whiteAt(s, this.x, this.wave.P.uFace, f.mx) > 0.25;
     if (!drin) { if (this.imSchaum && this.x < 0) { this.imSchaum = false; if (this.getaucht) this.event = { type: this.rolle ? 'turtle' : 'duck', t: this.time }; } this.griff = Math.min(1, this.griff + dt / 3); return; }
     const halt = this.schutz * smooth(0.3, 0.8, this.tief);
     if (!this.imSchaum) { this.imSchaum = true; this.getaucht = halt > 0.5; }
@@ -174,18 +174,18 @@ export class Paddler {
     this.treffer++; if (vorn) { this.armZ = Math.max(this.armZ, 0.55); this.zug = 0; this.nass = Math.max(this.nass, wucht); this.spritzer = wucht; this.sagt('klatsch'); }
   }
   // Hier zählt die Windsee, weiter vorn an der Wand und im Weißwasser zählt die große Welle
-  get frei() { return !this.gleitet && this.zustand !== 'unten' && this.f.y < 0.5 && (this.x > 14 || this.x < -9); }
+  get frei() { return !this.gleitet && this.zustand !== 'unten' && this.f.y < 0.5 && (this.x > 14 * this.wave.L || this.x < -9 * this.wave.L); }
   // Laufen die Kabbelwellen gegen einen oder von der Seite? Von hinten schieben sie nur an
   get vonVorn() { const [dx, dz] = this.wave.wind.richtung; return Math.cos(this.psi) * dx + Math.sin(this.psi) * dz < 0.35; }
   // Kommt in so vielen Sekunden ein brechender Kamm?
   kabbel(t) { const w = this.wave.wind; return this.frei && w.form > 0.5 && this.vonVorn && w.kamm(this.muster[0] + this.vg[0] * t, this.muster[1] + this.vg[1] * t, t) > 0; }
   sagt(type) { if (!this.event || this.time - this.event.t > 1.6) this.event = { type, t: this.time }; }
 
-  reissen(t) { Object.assign(this, { zustand: 'unten', untenT: t, sitz: 0, gleitet: false, gleitT: 0, kopf: 0, wunsch: 0, zug: 0, dreh: 0, imSchaum: false, getaucht: false }); }
+  reissen(t) { Object.assign(this, { zustand: 'unten', untenT: t * this.wave.Z, sitz: 0, gleitet: false, gleitT: 0, kopf: 0, wunsch: 0, zug: 0, dreh: 0, imSchaum: false, getaucht: false }); }
   wirbel(dt) {
-    this.untenT -= dt; this.tief = Math.min(1, this.tief + dt / 0.3); this.w = 0; const nah = Math.abs(this.x) < 9;
+    this.untenT -= dt; this.tief = Math.min(1, this.tief + dt / 0.3); this.w = 0; const L = this.wave.L, nah = Math.abs(this.x) < 9 * L;
     if (nah) this.schieben(dt, 1); else { this.v[0] += (-WAVE.c - this.v[0]) * (1 - Math.exp(-dt * 3)); this.v[2] *= Math.exp(-dt * 3); this.griff = Math.min(1, this.griff + dt / 3); }
-    this.v[1] = 0; if (this.untenT < 0 && this.x < -5) { this.tauchT = 9; this.weg = true; this.zustand = 'tauchen'; this.armZ = 1.6; }        // auftauchen und erst einmal Luft holen
+    this.v[1] = 0; if (this.untenT < 0 && this.x < -5 * L) { this.tauchT = 9; this.weg = true; this.zustand = 'tauchen'; this.armZ = 1.6; }        // auftauchen und erst einmal Luft holen
   }
 
   bewegen(dt) {
@@ -200,7 +200,7 @@ export class Paddler {
     // Gerafftes Vorankommen am Riff. Der Abstand zur Bruchlinie ändert sich dabei nicht
     const mehr = (L.vorankommen(this.x, this.z, e) - 1) * dz; if (mehr && !unter) { const s0 = W.sRoh(this.z); this.z = clamp(this.z + mehr, W.ende - 72, 30); this.x -= L.jeS * (W.sRoh(this.z) - s0); }
     if (unter) { this.u = null; this.flaeche(true); return; }
-    this.flaeche(false); const q = this.f; if (this.u !== null && Math.abs(this.x) < 13) this.x = q.x;                          // nah am Kamm gibt die Fläche den Ort vor
+    this.flaeche(false); const q = this.f; if (this.u !== null && Math.abs(this.x) < 13 * W.L) this.x = q.x;                          // nah am Kamm gibt die Fläche den Ort vor
     const vn = dot(this.v, q.n) - dot(q.pt, q.n); this.v = add(this.v, q.n, -vn);
   }
 

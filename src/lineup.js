@@ -26,7 +26,7 @@ export class Lineup {
   // warte: Sekunden, bis die erste Welle am Anfang des Riffs bricht
   reset({ seed = 1, warte = 14 } = {}) {
     let a = (seed * 48271 + 11) % 2147483647; this.rand = () => (a = (a * 16807) % 2147483647) / 2147483647; this.rand();
-    const w = this.wave, sw = w.swell; this.periode = sw?.periode ?? PLAN.periode; this.laenge = -w.ende; this.raffung = clamp((this.laenge / 60) ** 2, 2, PLAN.raffung);
+    const w = this.wave, sw = w.swell; this.periode = sw?.periode ?? PLAN.periode * w.Z; this.laenge = -w.ende; this.raffung = clamp((this.laenge / 60) ** 2, 2, PLAN.raffung) * w.L;                      // die große Welle bricht weiter draußen und kommt schneller, ohne mehr Raffung käme man kaum zurück
     this.krumm = (sw ? biegung(sw.ort) : PLAN.biegung * Math.PI / 180) / this.laenge;                                     // rad je Meter Riff
     this.wellen = []; this.naechste = w.time + warte; this.bezug = null; this.planen(); this.nimm(this.wellen[0]);
   }
@@ -51,23 +51,23 @@ export class Lineup {
 
   // Ist die Bezugswelle durch und ihr Rücken unter dem Brett flach (y, m), übernimmt die nächste. Gibt zurück, um wie viel sich x dabei verschiebt
   wechsel(x, y = 0) {
-    this.planen(); if (x > -25 || (x > -45 && y > 0.12)) return 0;
+    const L = this.wave.L; this.planen(); if (x > -25 * L || (x > -45 * L && y > 0.12)) return 0;
     const n = this.wellen[this.wellen.indexOf(this.bezug) + 1], d = this.hinter(n); this.nimm(n); return d;
   }
 
   // Hier wartet man am besten: von dort erreicht einen die Welle kurz vor dem Brechen. Kleine Wellen steilen später auf, dafür schneller
-  eStart(T) { return -this.jeS * (T.start + 1.5) - 4 * Math.max(0, 8 - WAVE.c); }
+  eStart(T) { return -this.jeS * (T.start + 1.5) * this.wave.Z - 4 * Math.max(0, 8 - WAVE.c); }
 
   eAt(x, z) { return x + this.jeS * (this.wave.sRoh(z) - this.bezug.off); }
   xAt(e, z) { return e - this.jeS * (this.wave.sRoh(z) - this.bezug.off); }
 
   // 1 = keine Welle in der Nähe, 0 = gleich da
-  ruhe(x) { let r = 1; for (const w of this.wellen) { const d = x + this.hinter(w); r = Math.min(r, d > 0 ? smooth(24, 50, d) : smooth(-7, -17, d)); } return r; }
+  ruhe(x) { const { L, Z } = this.wave; let r = 1; for (const w of this.wellen) { const d = x + this.hinter(w); r = Math.min(r, d > 0 ? smooth(24 * Z, 50 * Z, d) : smooth(-7 * L, -17 * L, d)); } return r; }
 
   // So viele Meter am Riff zählt ein gepaddelter Meter. Außen herum ist der Bogen länger, innen kürzer
   vorankommen(x, z, e) {
-    const bogen = clamp(1 - this.krumm * clamp(e, -110, 70), 0.6, 1.6), F = lerp(2, this.raffung, smooth(4, 28, Math.abs(z))) * lerp(1, PLAN.strom, smooth(2, 14, e));
-    return lerp(1, F / bogen, Math.max(this.ruhe(x), 0.6 * smooth(-22, -30, e)));       // draußen heben einen die Wellen nur an
+    const L = this.wave.L, bogen = clamp(1 - this.krumm * clamp(e, -110, 70), 0.6, 1.6), F = lerp(2, this.raffung, smooth(4, 28, Math.abs(z))) * lerp(1, PLAN.strom, smooth(2 * L, 14 * L, e));
+    return lerp(1, F / bogen, Math.max(this.ruhe(x), 0.6 * smooth(-22 * L, -30 * L, e)));       // draußen heben einen die Wellen nur an
   }
 
   // Die Welle, die als nächste bei x ankommt

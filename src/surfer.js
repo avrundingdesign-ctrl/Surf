@@ -12,6 +12,10 @@ export const TUNE = {
   rebound: 9.5,        // Rückstoß vom Weißwasser am Ende des Cutbacks, m/s²
   stall: 2.2, stallW: [4, 6],   // Strg + S: so viel stärker bremst das Heck als bei S allein, und von welchem Tempo an es nachlässt, m/s
   stallS: [-3, -7], stallV: 0.4, // kurz vor dem Einschlag wird daraus die sanfte Bremse von S, m, und zwar umso früher, je schneller er näher kommt, s: so rutscht man in die Tube hinein und nicht daran vorbei
+  // Ab hier nur, wo die Stufe „bremse" hat: Die sanfte Bremse vor der Lippe ist nur zum Hineinrutschen da. Wer weiter hält, wird langsamer als die Welle
+  uhr: [-3, -1], zuLang: [0.3, 1.1], loslassen: 0.5,   // [Gefühl] die Uhr läuft, sobald die Lippe da ist, m. So lange gehalten greift die Bremse wieder voll, s. So schnell ist das nach dem Loslassen vergessen, s
+  stallB: [3, 5], stallH: [0.65, 0.4],                  // draußen statt stallW: beißt bis zu kleinerem Tempo, m/s, aber nur unten an der Wand, oben schöbe das Wasser einen sonst hinten über den Kamm
+  schluck: 1.0,        // [Gefühl] wer im Schaum noch bremst, fliegt nach so vielen Sekunden
   kabbel: 3.0,         // [Gefühl] so viel bremst eine Wand mit Kabbelwellen, m/s² je Meter bei 8 m/s
   drive: 2.8,          // Schub, wenn man geduckt durch den steilen Teil abfährt, m/s²
   hocke: [0.9, 1.8],   // so lange bringt die Hocke Tempo, s. Wer nur unten bleibt, pumpt nicht
@@ -40,7 +44,7 @@ export class Surfer {
   reset() {
     const w = this.wave;
     this.u = lerp(w.P.uFace, w.P.uCrest, 0.62);
-    this.z = w.zAt(-this.T.start);
+    this.z = w.zAt(-this.T.start * w.Z);
     const f = w.frame(this.u, this.z);
     this.f = f;
     this.p = [f.x, f.y, this.z];
@@ -58,7 +62,7 @@ export class Surfer {
     this.nb = [...f.n]; this.spin = 0; this.yawV = 0; this.hold = 0; this.commit = 0; this.want = 0; this.late = 0; this.grace = 0; this.apex = 0;
     this.tube = 0; this.tubeOut = 0; this.roof = Infinity; this.headHit = 0; this.inTube = false;
     this.airs = 0; this.tubeBest = 0; this.airBest = 0; this.event = null; this.hf = 0.6; this.climb = 0;
-    this.skid = 0; this.skidT = 0; this.skidMax = 0; this.slides = 0; this.tap = 0; this.arm = 0; this.cock = 0; this.push = 0; this.over = 0; this.rest = null; this.ruhe = 0; this.schwer = 0; this.netto = 0; this.naeher = 0; this.lahmT = 0; this.hintenT = 0;
+    this.skid = 0; this.skidT = 0; this.skidMax = 0; this.slides = 0; this.tap = 0; this.arm = 0; this.cock = 0; this.push = 0; this.over = 0; this.rest = null; this.ruhe = 0; this.schwer = 0; this.netto = 0; this.naeher = 0; this.haltT = 0; this.gebremst = 9; this.lahmT = 0; this.hintenT = 0;
   }
 
   // Pop-up: übernimmt Ort, Tempo und Richtung vom liegenden Surfer. Er kommt aus der Hocke hoch
@@ -129,7 +133,11 @@ export class Surfer {
     else { this.tap = Math.max(0, this.tap - dt); if (!input.crouch) this.arm += dt; }
     // Strg + S: Gewicht ganz aufs hintere Bein, die Nase kommt hoch, das Heck sinkt ein und bremst
     this.stall += ((input.back && input.crouch && !(this.tap > 0) ? 1 : 0) - this.stall) * (1 - Math.exp(-dt / 0.14));
-    const hart = this.stall * (this.dir > 0 ? smooth(...TUNE.stallS, f.s + TUNE.stallV * Math.max(0, this.naeher)) : 1);
+    const draussen = this.dir > 0 ? smooth(...TUNE.stallS, f.s + TUNE.stallV * Math.max(0, this.naeher)) : 1;
+    // Unter der Lippe zählt, wie lange er schon hält: kurz antippen dosiert, dauernd halten lässt die Tube über ihn weglaufen
+    this.haltT = this.stall > 0.5 ? Math.min(TUNE.zuLang[1], this.haltT + dt * (this.dir > 0 ? smooth(...TUNE.uhr, f.s) : 0)) : Math.max(0, this.haltT - dt * TUNE.zuLang[1] / TUNE.loslassen);
+    this.gebremst = this.stall > 0.5 ? 0 : this.gebremst + dt;
+    const zuLang = (L.bremse ?? 0) * smooth(...TUNE.zuLang, this.haltT) * (1 - draussen), hart = this.stall * Math.max(draussen, zuLang);
     // Nur wer das Gewicht vorn hat, wird in der Hocke schneller, und nur beim Pumpen: dauernd Strg halten bringt nichts
     const duck = this.crouch * (1 - this.stall) * smooth(TUNE.hocke[1], TUNE.hocke[0], this.hold);
     steer *= 1 - away * (1 - smooth(0.15, 0.6, this.weight) * (this.tap > 0 ? 1 : 1 - smooth(0.3, 0.7, this.crouch)));
@@ -168,7 +176,7 @@ export class Surfer {
     const slow = 1.6 * Math.exp(-((w / T.slowV) ** 2));                   // unter Gleittempo säuft das Board ab
     let D = T.drag * dragRatio(T, w) * w * w * lerp(1, TUNE.crouchDrag, duck)
       + T.turnDrag * (this.side * this.side) / Math.max(w * w, 75) + slow
-      + T.stall * this.weight * lerp((1 - 0.85 * Math.min(1, Math.abs(this.lean) * 1.6)) * smooth(4.5, 7.5, w), TUNE.stall * smooth(...TUNE.stallW, w), hart) * lerp(1, smooth(1.0, -2.0, f.s), this.dir > 0 ? 1 : 0)      // im S-Turn bremst es kaum, beim Stallen auch mit A und D voll
+      + T.stall * this.weight * lerp((1 - 0.85 * Math.min(1, Math.abs(this.lean) * 1.6)) * smooth(4.5, 7.5, w), TUNE.stall * lerp(smooth(...TUNE.stallW, w), smooth(...TUNE.stallB, w), (L.bremse ?? 0) * draussen * smooth(...TUNE.stallH, hf)), hart) * Math.max(lerp(1, smooth(1.0, -2.0, f.s), this.dir > 0 ? 1 : 0), zuLang)      // im S-Turn bremst es kaum, beim Stallen auch mit A und D voll
       + TUNE.flach * unten * (input.steer * this.dir < -0.05 ? 1 - Math.min(1, Math.abs(this.lean) * 1.6) : 1) * smooth(3, 5, w)      // wer zurück in die Wand dreht, nimmt die Fahrt mit
       + this.schwer * smooth(3, 7, w) + TUNE.kante * (kipp / dt) ** 2 * (1 - this.weight)
       + f.white * (2.2 + 0.05 * w * w);
@@ -288,9 +296,9 @@ export class Surfer {
   barrel(dt) {
     const f = this.f, W = this.wave;
     let roof = Infinity;
-    if (f.s > -3.5 && f.s < 14 && f.n[1] > 0) roof = W.ceiling(f.x + f.n[0] * 0.25, f.s, f.mx);
+    if (f.s > -3.5 && f.s < 14 * W.Z && f.n[1] > 0) roof = W.ceiling(f.x + f.n[0] * 0.25, f.s, f.mx);
     this.roof = roof;
-    const inside = roof < 5 && f.white < 0.5 && f.y < roof - 0.4;
+    const inside = roof < 5 * W.L && f.white < 0.5 && f.y < roof - 0.4;
     if (inside) { this.tube += dt; this.tubeOut = 0; this.inTube = this.tube > 0.25; }
     else if (this.tube > 0 && (this.tubeOut += dt) > 0.35) {
       if (this.tube > 0.6) { this.tubeBest = Math.max(this.tubeBest, this.tube); this.event = { type: 'tube', t: this.time, dur: this.tube }; }
@@ -356,26 +364,31 @@ export class Surfer {
   }
 
   check(dt) {
-    const f = this.f;
+    const f = this.f, { L, Z } = this.wave;                             // im Riesenswell liegen alle Grenzen weiter
     this.foamT = clamp(this.foamT + (f.white > 0.45 && !this.grace && !this.air ? dt : -dt * 0.8), 0, 9);
-    this.slowT = f.x > 3 && this.w < this.T.sinkV && this.v[2] > -2.0 ? this.slowT + dt : Math.max(0, this.slowT - dt);
+    this.slowT = f.x > 3 * L && this.w < this.T.sinkV && this.v[2] > -2.0 ? this.slowT + dt : Math.max(0, this.slowT - dt);
     if (this.stufe.echt) {
       // Die Tube schützt nur, wer sich darin duckt
       this.lahmT = !this.air && !(this.inTube && this.crouch > 0.5) && this.dir > 0 && f.s > -1.5 && f.s < 6 && this.w < TUNE.lahm * this.T.slowV / BASE.slowV && this.hf < 0.35 ? this.lahmT + dt : 0;
       this.hintenT = !this.air && !this.grace && this.u > this.wave.P.uCrest + 10 && f.x < -1 && f.s < 0 ? this.hintenT + dt : 0;
     }
+    if (this.stufe.bremse && this.stall > 0.5 && f.white > 0.45 && !this.grace && !this.air) this.foamT += dt * (2 / TUNE.schluck - 1);
     if (this.foamT > 2.0) this.fall('Vom Weißwasser geholt');
     else if (this.lahmT > TUNE.lahmT) this.fall('Zu langsam, die Lippe erwischt dich');
     else if (this.hintenT > TUNE.hinten) this.fall('Hinten von der Welle gefallen', true);
-    else if (f.s > 16) this.fall('Die Welle ist ohne dich weiter');
+    else if (f.s > 16 * Z) this.fall('Die Welle ist ohne dich weiter');
     else if (f.s > 0.2 && f.white < 0.3 && this.u > this.wave.P.uCrest + 25 && !this.air) this.fall('Mit der Lippe über die Kante');
-    else if (this.p[0] < -7) this.fall('Hinten von der Welle gefallen', true);
-    else if (this.p[0] > 11 + 3 * (this.grace > 0)) this.fall(f.s < -18 ? 'Zu weit auf die flache Schulter gefahren' : 'Zu weit vor die Welle gefahren', true);
+    else if (this.p[0] < -7 * L) this.fall('Hinten von der Welle gefallen', true);
+    else if (this.p[0] > 11 * L + 3 * (this.grace > 0)) this.fall(f.s < -18 * Z ? 'Zu weit auf die flache Schulter gefahren' : 'Zu weit vor die Welle gefahren', true);
     else if (this.slowT > 2.5) this.fall('Zu langsam, das Board säuft ab', true);
   }
 
   // sanft: die Welle ist nur weg, gestürzt ist niemand
-  fall(reason, sanft = false) { if (this.status === 'ride') { this.status = 'wipeout'; this.reason = reason; this.sanft = sanft; } }
+  fall(reason, sanft = false) {
+    if (this.status !== 'ride') return;
+    if (this.stufe.bremse && !sanft && !this.air && this.gebremst < 0.8 && this.f.s > 1) reason = 'Zu lange gebremst, die Tube hat dich verschluckt';
+    this.status = 'wipeout'; this.reason = reason; this.sanft = sanft;
+  }
 
   // Tempo über Grund, wie es eine GPS-Uhr zeigt. Die Anzeige im Spiel nimmt das Tempo im Wasser (w)
   get kmh() { return Math.hypot(this.v[0] + WAVE.c, this.v[2]) * 3.6; }

@@ -1,0 +1,79 @@
+// Wertung wie im Wettkampf: Jede Welle bekommt 0 bis 10 Punkte, von einer Runde zählen die zwei besten (höchstens 20).
+// Schaut nur zu und ändert nichts an der Fahrt. Ohne Bild, damit die Tests dieselbe Rechnung benutzen.
+//
+// Aus echten Regeln: die zwei besten Wellen, schwierige Manöver zählen mehr, Abwechslung auch, und wer dabei stürzt,
+// bekommt das letzte Manöver nicht. Angepasst nach Augenmaß: alle Punktwerte unten.
+import { clamp, smooth } from './profile.js';
+
+export const WERT = {
+  tube: (e) => 1.0 + 1.15 * Math.min(e.dur, 6),
+  air: (e) => 2.4 + 0.9 * Math.min(e.deg / 180, 3) + clamp((e.height ?? 0) / 1.5) + 0.6 * clamp(e.dur - 0.5),
+  cutback: (e) => 1.9 + 0.7 * smooth(6.5, 10, e.w),
+  slide: (e) => 1.1 + 0.9 * clamp((e.deg - 20) / 60),
+  turn: (e) => 0.5 + 0.8 * smooth(8, 16, e.druck),
+};
+export const REGEL = {
+  rang: 0.7,             // das zweitbeste Manöver zählt so viel, das drittbeste davon wieder so viel, ...
+  gleich: 0.7,           // und noch einmal so viel weniger, wenn es dasselbe schon gab
+  kurz: 1.5,             // wer früher wieder im Wasser liegt, hatte keine Welle, s
+  halt: 1.0,             // so lange muss man nach einem Manöver noch stehen, s
+  oben: 0.6, turnMin: 8, // ein Turn zählt ab dieser Höhe auf der Wand und diesem Druck, m/s²
+};
+const STUFE = [[8, 'überragend'], [6, 'sehr gut'], [4, 'gut'], [2, 'ordentlich'], [0, 'schwach']];
+export const wort = (note) => STUFE.find(([ab]) => note >= ab)[1];
+export const zahl = (x) => x.toFixed(1).replace('.', ',');
+
+// manoever: [{ art, wert }], zeit in s, tempo im Mittel in m/s
+export function note(manoever, zeit, tempo) {
+  const da = {}; let summe = 1.2 * Math.min(1, zeit / 10) * smooth(5, 8.5, tempo);
+  [...manoever].sort((a, b) => b.wert - a.wert).forEach((m, i) => { summe += m.wert * REGEL.rang ** i * REGEL.gleich ** (da[m.art] ?? 0); da[m.art] = (da[m.art] ?? 0) + 1; });
+  return Math.round(Math.min(10, 10.6 * (1 - Math.exp(-((summe / 7) ** 1.25)))) * 10) / 10;
+}
+
+export class Wertung {
+  constructor() { this.neu(); }
+  // neue Runde: andere Stufe oder zurück im Menü
+  neu() { this.wellen = []; this.lauf = null; }
+
+  beginn(s) { this.lauf = { manoever: [], ereignis: s.event, weg: 0, tempo: 0, n: 0, oben: null }; }
+  // nach jedem Schritt der Fahrt. Gibt das Manöver zurück, wenn gerade eins fertig geworden ist
+  step(s) {
+    const L = this.lauf; if (!L) return null; let neu = null; L.tempo += s.w; L.n++;
+    const dazu = (art, e) => { neu = { ...e, art, t: s.time, wert: WERT[art](e) }; L.manoever.push(neu); };
+    if (s.event && s.event !== L.ereignis) { L.ereignis = s.event; dazu(s.event.type, { ...s.event, w: s.w }); }
+    // Turn oben an der Wand: hoch, mit Druck herum, wieder runter
+    if (s.air || s.dir < 0) L.oben = null;
+    else if (s.hf > REGEL.oben) L.oben = Math.max(L.oben ?? 0, Math.abs(s.side));
+    else if (L.oben !== null) { if (L.oben >= REGEL.turnMin && s.climb < -0.5) dazu('turn', { druck: L.oben }); L.oben = null; }
+    return neu;
+  }
+  // sturz: Was in der letzten Sekunde kam, ist nicht gestanden und zählt nicht
+  ende(s, { grund = '', sturz = false } = {}) {
+    const L = this.lauf; this.lauf = null; if (!L || s.time < REGEL.kurz) return null;
+    const m = sturz ? L.manoever.filter((e) => e.t <= s.time - REGEL.halt) : L.manoever, w = { nr: this.wellen.length + 1, note: note(m, s.time, L.tempo / Math.max(1, L.n)), zeit: s.time, grund, sturz, manoever: m, tube: Math.max(0, ...m.filter((e) => e.art === 'tube').map((e) => e.dur)) };
+    this.wellen.push(w); return w;
+  }
+  get beste() { return [...this.wellen].sort((a, b) => b.note - a.note).slice(0, 2); }
+  get zwei() { return Math.round(this.beste.reduce((a, w) => a + w.note, 0) * 10) / 10; }
+}
+
+// „Tube 6,0 s, 2 Cutbacks, 5 Turns, 49 Sekunden"
+const NAMEN = { cutback: ['Cutback', 'Cutbacks'], air: ['Air', 'Airs'], slide: ['Tailslide', 'Tailslides'], turn: ['Turn', 'Turns'] };
+export function liste(w) {
+  const o = w.tube ? [`Tube ${zahl(w.tube)} s`] : [];
+  for (const [art, [eins, viele]] of Object.entries(NAMEN)) { const n = w.manoever.filter((m) => m.art === art).length; if (n) o.push(`${n} ${n === 1 ? eins : viele}`); }
+  return [...o, `${Math.round(w.zeit)} Sekunden`].join(', ');
+}
+
+// Rekorde je Spot und Stufe. lager: etwas mit getItem und setItem, im Browser localStorage
+const FELDER = ['welle', 'zwei', 'tube'], SCHLUESSEL = 'szurf.rekorde';
+export class Rekorde {
+  constructor(lager) { this.lager = lager; let d; try { d = JSON.parse(lager.getItem(SCHLUESSEL)); } catch { /* gesperrter Speicher oder kaputter Eintrag: von vorn */ } this.alle = d && typeof d === 'object' && !Array.isArray(d) ? d : {}; }
+  lies(ort, stufe) { const r = this.alle[`${ort}|${stufe}`]; return r && FELDER.every((f) => Number.isFinite(r[f])) ? r : null; }
+  // Gibt zurück, welche Werte einen alten Rekord geschlagen haben. Der allererste Eintrag ist noch keiner
+  melde(ort, stufe, neu) {
+    const alt = this.lies(ort, stufe), besser = alt ? FELDER.filter((f) => neu[f] > alt[f]) : [];
+    if (!alt || besser.length) { this.alle[`${ort}|${stufe}`] = Object.fromEntries(FELDER.map((f) => [f, Math.max(neu[f], alt?.[f] ?? 0)])); try { this.lager.setItem(SCHLUESSEL, JSON.stringify(this.alle)); } catch { /* siehe oben */ } }
+    return besser.filter((f) => alt[f] > 0);
+  }
+}

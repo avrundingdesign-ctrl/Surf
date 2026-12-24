@@ -1,28 +1,35 @@
 import * as THREE from 'three';
 import { Wave, SEC_N } from './wave.js';
-import { buildProfile, readSim } from './profile.js';
+import { RIESIG, buildProfile, hoeher, massstab, readSim, tempoZu } from './profile.js';
 import { Surfer } from './surfer.js';
 import { Autopilot, PaddelPilot } from './autopilot.js';
 import { Ablauf } from './ablauf.js';
 import { Rig } from './rig.js';
-import { Input, lockKeys } from './input.js';
+import { Input, lockKeys, beschrifte, HOCKE_NAME } from './input.js';
 import { Sound } from './audio.js';
 import { rippleTexture, foamTexture } from './textures.js';
 import { createSky, SUN } from './sky.js';
 import { createWater, createNachbarn } from './water.js';
 import { createBoard } from './board.js';
 import { BoardMenu, StufenMenu } from './boardmenu.js';
-import { STUFEN } from './stufen.js';
+import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
 import { clamp, TYPES, WAVE } from './profile.js';
-import { ladeSpot, sonneZurWelle, spotMenue } from './spot.js';
+import { ladeSpot, sonneZurWelle, spotHoehe, spotMenue, wellentempo } from './spot.js';
 import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
-import { WindMenu, windWunsch } from './windmenu.js';
+import { WindMenu, windWunsch } from './windmenu.js'; import { RiesenMenu } from './riesenmenu.js';
 import { ladeFigur } from './figur.js'; import { Eintauchen } from './eintauchen.js';
+import { Wertung, Rekorde, liste, wort, zahl } from './wertung.js';
+import { Lernen } from './lernen.js';
+import { Aufnahme, Abspieler } from './aufnahme.js';
+import { Regie, KAMERAS, REIHE } from './kamera.js';
 
 const $ = (q) => document.querySelector(q), opt = new URLSearchParams(location.search);
+for (const k of document.querySelectorAll('kbd')) if (k.textContent === 'Strg') k.textContent = HOCKE_NAME;
+// Merkt sich Rekorde und Einstellungen. Sperrt der Browser den Speicher, geht es ohne
+const lager = { getItem(k) { try { return localStorage.getItem(k); } catch { return null; } }, setItem(k, v) { try { localStorage.setItem(k, v); } catch { /* dann eben nicht */ } } };
 const canvas = $('#c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: opt.get('msaa') !== '0', powerPreference: 'high-performance', stencil: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(78, 1, 0.08, 4000);
@@ -55,66 +62,177 @@ const wwDaten = opt.get('schaum') === 'alt' ? null : await ladeWeisswasser(), sc
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
 { const m = water.material, [loch, fleck] = water.userData.stoffe; for (const k of [loch, m]) { water.material = k; fleck.visible = nachbarn.children[0].visible = k === loch; renderer.compile(scene, camera); } }      // alles vorab übersetzen, sonst hakt es beim ersten Paddeln
 
-// --- Wind ---
+// --- Wind und Riesenswell ---
 // Wasser, Gischt und Physik lesen wave.wind direkt. Die Form der Welle steckt in der Tabelle, die wird neu gebaut, sobald der Regler zur Ruhe kommt
-const wind = wave.wind, formWert = () => `${wind.ablandig.toFixed(2)} ${wind.auflandig.toFixed(2)}`; let formNun = '0.00 0.00', formT = 0;
+const wind = wave.wind, formWert = () => `${wind.ablandig.toFixed(2)} ${wind.auflandig.toFixed(2)}${riesig ? ' riesig' : ''}`; let riesig = false, formNun = '0.00 0.00', formT = 0, nachForm = () => {};
 function neueForm() {
-  if (formWert() === formNun) return; formNun = formWert(); const typen = spot ? spot.typen(wind) : TYPES.map((T) => wind.formen(T)), P = buildProfile({ sim, typen });
-  wave.form(P); water.userData.tabelle(P); schaum?.userData.formen(typen);
+  if (formWert() === formNun) return; formNun = formWert(); const plus = riesig ? RIESIG : 0, typen = spot ? spot.typen(wind, plus) : TYPES.map((T) => wind.formen(plus ? hoeher(T) : T));
+  WAVE.c = spot ? wellentempo(spot.swell, typen) : plus ? tempoZu(typen.reduce((a, T) => a + T.H, 0) / typen.length) : 8;      // zuerst das Tempo, die Tabelle rechnet damit
+  const P = buildProfile({ sim: plus ? null : sim, typen, L: plus ? massstab() : 1 });
+  wave.form(P); water.userData.tabelle(P); schaum?.userData.formen(typen); nachForm();
 }
 function windNeu() { fuelleUniforms(shared, wind); clearTimeout(formT); formT = setTimeout(neueForm, 180); }
 const windmenu = new WindMenu(wind, { lauf: spot ? wave.lauf(wave.ende / 2) : null, wunsch: windWunsch(opt), onChange: windNeu }), windPlatz = () => ($('#spot') ? $('#spot').append(windmenu.el) : $('#boards').before(windmenu.el));
-windPlatz(); fuelleUniforms(shared, wind); neueForm();
+windPlatz(); fuelleUniforms(shared, wind);
+// Riesenswell: die Wahl gilt wie die Stufe ab dem nächsten Start, im Menü sieht man sie sofort
+const riesen = new RiesenMenu(windmenu.el, lager, opt.has('riesig') ? opt.get('riesig') !== '0' : null, () => { if (mode === 'menu') restart('menu'); else zeigePause(); zeigeRiesig(); });
+const spaeter = 'Gilt ab dem nächsten Start im Line-up. Dann beginnt auch eine neue Runde.';
+function zeigeRiesig() {
+  const plus = riesen.an ? RIESIG : 0, hoch = spot ? spotHoehe(spot.swell, plus) : zahl(Math.max(...TYPES.map((T) => T.H)) + plus); if (spot) $('#spot .hoch').textContent = hoch;
+  riesen.sage(`bis ${hoch} m${plus && spot ? ', angepasst' : ''}`, riesen.an !== riesig ? spaeter : !riesig ? '' : spot ? `${RIESIG} m höher als gerechnet. Wo sie bricht, bleibt wie beim gewählten Swell.` : 'Höher, schneller und länger. Eigene Rekorde.');
+}
+riesig = riesen.an; neueForm(); zeigeRiesig();
 
 // --- Ablauf ---
-// mode: menu, spiel, pause. Was der Surfer gerade tut, steht in lauf.modus (paddeln, ride)
+// mode: menu, spiel, pause, film (Wiederholung). Was der Surfer gerade tut, steht in lauf.modus (paddeln, ride)
 const LAENGE = 260;                                             // Übungswelle, m
-let mode = 'menu', oz = 0, acc = 0, last = 0, hints = true, external = null, forced = null, forcedW = null, landE = 0, secAt = null, teppich = 0;
+let mode = 'menu', oz = 0, acc = 0, last = 0, hints = lager.getItem('szurf.hinweise') !== 'aus', external = null, forced = null, forcedW = null, landE = 0, secAt = null, teppich = 0;
 const DT = 1 / 240, lauf = new Ablauf(wave, surfer), inSee = () => lauf.modus === 'paddeln';
+const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), ORT = () => (spot ? opt.get('spot') : 'uebung') + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle'].some((k) => opt.has(k));
+const stufeId = () => STUFEN_IDS.find((i) => STUFEN[i] === surfer.stufe);
 // Die Schwierigkeit gilt ab dem nächsten Start im Line-up, denn die Welle selbst ändert sich mit. Das Startbild fährt immer leicht
-const stufen = new StufenMenu($('#stufen'), opt.get('stufe'), () => mode === 'menu' || mode === 'pause', () => mode === 'pause' && pause(), !!spot);
+const frei = () => (mode === 'menu' || mode === 'pause') && !$('#tasten').classList.contains('on');
+const stufen = new StufenMenu($('#stufen'), opt.get('stufe'), frei, () => { zeigeRekord(); zeigePause(); }, !!spot);
 // m: menu = Autopilot auf der Welle, paddeln = im Line-up, ride = gleich stehend auf der Welle (für die Werkzeuge)
 function restart(m, seed = Math.floor(Math.random() * 1e6)) {
-  const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; surfer.setStufe(stufe);
+  if (film) filmAus(); if (wertung.lauf && mode !== 'menu') welleFertig('Abgebrochen', false);                      // R mitten auf der Welle: was gestanden ist, zählt
+  const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; if (m === 'menu' || stufe !== surfer.stufe || riesen.an !== riesig) { wertung.neu(); wertung.lauf = null; } surfer.setStufe(stufe);
+  if (riesen.an !== riesig) { riesig = riesen.an; clearTimeout(formT); neueForm(); zeigeRiesig(); }
   mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo }); wave.time = Math.random() * 40; secAt = null;
-  m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); figur?.userData.neu(); landE = null;
-  if (m === 'menu') windPlatz(); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0;
+  m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
+  platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') zeigeRekord();
 }
 function stelleBrett(b) { board.set(b); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
-// Körper ein- und ausblenden: im Menü oder mit K, die Wahl bleibt gespeichert. Aus kostet er auch keine Rechenzeit
-function koerperAn(an) { figur.userData.zeigen(an); sun.shadow.intensity = an ? 1 : 0; renderer.shadowMap.autoUpdate = an; const k = $('#koerper'); k.hidden = false; k.textContent = `Körper: ${an ? 'an' : 'aus'}`; k.setAttribute('aria-pressed', an); try { localStorage.setItem('szurf.koerper', an ? 'an' : 'aus'); } catch { /* gesperrter Speicher */ } }
-if (figur) { let an = true; try { an = localStorage.getItem('szurf.koerper') !== 'aus'; } catch { /* siehe oben */ } koerperAn(an); $('#koerper').addEventListener('click', (e) => { e.stopPropagation(); koerperAn(!figur.userData.an); e.currentTarget.blur(); }); }
-const boards = new BoardMenu($('#boards'), opt.get('brett'), () => mode === 'menu' || mode === 'pause', (b) => { lauf.setBoard(b); stelleBrett(b); if (mode === 'menu') restart('menu'); else pause(); });
+// Körper ein- und ausblenden: mit dem Knopf oder mit K, die Wahl bleibt gespeichert. Aus kostet er auch keine Rechenzeit
+function koerperAn(an) { figur.userData.zeigen(an); sun.shadow.intensity = an ? 1 : 0; renderer.shadowMap.autoUpdate = an; schalter('#koerper', 'Körper', an); $('#koerper').hidden = false; lager.setItem('szurf.koerper', an ? 'an' : 'aus'); }
+if (figur) koerperAn(lager.getItem('szurf.koerper') !== 'aus');
+const boards = new BoardMenu($('#boards'), opt.get('brett'), frei, (b) => { lauf.setBoard(b); stelleBrett(b); if (mode === 'menu') restart('menu'); else zeigePause(); });
 lauf.setBoard(boards.board); stelleBrett(boards.board);
-async function go() { if (mode !== 'menu') return; sound.start(); restart('paddeln'); if (!opt.has('fenster')) lockKeys(); }
+
+// --- Knöpfe und Tasten ---
+function schalter(q, name, an) { const k = $(q); k.textContent = `${name}: ${an ? 'an' : 'aus'}`; k.setAttribute('aria-pressed', an); }
+function hinweise(an) { hints = an; schalter('#hinweise', 'Hinweise', an); lager.setItem('szurf.hinweise', an ? 'an' : 'aus'); }
+function ton(laut) { sound.laut = laut; $('#ton').value = Math.round(laut * 100); $('#ton').setAttribute('aria-valuetext', laut ? Math.round(laut * 100) + ' %' : 'aus'); lager.setItem('szurf.ton', String(laut)); }
+hinweise(hints); { const l = lager.getItem('szurf.ton'); ton(l !== null && Number.isFinite(+l) ? clamp(+l) : 0.7); }
+let vorStumm = sound.laut || 0.7;
+const knopf = (q, fn) => $(q).addEventListener('click', (e) => { e.stopPropagation(); if (e.detail) e.currentTarget.blur(); fn(); });      // mit der Maus geklickt: den Knopf gleich wieder loslassen, sonst nimmt er die Leertaste weg
+// Stufe, Wind, Ton und Schalter gibt es nur einmal: Sie ziehen zwischen Menü und Pause um
+function platz(menu) { if (menu) { $('#rekord').before(stufen.el); $('#andere').before($('#ein')); windPlatz(); } else { $('#pStufe').prepend(stufen.el); $('#pEin').append($('#ein')); $('#pWind').append(windmenu.el); } }
+
+async function go() { if (mode !== 'menu') return; sound.start(); restart('paddeln'); vollbild(); }
+const vollbild = () => { if (!opt.has('fenster')) lockKeys(); };
+function pausiere() { if (mode !== 'spiel') return; mode = 'pause'; tipT = 0; elT.classList.remove('on'); zeigePause(); pauseBild(true); }
+const pauseBild = (an) => { $('#end').classList.toggle('on', an); $('#hud').classList.toggle('on', !an); };
+function weiter() { if (mode !== 'pause') return; mode = 'spiel'; pauseBild(false); document.activeElement?.blur?.(); vollbild(); }
+function tasten(an) { $('#tasten').classList.toggle('on', an); if (an) $('#tastenZu').focus(); else if ($('#tasten').contains(document.activeElement)) document.activeElement.blur(); }
 $('#menu').addEventListener('click', go); $('#andere').addEventListener('click', (e) => e.stopPropagation()); $(`#andere a[href="${spot ? '?spot=' + opt.get('spot') : '?'}"]`).className = 'an';
-input.on.Enter = () => mode === 'menu' && go();
-input.on.KeyR = () => mode !== 'menu' && restart('paddeln');
-input.on.KeyH = () => { hints = !hints; };
-input.on.KeyK = () => { if (!figur) return; koerperAn(!figur.userData.an); if (mode === 'spiel') { elT.textContent = figur.userData.an ? 'Körper an' : 'Körper aus'; elT.classList.add('on'); tipT = 1.4; } };
-input.on.KeyM = () => { sound.mute = !sound.mute; };
-input.on.KeyP = () => { if (mode === 'spiel') { mode = 'pause'; pause(); } else if (mode === 'pause') { mode = 'spiel'; $('#end').classList.remove('on'); } };
-input.on.blur = () => mode === 'spiel' && !opt.has('fenster') && input.on.KeyP();
-function pause() { tipT = 0; elT.classList.remove('on'); end('Pause', `<kbd>P</kbd> weiter &nbsp; <kbd>R</kbd> zurück ins Line-up<br><br>${boards.hint()}<br><br>${stufen.hint()}${surfer.stufe === stufen.stufe ? '' : '<br><small>gilt ab dem Line-up, <kbd>R</kbd></small>'}`); $('#end').append(windmenu.el); }
-function end(title, text) { $('#end b').textContent = title; $('#end span').innerHTML = text; $('#end').classList.add('on'); }
+$('#ein').addEventListener('click', (e) => e.stopPropagation()); $('#ein').addEventListener('keydown', (e) => { if (e.code.startsWith('Arrow')) e.stopPropagation(); });      // sonst startet das Spiel oder das Brett wechselt
+$('#ton').addEventListener('input', () => ton($('#ton').value / 100)); $('#ton').addEventListener('pointerup', () => $('#ton').blur());
+knopf('#koerper', () => koerperAn(!figur.userData.an)); knopf('#hinweise', () => hinweise(!hints)); knopf('#mehrTasten', () => tasten(true)); knopf('#tastenZu', () => tasten(false)); knopf('#nochmal', () => { lernen.neu(); hinweise(true); tasten(false); });
+$('#tasten').addEventListener('click', (e) => { if (e.target === e.currentTarget) tasten(false); });
+knopf('#weiter', weiter); knopf('#lineup', () => { restart('paddeln'); vollbild(); }); knopf('#zumMenue', () => restart('menu')); knopf('#letzte', () => filmAn(wertung.wellen.at(-1))); knopf('#beste', () => filmAn(wertung.beste[0]));
+
+let vollT = -1e4; document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { vollT = performance.now(); pausiere(); } });      // Esc verlässt das Vollbild, das heißt auch: kurz anhalten
+const melde = (text) => { if (mode !== 'spiel') return; elT.textContent = text; elT.classList.add('on'); tipT = 1.4; };
+Object.assign(input.on, {
+  Enter: () => (mode === 'menu' ? go() : film && filmAus()),
+  Escape: () => { if ($('#tasten').classList.contains('on')) tasten(false); else if (film) filmAus(); else if (mode === 'spiel') pausiere(); else if (mode === 'pause' && performance.now() - vollT > 500) weiter(); },
+  KeyR: () => (mode === 'spiel' || mode === 'pause') && restart('paddeln'),
+  KeyP: () => (film ? filmAus() : mode === 'spiel' ? pausiere() : weiter()),
+  KeyV: () => { if (film) return filmKamera(); if (mode === 'pause' || (mode === 'spiel' && inSee())) return filmAn(wertung.wellen.at(-1)); if (mode === 'spiel') { aussen = !aussen; live.neu(); melde(aussen ? 'Von außen' : 'Aus deinen Augen'); } },
+  KeyH: () => { hinweise(!hints); melde(hints ? 'Hinweise an' : 'Hinweise aus'); },
+  KeyK: () => { if (!figur) return; koerperAn(!figur.userData.an); melde(figur.userData.an ? 'Körper an' : 'Körper aus'); },
+  KeyM: () => { if (sound.laut) { vorStumm = sound.laut; ton(0); } else ton(vorStumm); melde(sound.laut ? 'Ton an' : 'Ton aus'); },
+  KeyS: () => film && filmLangsam(), Space: () => film && filmHalt(), ArrowLeft: () => film && filmSprung(-3), ArrowRight: () => film && filmSprung(3),
+  blur: () => !opt.has('fenster') && pausiere(),
+});
+
+// --- Wertung ---
+let auf = null, aufN = 0, eingabe = { steer: 0, back: false, crouch: false }, karteT = 0;
+function verfolge() {                                            // nach jedem Rechenschritt im Spiel
+  if (lauf.modus === 'ride') { if (!wertung.lauf) { wertung.beginn(surfer); auf = new Aufnahme(wave, surfer); aufN = 0; live.neu(); } wertung.step(surfer); if (aufN++ % 4 === 0) auf.nimm(surfer, eingabe); }
+  else if (wertung.lauf) welleFertig(lauf.meldung.grund, lauf.meldung.sturz);
+}
+// Andere Wellenform (Wind, Riesenswell): alte Aufnahmen passen nicht mehr zum Wasser. Läuft gerade eine Welle, beginnt ihre Aufnahme neu
+nachForm = () => { for (const w of wertung.wellen) w.auf = null; if (auf) auf = new Aufnahme(wave, surfer); zeigePause(); };
+const REKORD = { welle: 'beste Welle', zwei: 'beste zwei', tube: 'längste Tube' };
+function welleFertig(grund, sturz) {
+  const w = wertung.ende(surfer, { grund, sturz }); if (!w) return; w.auf = auf; auf = null;
+  for (const x of wertung.wellen) if (x !== w && x !== wertung.beste[0]) x.auf = null;                              // nur die letzte und die beste lassen sich ansehen
+  const neu = ZAEHLT ? rekorde.melde(ORT(), stufeId(), { welle: w.note, zwei: wertung.wellen.length > 1 ? wertung.zwei : 0, tube: w.tube }) : [];
+  $('#karte .note').textContent = zahl(w.note); $('#karte .wort').textContent = wort(w.note); $('#karte .was').textContent = liste(w); $('#karte .rekord').textContent = neu.length ? `Neuer Rekord: ${neu.map((f) => REKORD[f]).join(', ')}` : ''; karteT = 9; zeigeStand();
+}
+function zeigeStand() { const n = wertung.wellen.length; $('#stand').textContent = n > 1 ? `Beste zwei: ${zahl(wertung.zwei)} von 20` : n ? `Erste Welle: ${zahl(wertung.zwei)}` : ''; }
+const satz = (r) => `beste Welle ${zahl(r.welle)}${r.zwei ? `, beste zwei ${zahl(r.zwei)}` : ''}${r.tube ? `, längste Tube ${zahl(r.tube)} s` : ''}`;
+function zeigeRekord() { const r = rekorde.lies(ORT(), stufen.id); $('#rekord').textContent = r ? `Dein Rekord hier: ${satz(r)}` : 'Noch kein Rekord auf dieser Welle und Stufe'; }
+function zeigePause() {
+  if (mode !== 'pause') return; const W = wertung.wellen, b = wertung.beste, r = rekorde.lies(ORT(), stufeId());
+  $('#runde').innerHTML = W.length ? `<div class="noten">${W.slice(-8).map((w) => `<span${b.includes(w) ? ' class="zaehlt"' : ''}>${zahl(w.note)}</span>`).join('')}</div><p>${W.length > 1 ? `Die zwei besten: <strong>${zahl(wertung.zwei)}</strong> von 20` : 'Es zählen die zwei besten Wellen'}</p>` : '<p>Noch keine Welle gefahren. Es zählen die zwei besten.</p>';
+  if (r) $('#runde').insertAdjacentHTML('beforeend', `<p class="leise">Dein Rekord hier auf ${surfer.stufe.name}${riesig ? ', riesig' : ''}: ${satz(r)}</p>`);
+  const l = W.at(-1), B = b[0]; $('#letzte').hidden = !l?.auf?.bilder.length; $('#beste').hidden = !B?.auf || B === l; boards.zeile($('#pBrett'));
+  $('#pStufe small').textContent = surfer.stufe === stufen.stufe ? '' : spaeter;
+}
+
+// --- Von außen: beim Fahren (V) und als Wiederholung ---
+const live = new Regie(), regie = new Regie(), abspieler = new Abspieler(wave); let aussen = false, film = null; live.neu('verfolger');
+// Alles, was mit der Zeit mitschwingt, neu ansetzen, sonst schmiert es beim Sprung
+function bildNeu(see) { rig.reset(); trail.reset(); spray.leeren(); nass.m = null; figur?.userData.neu(); secAt = null; landE = null; shared.uSee.value = see ? 1 : 0; rig.see = shared.uSee.value; water.material.uniforms.uRest.value = 0; }
+function filmAn(w) {
+  if (!w?.auf?.bilder.length || film) return; film = { w, woher: mode, langsam: false, halt: false }; mode = 'film'; sound.start(); abspieler.start(w.auf); regie.schnittplan(w.auf); regie.neu('regie'); stelleBrett(w.auf.brett); bildNeu(false);
+  $('#end').classList.remove('on'); $('#hud').classList.remove('on'); $('#film').classList.add('on'); $('#wipe').style.opacity = 0; $('#film .note').textContent = zahl(w.note); $('#film .was').textContent = liste(w); filmZeile(); filmen(0);
+}
+function filmAus() {
+  if (!film) return; const woher = film.woher; film = null; abspieler.stop(); stelleBrett(boards.board); bildNeu(inSee()); live.neu(); mode = woher; $('#film').classList.remove('on'); $('#hud').classList.add('on'); document.activeElement?.blur?.(); figur?.userData.kopf(false);
+  darstellen(0, echt()); if (mode === 'pause') { zeigePause(); pauseBild(true); }
+}
+// vor: beim Vorspulen gilt weder Zeitlupe noch die Regie
+function filmen(dt, vor = false) {
+  const ende = abspieler.amEnde && dt > 0 && !vor, tempo = vor ? 1 : film.halt || ende ? 0 : (film.langsam ? 0.3 : 1) * regie.tempo(abspieler.t), b = abspieler.step(dt, tempo), g = abspieler.geist; if (ende !== film.ende) { film.ende = ende; filmZeile(); }
+  darstellen(dt * tempo, { see: false, wer: g, s: g, m: b.muster, eingabe: b.eingabe, kamera: () => regie.stelle(camera, g, wave, dt * tempo, oz, abspieler.t) });
+  $('#film i').style.transform = `scaleX(${abspieler.t / Math.max(0.01, w0())})`; const e = film.w.auf.ereignisse.findLast((x) => x.bei <= abspieler.t); $('#film .jetzt').textContent = e && abspieler.t - e.bei < 1.6 ? toast(e) : ''; sound.update(g, blick(), tempo > 0, tempo);
+}
+const w0 = () => film.w.auf.dauer;
+function filmZeile() { const id = regie.id; $('#fKamera').firstChild.textContent = id === 'regie' ? 'Kamera: Automatik ' : `Kamera: ${KAMERAS[id].name} `; $('#fHalt').firstChild.textContent = film.ende ? 'Noch einmal ' : film.halt ? 'Weiter ' : 'Anhalten '; $('#fLangsam').setAttribute('aria-pressed', film.langsam); }
+function filmKamera() { regie.neu(REIHE[(REIHE.indexOf(regie.id) + 1) % REIHE.length]); filmZeile(); }
+function filmLangsam() { film.langsam = !film.langsam; filmZeile(); }
+function filmHalt() { if (film.ende) return filmZu(0); film.halt = !film.halt; filmZeile(); }
+function filmSprung(s) { filmZu(abspieler.t + s); }
+// Springen: kurz vorher ansetzen und vorspulen, damit Gischt und Körper schon in Bewegung sind
+function filmZu(t) { t = clamp(t, 0, w0()); film.ende = film.halt = false; abspieler.t = Math.max(0, t - 0.7); bildNeu(false); regie.neu(); const n = Math.ceil((t - abspieler.t) * 30); for (let i = 0; i < n; i++) filmen((t - abspieler.t) / (n - i), true); filmZeile(); }
+knopf('#fKamera', filmKamera); knopf('#fLangsam', filmLangsam); knopf('#fHalt', filmHalt); knopf('#fZurueck', filmAus);
+$('#film .leiste').addEventListener('pointerdown', (e) => { const r = e.currentTarget.getBoundingClientRect(); filmZu((e.clientX - r.left) / r.width * w0()); });
+const richtung = new THREE.Vector3(), blick = () => { camera.getWorldDirection(richtung); return Math.atan2(richtung.x, -richtung.z); };
 
 function advance(dt) {
-  if (mode === 'pause') return;
+  if (mode === 'pause') return; if (film) return filmen(dt);
   const selbst = mode === 'menu' || opt.has('auto'), taste = input.paddeln(), cmdW = forcedW ?? (selbst || forced ? () => pilotW.read(lauf.paddler, DT) : () => taste);
   const cmd = inSee() ? null : forced ? forced(surfer) : selbst ? pilot.read(surfer, dt) : input.read(), vorher = lauf.modus;
   acc = Math.min(acc + dt, 0.06);
-  while (acc >= DT) { acc -= DT; lauf.step(DT, cmdW, () => cmd ?? input.read()); }
+  while (acc >= DT) { acc -= DT; lauf.step(DT, cmdW, () => (eingabe = cmd ?? input.read())); if (mode === 'spiel') verfolge(); }
   const see = inSee(), wer = lauf.wer; if (lauf.modus !== vorher) { pilot.reset(); pilotW.reset(); if (!see) trail.reset(); }
   if (mode === 'menu' && see) { restart('menu'); return; }
   // Schaumteppich: die alte Welle nimmt ihn beim Wechsel nicht mit, er löst sich langsam auf
   const rest = water.material.uniforms.uRest; rest.value *= Math.exp(-dt / 2.5); if (lauf.sprung) rest.value = Math.max(rest.value, teppich); teppich = see ? lauf.paddler.teppich() : 0;
-  shared.uSee.value += ((see ? 1 : 0) - shared.uSee.value) * (1 - Math.exp(-dt / 0.4)); rig.see = shared.uSee.value;
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
+  darstellen(dt, echt(cmd, cmdW === forcedW || selbst || forced ? {} : taste));
+  hud(cmd, dt);
+  sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel');
+}
+// Der Stand des echten Spiels für darstellen()
+function echt(cmd = null, taste = {}) {
+  const see = inSee(); return { see, wer: lauf.wer, s: surfer, m: lauf.muster, eingabe: see ? taste : cmd ?? input.read(), kamera: aussen && !see && mode !== 'menu' && !external ? () => live.stelle(camera, surfer, wave, dtBild, oz) : null };
+}
+let dtBild = 0, vonAussen = false;
+// Bringt alles, was man sieht, auf den Stand von Welle und Surfer. Das echte Spiel und die Wiederholung benutzen dieselbe Funktion
+//   see: im Wasser, wer: Surfer oder Paddler, s: der Surfer, m: Versatz des Musters [x, z], eingabe: Tasten, kamera: stellt die Kamera von außen, false = doch aus den eigenen Augen
+function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
+  dtBild = dt; shared.uSee.value += ((see ? 1 : 0) - shared.uSee.value) * (1 - Math.exp(-dt / 0.4)); rig.see = shared.uSee.value;
   oz = Math.round(wer.z / 64) * 64;
   // Das Muster von Schaum und Riffeln klebt am Wasser, auch wenn die Bezugswelle wechselt oder der Weg gerafft wird
-  const m = lauf.muster, e = see ? lauf.paddler.e : wer.p[0]; landE = landE === null ? e : landE + (e - landE) * (1 - Math.exp(-dt / 1.5));
-  if (see) rig.paddeln(dt, lauf.paddler, cmdW === forcedW || selbst || forced ? {} : taste, oz, wave.time, m); else rig.update(dt, surfer, cmd ?? input.read(), oz, wave.time, external, m);
-  if (figur) { figur.userData.kopf(!!external); figur.userData.update(dt, see, surfer, lauf.paddler, rig, wave.time); const e = board.matrix.elements; sun.target.position.set(e[12], e[13] + 0.6, e[14]); sun.position.copy(SUN).multiplyScalar(5).add(sun.target.position); }
+  const e = see ? lauf.paddler.e : wer.p[0]; landE = landE === null ? e : landE + (e - landE) * (1 - Math.exp(-dt / 1.5));
+  if (see) rig.paddeln(dt, lauf.paddler, eingabe, oz, wave.time, m); else rig.update(dt, s, eingabe, oz, wave.time, external, m);
+  const draussen = !!kamera?.(); if (draussen || vonAussen) punkte(draussen ? camera.fov : 78); vonAussen = draussen;
+  if (figur) { figur.userData.kopf(!!external || draussen); figur.userData.update(dt, see, s, lauf.paddler, rig, wave.time); const e = board.matrix.elements; sun.target.position.set(e[12], e[13] + 0.6, e[14]); sun.position.copy(SUN).multiplyScalar(5).add(sun.target.position); }
   nass.update(dt, figur && see && figur.visible ? figur.userData.koerper : null, rig, m, oz);
   spray.update(dt, wer, oz); trail.update(dt, wer, oz);
   shared.uT.value = wave.time; shared.uXt.value = m[0]; shared.uOz.value = oz + m[1]; shared.uProg.value = wave.prog; shared.uEnde.value = Math.max(wave.ende, -1e6) - oz; shared.uCoastZ.value = wer.z; if (schaum) schaum.userData.mz = m[1];
@@ -126,27 +244,20 @@ function advance(dt) {
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   water.material.uniforms.uGridZ.value = camera.position.z; schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : []);
   $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : 0;
-  hud(cmd, dt);
-  sound.update(wer, rig.yaw, mode === 'spiel');
 }
 
-const sec = (t) => t.toFixed(1).replace('.', ',') + ' s', many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-function summary() {
-  const s = surfer, a = [Math.round(s.time) + ' Sekunden'];
-  if (s.cutbacks) a.push(many(s.cutbacks, 'Cutback')); if (s.airs) a.push(many(s.airs, 'Air')); if (s.tubeBest) a.push('Tube ' + sec(s.tubeBest));
-  return a.join(', ');
-}
+const sec = (t) => zahl(t) + ' s';
 function toast(e) { return e.type === 'slide' ? 'Tailslide' : e.type === 'tube' ? `Tube, ${sec(e.dur)}` : e.type === 'air' ? (e.deg >= 180 ? `Air ${e.deg}` : `Air, ${sec(e.dur)}`) : 'Cutback'; }
 const elN = $('#next'), elS = $('#speed span'), elG = $('#gain'), elI = $('#line i'), elT = $('#tip');
 let shown = 0, tipT = 0;
-function zeige(tip, dt) { tipT = tip ? 0.5 : tipT - dt; if (tip && elT.innerHTML !== tip) elT.innerHTML = tip; elT.classList.toggle('on', tipT > 0); }
+function zeige(tip, dt) { tip = beschrifte(tip); tipT = tip ? 0.5 : tipT - dt; if (tip && elT.innerHTML !== tip) elT.innerHTML = tip; elT.classList.toggle('on', tipT > 0); }
 function hud(cmd, dt) {
   if (mode !== 'spiel') return;
-  $('#hud').classList.toggle('see', inSee()); if (inSee()) return hudSee(dt);
+  $('#hud').classList.toggle('see', inSee()); karteT -= dt; $('#karte').classList.toggle('on', karteT > 0 && inSee()); $('#stand').classList.toggle('on', karteT <= 0 && inSee()); if (inSee()) return hudSee(dt);
   // Tempo im Wasser, nicht über Grund: allein die Welle trägt einen mit 29 km/h, da sähe man vom Bremsen kaum etwas
   const s = surfer; shown += (s.w * 3.6 - shown) * (1 - Math.exp(-dt * 8)); elS.textContent = Math.round(shown);
   elG.style.opacity = clamp(1.3 - s.pumpAge); if (s.pumpAge < 0.05) elG.textContent = `+${(s.lastPump * 3.6).toFixed(1)}`;
-  elI.style.left = clamp((3 - s.f.s) / 36) * 100 + '%';
+  const nah = s.f.s / wave.Z; elI.style.left = clamp((3 - nah) / 36) * 100 + '%';
   let tip = '';
   const next = wave.ahead(s.z), hier = wave.idAt(s.z), drin = hier === 'hohl' || hier === 'zu', id = drin ? hier : next?.id, dist = drin ? 0 : next?.dist ?? 99;
   const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : '';
@@ -154,12 +265,13 @@ function hud(cmd, dt) {
   if (s.event && s.time - s.event.t < 1.7) tip = toast(s.event);
   else if (hints) {
     if (s.air && s.popped) tip = s.v[1] < 1 ? '<kbd>Strg</kbd> zum Landen' : '';
-    else if (s.inTube) tip = s.f.s > 1.5 ? '<kbd>S</kbd> loslassen, raus aus der Tube' : '';
+    else if (s.inTube) tip = s.f.s + (s.stufe.bremse && s.stall > 0.5 ? 0.4 * Math.max(0, s.naeher) : 0) > 1.5 ? '<kbd>S</kbd> loslassen, raus aus der Tube' : '';      // wer noch bremst, braucht den Hinweis früher
+    else if (!lernen.fertig && s.time > 0.6) tip = lernen.step(dt, s, cmd ?? eingabe);
     else if (s.dir > 0 && what === 'Rampe' && dist < 9) tip = s.commit > 0.5 && s.hf > 0.6 ? '<kbd>Strg</kbd> an der Kante loslassen' : s.hf > 0.4 && s.climb < 1 ? 'Rampe: tief anfahren mit <kbd>D</kbd> + <kbd>Strg</kbd>' : 'Hoch mit <kbd>A</kbd>, <kbd>Strg</kbd> halten';
-    else if (s.dir > 0 && what === 'Tube' && dist < 6) tip = s.f.s < -2 ? 'Tube: geduckt bremsen mit <kbd>Strg</kbd> + <kbd>S</kbd>' : '<kbd>Strg</kbd> ducken';
-    else if (s.dir < 0) tip = s.f.s > -11 ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';
-    else if (s.f.s < -17) tip = 'Zu weit draußen: <kbd>D</kbd> + <kbd>S</kbd> für den Cutback';
-    else if (s.f.s > -3.5 && s.time > 3) tip = 'Der Schaum holt dich ein: Tempo machen';
+    else if (s.dir > 0 && what === 'Tube' && dist < 6) tip = nah < -2 ? 'Tube: geduckt bremsen mit <kbd>Strg</kbd> + <kbd>S</kbd>' : '<kbd>Strg</kbd> ducken';
+    else if (s.dir < 0) tip = nah > -11 ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';
+    else if (nah < -17) tip = 'Zu weit draußen: <kbd>D</kbd> + <kbd>S</kbd> für den Cutback';
+    else if (nah > -3.5 && s.time > 3) tip = 'Der Schaum holt dich ein: Tempo machen';
     else if (s.stufe.echt && s.stufe.linie && s.dir > 0 && s.hf < 0.25 && s.time > 1.5 && s.idle > 0.8) tip = 'Zurück in die Wand mit <kbd>A</kbd>, bevor du stehst';
     else if (s.schwer > 0.4) tip = 'Du verlierst Schwung: runter mit <kbd>Strg</kbd>, unten loslassen';
     else if (s.time < 22 && s.pumpAge > 6) tip = s.v[1] < -0.8 && s.hf > 0.45 ? '<kbd>Strg</kbd> halten' : s.hf < 0.35 && s.crouch > 0.5 ? '<kbd>Strg</kbd> loslassen und <kbd>A</kbd>' : '';
@@ -174,13 +286,13 @@ function hudSee(dt) {
   // Pfeil: in welche Richtung paddeln? Am Riff entlang zählt jeder Meter mehrfach
   const vz = dz / 5, w = Math.atan2(vz, de - steig * vz), n = L.kommt(p.x), zeit = n ? Math.max(0, (n.dist - 6) / WAVE.c) : 99, set = n?.welle, strand = Math.cos(p.psi) > 0.3;
   elP.style.transform = `rotate(${(dreh(w - (rig.yaw - Math.PI / 2)) * 57.3).toFixed(0)}deg)`; elP.style.opacity = da ? 0 : 1;
-  elW.textContent = da ? 'Im Line-up' : `Line-up ${Math.round(Math.hypot(dz, de))} m, ${p.z < wave.ende - 10 ? 'du bist im Kanal' : e > 3 ? 'du bist in der Bruchzone' : e > ziel - 6 ? 'du bist an der Bruchlinie' : 'du bist draußen'}`;
+  elW.textContent = da ? 'Im Line-up' : `Line-up ${Math.round(Math.hypot(dz, de))} m, ${p.z < wave.ende - 10 ? 'du bist im Kanal' : e > 3 ? 'du bist in der Bruchzone' : e > ziel - 6 * wave.L ? 'du bist an der Bruchlinie' : 'du bist draußen'}`;
   elN.textContent = zeit < 12 && set ? `Welle ${set.nr} von ${set.von}${zeit > 0.5 ? ` in ${Math.round(zeit)} s` : ''}` : ''; elN.classList.toggle('hot', zeit < 4);
   const neu = lauf.meldung, ev = p.event, jetzt = p.time; let tip = '';
-  if (neu && wave.time - neu.t < 4) tip = `${neu.grund}<br><small>${summary()}</small>`;
+  if (neu && wave.time - neu.t < 4) tip = neu.grund;
   else if (ev && jetzt - ev.t < 2.2) tip = ev.text ?? TEXT[ev.type];
   else if (hints && p.zustand !== 'unten') {
-    const sDa = n ? L.sVon(n.welle, p.z) + zeit * WAVE.peel : -99, bricht = sDa > -6;
+    const sDa = n ? L.sVon(n.welle, p.z) + zeit * WAVE.peel : -99, bricht = sDa > -6 * wave.Z;
     if (p.gleitet) tip = '<kbd>Leertaste</kbd> aufstehen!';
     else if (p.zustand === 'tauchen') tip = p.weg ? '' : 'Unten bleiben, bis es über dir durch ist';
     else if (zeit < 2.6 && bricht && !strand) tip = zeit < 1.0 ? '<kbd>Strg</kbd> halten: tauchen!' : 'Gleich mit <kbd>Strg</kbd> untertauchen';
@@ -200,9 +312,9 @@ const auto = !opt.has('skala');
 function resize() {
   const w = innerWidth, h = innerHeight; if (!w || !h) return;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * scale); renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
-  spray.mesh.material.uniforms.uPx.value = (renderer.domElement.height / 2) / Math.tan((camera.fov * Math.PI) / 360);
+  camera.aspect = w / h; camera.updateProjectionMatrix(); punkte(camera.fov);
 }
+function punkte(fov) { spray.mesh.material.uniforms.uPx.value = (renderer.domElement.height / 2) / Math.tan((fov * Math.PI) / 360); }      // Größe der Tropfen im Bild
 addEventListener('resize', resize); resize();
 addEventListener('beforeunload', (e) => { if (mode === 'spiel' && !opt.has('fenster')) e.preventDefault(); });   // Strg+W aus Versehen: erst nachfragen
 // Senkt die Auflösung nur, wenn das wirklich hilft. Ist die Bildrate von außen gedeckelt
@@ -235,18 +347,20 @@ function adapt(ms) {
   else if ((mode === 'menu' || inSee()) && avg < 17.5 && ++load.good > 3 && scale + 0.05 <= load.max) { scale += 0.05; load.good = 0; resize(); }
 }
 if (opt.has('fps')) $('#fps').style.display = 'block';
+let wartet = 0; const naechstes = () => { wartet ||= requestAnimationFrame(frame); };
 function frame(now) {
-  const ms = now - last; last = now;
+  wartet = 0; const ms = Math.max(0, now - last);      // der Zeitstempel des Browsers kann vor der eigenen Uhr liegen
+  last = now;
   if (ms < 200) { advance(Math.min(ms / 1000, 0.05)); adapt(ms); }
   zeichne();
   frames++; if (now - fpsT > 500) { $('#fps').textContent = `${Math.round((frames * 1000) / (now - fpsT))} fps  ${renderer.domElement.width}x${renderer.domElement.height}`; window.__fps = (frames * 1000) / (now - fpsT); frames = 0; fpsT = now; }
-  if (!window.__szurf.manual) requestAnimationFrame(frame);
+  if (!window.__szurf.manual) naechstes();
 }
 // Zugriff für Tests: Zeit von Hand weiterdrehen und Einzelbilder ansehen
 window.__szurf = {
-  manual: false, shared, figur, wind: windmenu, neueForm, pilot, pilotW, lauf, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, input,
+  manual: false, shared, figur, wertung, rekorde, regie, abspieler, sound, filmAn, filmAus, filmZu, wind: windmenu, riesen, get riesig() { return riesig; }, neueForm, pilot, pilotW, lauf, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, get film() { return film; }, set aussen(an) { aussen = an; live.neu(); }, input,
   // cmdW: Eingabe im Wasser, ohne Angabe paddelt der Autopilot
   run(sec, cmd, ext, cmdW) { this.manual = true; forcedW = cmdW || null; forced = typeof cmd === 'function' ? cmd : cmd ? () => ({ steer: 0, back: false, crouch: false, ...cmd }) : null; external = ext || null; for (let t = 0; t < sec; t += 1 / 60) advance(1 / 60); renderer.render(scene, camera); const s = surfer; return { status: s.status, reason: s.reason, s: +s.f.s.toFixed(1), y: +s.p[1].toFixed(2), w: +s.w.toFixed(1), kmh: +s.kmh.toFixed(0), cut: s.cutbacks }; },
-  play() { this.manual = false; forced = forcedW = null; external = null; last = performance.now(); requestAnimationFrame(frame); },
+  play() { this.manual = false; forced = forcedW = null; external = null; last = performance.now(); naechstes(); },
 };
-restart('menu'); requestAnimationFrame((t) => { last = t; frame(t); });
+restart('menu'); last = performance.now(); naechstes();

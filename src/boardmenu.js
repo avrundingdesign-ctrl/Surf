@@ -7,7 +7,7 @@ const CSS = `
   #stufen { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 14px; cursor:default; justify-self:start; max-width:100% }
   #stufen button { font:inherit; font-weight:600; color:inherit; padding:5px 16px; border:1.5px solid rgba(244,239,228,.28); border-radius:8px; background:rgba(4,26,34,.35); cursor:pointer }
   #stufen button:hover { border-color:rgba(244,239,228,.7) } #stufen button[aria-checked=true] { border-color:var(--ink); background:var(--ink); color:var(--deep) }
-  #stufen button:focus-visible { outline:3px solid var(--coral); outline-offset:2px } #stufen span { font-size:14px; margin-left:8px }
+  #stufen button:focus-visible { outline:3px solid var(--coral); outline-offset:2px } #stufen span { font-size:14px; margin-left:8px } #stufen b { flex-basis:100%; font-weight:600; margin-bottom:-2px }
   #boards { display:grid; grid-template-columns:repeat(${BOARD_IDS.length},168px) minmax(220px,300px); gap:10px; align-items:stretch; margin:0 0 26px; cursor:default; max-width:100% }
   #boards button { font:inherit; color:inherit; text-align:left; padding:12px 12px 10px; border:1.5px solid rgba(244,239,228,.28); border-radius:8px; background:rgba(4,26,34,.35); cursor:pointer }
   #boards button:hover { border-color:rgba(244,239,228,.7) } #boards button[aria-checked=true] { border-color:var(--ink); background:rgba(4,26,34,.72) }
@@ -15,6 +15,7 @@ const CSS = `
   #boards svg { display:block; width:100%; height:36px; margin-bottom:8px } #boards b { display:block; font-weight:600 } #boards small { display:block; font-size:13px; opacity:.85; white-space:nowrap }
   #boards .info { padding:2px 0 0 10px; font-size:14px; line-height:1.4 } #boards .info div { display:grid; grid-template-columns:86px 1fr; align-items:center; gap:10px; font-size:13px }
   #boards .info i { height:4px; border-radius:2px; background:linear-gradient(90deg,#7fe3d0 var(--v),rgba(244,239,228,.25) var(--v)) } #boards .info p { font-size:14px; margin:0 0 7px }
+  @media (min-width:1080px) { #menu #stufen { max-width:47vw } }      /* daneben liegt das Feld für Swell und Wind */
   @media (max-height:860px) { #menu { padding-bottom:3vh } #menu h1 { font-size:clamp(48px,11vh,92px); margin-bottom:14px } #menu dl { gap:5px 18px; margin-bottom:16px; font-size:14px; max-width:44em } #boards { margin-bottom:14px } #stufen { margin-bottom:10px } }
   @media (max-height:740px) { #menu { padding-bottom:2vh } #menu h1 { font-size:44px; margin-bottom:8px } #menu dl { gap:3px 18px; margin-bottom:12px } #boards { margin-bottom:10px } #boards button { padding:8px 12px } #boards svg { height:30px; margin-bottom:5px } #menu #go { padding:9px 22px } #menu #andere { margin-top:9px } }
   @media (max-width:900px) { #boards { grid-template-columns:repeat(${BOARD_IDS.length},1fr) } #boards .info { grid-column:1/-1; padding-left:0 } }`;
@@ -66,18 +67,18 @@ export class BoardMenu {
     const t = traits(rideValues(this.board));
     this.info.innerHTML = `<p>${this.board.text}</p>` + Object.entries(t).map(([k, v]) => `<div>${k}<i style="--v:${Math.round(v * 100)}%"></i></div>`).join('');
   }
-  // Zeile für den Endbildschirm
-  hint() { return BOARD_IDS.map((id, i) => `<kbd>${i + 1}</kbd> ${id === this.id ? `<u>${BOARDS[id].name}</u>` : BOARDS[id].name}`).join(' &nbsp; '); }
+  // Zeile für die Pause, el wird neu gefüllt
+  zeile(el) { el.replaceChildren(...BOARD_IDS.map((id) => { const c = document.createElement('button'); c.type = 'button'; c.textContent = BOARDS[id].name; c.setAttribute('aria-pressed', id === this.id); c.addEventListener('click', () => this.pick(id)); return c; })); }
 }
 
 // Leicht, mittel, schwer. Pfeil hoch und runter wechselt, auch in der Pause
 export class StufenMenu {
   // echterSpot: dort ändert die Stufe die Welle nicht, also steht es auch nicht da
   constructor(el, wanted, free, onPick, echterSpot = false) {
-    this.free = free; this.onPick = onPick; this.echterSpot = echterSpot;
+    this.el = el; this.free = free; this.onPick = onPick; this.echterSpot = echterSpot;
     let saved = null; try { saved = localStorage.getItem('szurf.stufe'); } catch { /* gesperrter Speicher: dann eben ohne */ }
     this.id = [wanted, saved, 'mittel'].find((i) => Object.hasOwn(STUFEN, i ?? ''));
-    el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', 'Schwierigkeit');
+    el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', 'Schwierigkeit'); el.append(Object.assign(document.createElement('b'), { textContent: 'Schwierigkeit' }));
     this.knoepfe = STUFEN_IDS.map((id) => { const c = document.createElement('button'); c.type = 'button'; c.setAttribute('role', 'radio'); c.textContent = STUFEN[id].name; c.addEventListener('click', () => this.pick(id)); el.append(c); return c; });
     this.text = document.createElement('span'); el.append(this.text);
     el.addEventListener('click', (e) => e.stopPropagation());            // ein Klick ins Menü startet sonst die Welle
@@ -94,6 +95,4 @@ export class StufenMenu {
     this.show(); this.onPick(this.stufe);
   }
   show() { this.knoepfe.forEach((c, i) => c.setAttribute('aria-checked', STUFEN_IDS[i] === this.id)); const s = this.stufe; this.text.textContent = s.welle && !this.echterSpot ? `${s.text}. ${s.welle}` : s.text; }
-  // Zeile für die Pause
-  hint() { return `<kbd>↑</kbd> <kbd>↓</kbd> ${STUFEN_IDS.map((id) => (id === this.id ? `<u>${STUFEN[id].name}</u>` : STUFEN[id].name)).join(' &nbsp; ')}`; }
 }

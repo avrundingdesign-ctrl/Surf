@@ -48,6 +48,8 @@ export class Spray {
   // die Bezugswelle hat gewechselt: alles, was in der Luft ist, bleibt über Grund, wo es war
   schieben(dx) { for (let i = 0; i < MAX; i++) this.p[i * 3] += dx; }
 
+  leeren() { for (let i = 0; i < MAX; i++) this.a[i * 4 + 3] = 0; }
+
   rate(key, perSec, dt, fn) { let c = (this.carry[key] || 0) + perSec * dt; while (c >= 1) { c--; fn(); } this.carry[key] = c; }
 
   update(dt, surfer, oz) {

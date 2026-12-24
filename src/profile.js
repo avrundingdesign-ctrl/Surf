@@ -25,6 +25,19 @@ export const TYPES = [
   { id: 'zu', H: 2.90, k: 0.26, jetV: 2.8, face: 1.00, early: 2.5, hollow: 0, bore: [1.0, 7.0], boreH: 2.3 },
 ];
 export const TYPE = Object.fromEntries(TYPES.map((t, i) => [t.id, i]));
+
+// Riesenswell: jede Wand ist um so viel höher, m. Von uns gesetzt, nicht gerechnet.
+// Es ist dieselbe Welle in größer: Längen wachsen mit q, Zeiten und damit s und jedes Tempo mit der Wurzel daraus (Froude).
+// mal: so viel größer als die Grundform ihres Typs (nicht weit, das ist der Wurf der Lippe am Riff), damit wächst sie auch in die Breite und wird nicht einfach nur steiler
+export const RIESIG = 2;
+export function hoeher(T, plus = RIESIG) { const H = T.H + plus, q = H / T.H, w = Math.sqrt(q); return { ...T, H, jetV: T.jetV * w, bore: T.bore.map((b) => b * w), boreH: T.boreH * q, mal: H / TYPES[TYPE[T.id]].H }; }
+// Wellentempo zur mittleren Wandhöhe: gleiches Verhältnis wie 8 m/s bei 3 m
+export const tempoZu = (H) => 8 * Math.sqrt(H / 3);
+// Längenmaßstab dazu. Die Grenzen in surfer.js, paddler.js und lineup.js sind auf 3 m Wandhöhe abgestimmt, kleiner werden sie nie
+export const massstab = () => Math.max(1, (WAVE.c / 8) ** 2);
+// Auf der Übungswelle bricht der Riesenswell auch schneller: Faktor auf k. Genau in größer wären es 0,78, dann ließe er kaum noch Zeit zum Turnen
+export const RIESIG_K = 0.85;
+
 export const fallTime = (T) => Math.sqrt((2 * T.H) / WAVE.g) * 1.02;       // so lange fällt die Lippe
 export const lipX = (T) => 0.55 * (T.H / 3) + T.jetV * fallTime(T);          // hier schlägt sie ein
 
@@ -105,6 +118,7 @@ function borePts(s, T) {
 }
 
 export function controlPoints(s, T) {
+  if (T.mal) { const q = T.mal, w = Math.sqrt(q); return controlPoints(s / w, { ...T, mal: 0, H: T.H / q, jetV: T.jetV / w, bore: T.bore.map((b) => b / w), boreH: T.boreH / q }).map(([x, y]) => [x * q, y * q]); }
   const a = shoulderPts(s, T), b = breakingPts(s, T), c = borePts(s, T), w = breakW(s + T.early) * T.face, v = boreW(s, T);
   return a.map((_, i) => [0, 1].map((d) => lerp(lerp(a[i][d], b[i][d], w), c[i][d], v)));
 }
@@ -141,8 +155,8 @@ function blendRiff(sim, q, { weit = 1, heb = 0, dehn = 1, ab = [-9, -4] }, s, nu
   for (let i = 0; i < nu; i++) { const a = (j * nu + i) * 2, b = a + nu * 2; let x = lerp(D[a], D[b], t); if (x > kamm) x += (weit - 1) * (x - kamm) * smooth(iLip - 1, iLip, kOf[i]); const v = w * (1 - smooth(36, 60, Math.abs(x))); px[i] = lerp(px[i], x * q, v); py[i] = lerp(py[i], (lerp(D[a + 1], D[b + 1], t) + hoch * smooth(iLip - 1.5, iLip + 1, kOf[i]) * (1 - smooth(iBack - 2, iBack + 1, kOf[i]))) * q, v); }
 }
 
-// typen: eigene Sektionstypen statt TYPES, zum Beispiel die eines echten Spots
-export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim = null, only = null, typen = TYPES } = {}) {
+// typen: eigene Sektionstypen statt TYPES, zum Beispiel die eines echten Spots. L: Längenmaßstab der Welle für alles, was mit ihr wächst, 1 außer im Riesenswell
+export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim = null, only = null, typen = TYPES, L = 1 } = {}) {
   // u-Index -> Spline-Parameter
   const K = N_CTRL - 1, M = 4000, cum = [0], dens = curve(density);
   for (let i = 0; i < M; i++) cum.push(cum[i] + dens(((i + 0.5) / M) * K));
@@ -181,7 +195,7 @@ export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim =
       // Schaum: Lippenspitze, Einschlag, Walze, auslaufender Teppich
       const tip = Math.exp(-(((k - (iLip + 4)) / 0.95) ** 2)) * 0.95;
       const inBore = smooth(iFace + 0.5, iFace + 2.5, k) * (1 - smooth(iBack + 2, iBack + 6.5, k) * 0.75);
-      const splash = Math.exp(-(((px[i] - hit) / 1.9) ** 2)) * (k < iLip ? 1 : 0) * white;
+      const splash = Math.exp(-(((px[i] - hit) / (1.9 * (T.mal || 1))) ** 2)) * (k < iLip ? 1 : 0) * white;
       A[o + 3] = clamp(Math.max(tip * smooth(0.05, 0.9, tLip), inBore * bore, splash));
       // Tangente T zeigt von der Strandseite über den Kamm nach hinten, Normale zeigt in die Luft
       B[o] = ty / l; B[o + 1] = -tx / l;
@@ -206,5 +220,5 @@ export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim =
     }
   }
   const idx = (k) => { let i = 0; while (i < nu - 1 && kOf[i] < k) i++; return i; };
-  return { nu, ns, nt, typen: types, sMin, sMax, ds, A, B, uTrough: idx(iFace), uFace: idx(iFace + 3), uCrest: idx(iLip), uTip: idx(iLip + 4), uBack: idx(iBack) };
+  return { nu, ns, nt, L, typen: types, sMin, sMax, ds, A, B, uTrough: idx(iFace), uFace: idx(iFace + 3), uCrest: idx(iLip), uTip: idx(iLip + 4), uBack: idx(iBack) };
 }

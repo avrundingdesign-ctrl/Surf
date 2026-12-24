@@ -1,17 +1,18 @@
 // Bedienfeld für den Wind, im Startmenü und in der Pause. Windrose von oben gesehen: oben das Meer, unten der Strand.
 // Der Pfeil zeigt, wohin der Wind weht. Bringt sein CSS selbst mit, wie boardmenu.js.
 import { MAX_KMH, RUHE } from './wind.js';
+import { HOCKE_NAME } from './input.js';
 
 export const VORGABEN = [['Glasig', 3, 180], ['Ablandig', 30, 180], ['Cross', 35, -90], ['Auflandig', 32, 0], ['Sturm', 55, -45]];
 const CSS = `
-  #wind { cursor:default; pointer-events:auto; margin:0 0 26px; max-width:36em; text-align:left; text-shadow:none; font-size:15px } #end:not(.on) #wind { pointer-events:none }
-  #wind .kopf { display:flex; justify-content:space-between; gap:12px; align-items:baseline; margin:0 0 10px } #wind .kopf b, #end #wind b { display:inline; font:600 17px/1.3 "Segoe UI",sans-serif; margin:0 }
+  #wind { cursor:default; margin:0 0 26px; max-width:36em; text-align:left; text-shadow:none; font-size:15px }
+  #wind .kopf { display:flex; justify-content:space-between; gap:12px; align-items:baseline; margin:0 0 10px } #wind .kopf b { display:inline; font:600 17px/1.3 "Segoe UI",sans-serif; margin:0 }
   #wind .wahl { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px } #wind button { font:inherit; color:inherit; background:none; padding:3px 11px; border:1.5px solid rgba(244,239,228,.45); border-radius:6px; cursor:pointer }
   #wind button:hover { border-color:var(--ink) } #wind button[aria-pressed=true] { background:var(--ink); color:var(--deep); border-color:var(--ink) }
   #wind .feld { display:grid; grid-template-columns:112px 1fr; gap:18px; align-items:center; margin:0 } #wind svg { width:112px; height:112px; display:block; cursor:grab; touch-action:none; border-radius:50% } #wind svg:active { cursor:grabbing }
   #wind :focus-visible { outline:3px solid var(--coral); outline-offset:3px } #wind input { width:100%; margin:0 0 8px; accent-color:#7fe3d0; cursor:pointer } #wind p { margin:0; font-size:14px; line-height:1.4; max-width:none; min-height:4.2em } #wind small { display:block; margin-top:8px; font-size:11.5px; line-height:1.35; opacity:.7 }
   #wind .wert { width:auto } #wind .feld > div { display:block; margin:0 }      /* in #spot gelten sonst dessen Zeilen */
-  #spot #wind { display:block; border-top:1px solid rgba(244,239,228,.25); padding-top:12px; margin:12px 0 0; max-width:none } #end #wind { margin:30px auto 0; width:min(33em,90vw); max-width:none; padding:18px 22px; border-radius:12px; background:rgba(4,26,34,.72) } #end #wind span { font-size:15px }
+  #spot #wind { display:block; border-top:1px solid rgba(244,239,228,.25); padding-top:12px; margin:12px 0 0; max-width:none } #end #wind { margin:0; max-width:none } #end #wind small { display:none }
   @media (min-width:1080px) { #menu > #wind { position:absolute; top:7vh; right:5vw; width:min(31em,38vw); margin:0; padding:18px 22px; border-radius:12px; background:rgba(4,26,34,.62) } }
   @media (max-height:940px) { #spot #wind small { display:none } #spot #wind { padding-top:8px; margin-top:8px } #spot #wind .feld { grid-template-columns:92px 1fr } #spot #wind svg { width:92px; height:92px } }
   @media (max-height:940px) and (min-width:1080px) { #spot { top:2vh; padding:14px 20px } #spot p { margin-bottom:7px } #spot div { margin-bottom:5px } #spot small { font-size:11px; line-height:1.3; margin-top:6px } }
@@ -22,7 +23,7 @@ const HIMMEL = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West',
 function folgen(w) {
   const c = Math.cos(w.grad * Math.PI / 180), stark = w.kmh >= 18, h = w.hoechste;
   if (w.kmh < 6) return 'Spiegelglatt. Kein Wind, keine kleinen Wellen.'; if (!stark && h < 0.35) return 'Leichter Wind, das Wasser kräuselt sich nur.';
-  const see = h > 0.2 ? `Kabbelwellen bis ${komma(h)} m, alle ${Math.round(w.L)} m eine. ` : 'Glattes Wasser mit feinen Riffeln. ', bricht = w.schwelle < 2.6 ? 'Sie brechen: kurz mit Strg drunter durch. ' : '';
+  const see = h > 0.2 ? `Kabbelwellen bis ${komma(h)} m, alle ${Math.round(w.L)} m eine. ` : 'Glattes Wasser mit feinen Riffeln. ', bricht = w.schwelle < 2.6 ? `Sie brechen: kurz mit ${HOCKE_NAME} drunter durch. ` : '';
   return see + bricht + (c < -0.35 ? 'Der Wind hält die Lippe auf, die Gischt weht aufs Meer. Beim Anpaddeln musst du kräftiger ziehen.' : c > 0.35 ? 'Er drückt die Welle um: weichere Lippe, kurze Tube, holprige Wand.' : `Holprige Wand, beim Fahren ${w.grad > 0 ? 'Gegenwind' : 'Rückenwind'}.`);
 }
 

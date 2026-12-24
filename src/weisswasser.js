@@ -146,9 +146,9 @@ export function createWhitewater(d, wave, shared, tS) {
       }`,
   });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = -1;      // vor dem Wasser: verdecktes Wasser kostet nichts
-  // Der Wind hat die Wellenform geändert: Einschlag, Flugbahn der Lippe und Ende der Tube wandern mit
+  // Wind oder Riesenswell haben die Wellenform geändert: Einschlag, Flugbahn der Lippe und Ende der Tube wandern mit. Wird aus steil hohl, wechselt auch die Aufnahme
   mesh.userData.formen = (liste) => {
-    typen = artenAus(liste); typen.forEach(({ T, x, x0, q, beginn, perT }, i) => { uniforms.uTyp.value[i].set(x, x0, q, beginn); uniforms.uPer.value[i] = perT; uniforms.uLippe.value[i].set(0.55 * T.H / 3, T.jetV, T.H); uniforms.uZu.value[i].set(T.bore[0] + 0.45 * (T.bore[1] - T.bore[0]), T.bore[0] + 0.85 * (T.bore[1] - T.bore[0])); });
+    typen = artenAus(liste); typen.forEach(({ T, A, x, x0, q, beginn, perT, ende }, i) => { uniforms.uAuf.value[i].set(A.t0, A.dt, A.nt, A.ab); uniforms.uKreis.value[i].set(ende - 1.05, 0.7, 0.35, A.breite); uniforms.uTyp.value[i].set(x, x0, q, beginn); uniforms.uPer.value[i] = perT; uniforms.uLippe.value[i].set(0.55 * T.H / 3, T.jetV, T.H); uniforms.uZu.value[i].set(T.bore[0] + 0.45 * (T.bore[1] - T.bore[0]), T.bore[0] + 0.85 * (T.bore[1] - T.bore[0])); });
   };
   mesh.userData.update = (oz) => { const z = wave.zAt(-VOR); uniforms.uStart.value = Math.floor(z / DZ / 4) * DZ * 4 - oz; };
   // Gischt: lose Tropfen der Simulation, an derselben Stelle und mit derselben Geschwindigkeit wie dort

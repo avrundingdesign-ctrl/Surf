@@ -52,6 +52,21 @@ check('Falsches Timing reicht nur auf leicht', T.mittel.falsch <= 1 && T.schwer.
 const bretter = ['fish', 'longboard'].flatMap((b) => ['mittel', 'schwer'].map((st) => [b, st, durch(st, RUHIG, b)]));
 check('Auch Fish und Longboard schaffen mittel und schwer', bretter.every((b) => b[2] >= 6), bretter.map((b) => b.join(' ')).join(', ') + ' von 8');
 
+// --- Bremse: kurz halten bringt in die Tube, dauernd halten kostet die Welle, dosieren hält einen drin (Wunsch des Nutzers) ---
+function bremsen(st, nur, bremst, brett = 'shortboard') {                // bremst(Sekunden seit 3 m vor dem Einschlag, s): ist S gedrückt? Mit 0,15 s Reaktionszeit
+  return [[4, 1], [4.7, 2], [5.3, 3], [6, 1], [6.6, 2]].map(([t0, seed]) => {
+    const w = new Wave(P, { only: nur, seed, tempo: STUFEN[st].tempo }), s = new Surfer(w, BOARDS[brett], STUFEN[st]), f = { w, s }; lauf(f, t0, auto(s, RUHIG)); let da = null; const spur = [];
+    const t = lauf(f, 14, (t) => { if (da === null && s.f.s > -3) da = t; const x = Math.max(-1, Math.min(1, (s.hf - 0.33) * 3 + s.climb * 0.22)); spur.push(da === null || bremst(t - da, s)); return { steer: Math.abs(x) < 0.25 ? 0 : x, crouch: true, back: spur[Math.max(0, spur.length - 10)] }; });
+    return { ok: s.status === 'ride', nach: t - (da ?? t), tube: Math.max(s.tube, s.tubeBest), grund: s.reason };
+  });
+}
+const gut = (r) => r.filter((x) => x.ok).length, FAELLE = ['mittel', 'schwer'].flatMap((st) => ['hohl', 'steil'].map((nur) => [st, nur]));
+const dauer = FAELLE.map((f) => bremsen(...f, () => true)), kurzB = FAELLE.map((f) => bremsen(...f, (t) => t < 0.7)), dosiert = FAELLE.map((f) => bremsen(...f, (t, s) => s.f.s + 0.5 * s.naeher < 0.5)), namen = (a) => FAELLE.map((f, i) => `${f.join(' ')} ${a[i]}`).join(', ');
+check('Bremse dauernd gehalten: Die Tube holt einen ein', dauer.every((r) => gut(r) === 0 && r.every((x) => x.nach > 1.5 && x.nach < 6)), namen(dauer.map((r) => Math.max(...r.map((x) => x.nach)).toFixed(1))) + ' s bis zum Sturz');
+check('Dabei steht der Grund da', dauer.flat().every((x) => /Zu lange gebremst|erwischt/.test(x.grund)), [...new Set(dauer.flat().map((x) => x.grund))].join(' / '));
+check('Kurz gebremst kommt man wieder heraus', kurzB.every((r) => gut(r) >= 4), namen(kurzB.map(gut)) + ' von 5');
+check('Wer dosiert, bleibt lange in der Tube', dosiert.every((r) => r.filter((x) => x.tube > 6).length >= 4), namen(dosiert.map((r) => r.map((x) => x.tube.toFixed(0)).join('/'))) + ' s');
+
 // --- Der ganze Weg: anpaddeln, aufstehen, fahren ---
 for (const st of ['mittel', 'schwer']) {
   const r = [2, 3, 4, 5].map((seed) => {

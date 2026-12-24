@@ -82,7 +82,7 @@ vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){ punkt(i, z, a, b
 // Wo Wasser zu sehen ist, steht danach eine 1 im Schablonenbild. Damit zeichnet figur.js Brett und Beine, die darunter liegen, durchscheinend nach
 const MARKE = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
 export function createWater(profile, shared, step = 2) {
-  const { nu, ns, nt, sMin, ds, B } = profile; let A = profile.A;
+  const { nu, ns, nt, sMin, ds, B } = profile; let A = profile.A, L = profile.L;
   const mk = (d, w = nu, h = ns * nt) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
   const us = []; for (let i = 0; i < nu; i += step) us.push(i); if (us.at(-1) !== nu - 1) us.push(nu - 1);
   const fwd = [], back = [];
@@ -256,15 +256,15 @@ export function createWater(profile, shared, step = 2) {
   fleck.frustumCulled = false; fleck.visible = false; mesh.add(fleck);
   // x = Platz des Bretts vor der Welle, s und typ wie in der Tabelle. Direkt an der Welle ist das große Netz fein genug, dort schrumpft das kleine weg
   mesh.userData.see = (an, x, s, typ) => {
-    let R = an ? Math.min(NAH_R + NAH_WIND * (shared.uWa ? Math.min(1, shared.uWa.value[0] * shared.uWb.value[0] / 0.12) : 0), x > 0 ? x - 9 : -8 - x) : 0; if (R < 4) R = 0; shared.uNah.value = R; mesh.material = an ? loch : mat; fleck.visible = R > 0; if (!R) { uniforms.uLoch.value.set(0, 0, 0); return; }      // ohne feines Netz auch kein Loch, sonst schaut man beim Aufstehen durchs Wasser
+    let R = an ? Math.min(NAH_R + NAH_WIND * (shared.uWa ? Math.min(1, shared.uWa.value[0] * shared.uWb.value[0] / 0.12) : 0), x > 0 ? x - 9 * L : -8 * L - x) : 0; if (R < 4) R = 0; shared.uNah.value = R; mesh.material = an ? loch : mat; fleck.visible = R > 0; if (!R) { uniforms.uLoch.value.set(0, 0, 0); return; }      // ohne feines Netz auch kein Loch, sonst schaut man beim Aufstehen durchs Wasser
     const j = Math.max(0, Math.min(ns - 1, Math.round((s - sMin) / ds))), o = (typ * ns + j) * nu, X = (u) => A[(o + u) * 4], fall = X(0) > X(nu - 1), vorn = x > 0;       // vorn = Strandseite
     let u = fall === vorn ? 0 : nu - 1; const dir = u ? -1 : 1, aussen = (v) => (vorn ? X(v) : -X(v));                                                                  // vom Rand zur Welle hin suchen, dort läuft x gleichmäßig
     for (let k = 0; k < NAH; k++) { const i = vorn ? NAH - 1 - k : k, ziel = (x + teil(i) * R) * (vorn ? 1 : -1); while (u + dir > 0 && u + dir < nu - 1 && aussen(u + dir) > ziel) u += dir; const a = aussen(u), b = aussen(u + dir), t = a === b ? 0 : (a - ziel) / (a - b); uSp.value[i] = Math.max(0, Math.min(nu - 1.001, u + dir * Math.max(0, Math.min(1, t)))); }
     const r = 3, p = uSp.value[r], q = uSp.value[NAH - 1 - r]; uniforms.uLoch.value.set(Math.min(p, q), Math.max(p, q), teil(NAH - 1 - r) * R);      // drei Spalten Überlappung am Rand
   };
   mesh.userData.stoffe = [loch, fleck];
-  // Der Wind hat die Form der Welle geändert: neue Tabelle, gleiche Größe
-  mesh.userData.tabelle = (P) => { A = P.A; uniforms.tA.value.image.data = P.A; uniforms.tB.value.image.data = P.B; uniforms.tA.value.needsUpdate = uniforms.tB.value.needsUpdate = true; };
+  // Wind oder Riesenswell haben die Form der Welle geändert: neue Tabelle, gleich viele Punkte
+  mesh.userData.tabelle = (P) => { A = P.A; L = P.L; uniforms.tA.value.image.data = P.A; uniforms.tB.value.image.data = P.B; uniforms.tA.value.needsUpdate = uniforms.tB.value.needsUpdate = true; };
   return mesh;
 }
 

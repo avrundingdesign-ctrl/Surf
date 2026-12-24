@@ -2,7 +2,7 @@
 //
 // Entlang der Welle (z, gefahren wird nach -z) liegen Sektionen. S(z) sagt, wann eine Stelle
 // bricht: s = S(z) + prog. Wo S flach ist, bricht die Welle auf ganzer Länge fast gleichzeitig.
-import { WAVE, TYPES, TYPE, lipX, buildProfile, clamp, lerp, smooth } from './profile.js';
+import { WAVE, TYPES, TYPE, RIESIG_K, lipX, buildProfile, clamp, lerp, smooth } from './profile.js';
 
 import { Wind, windform } from './wind.js';
 
@@ -17,12 +17,16 @@ export class Wave {
 
   // neue Wellenform, etwa weil der Wind gedreht hat. Lage und Reihenfolge der Sektionen bleiben
   form(profile) { this.P = profile; this.typen = profile.typen; }
+  // Maßstab für alles, was in Metern oder Sekunden an der Größe der Welle hängt: Längen L, Zeiten und s mit der Wurzel. Beides 1 außer im Riesenswell
+  get L() { return this.P.L; }
+  get Z() { return Math.sqrt(this.P.L); }
 
   // only: nur ein Typ (für Tests), seed: andere Reihenfolge, laenge: danach läuft die Welle im Kanal als Schulter aus (ohne Angabe endlos)
   // tempo: Faktor auf k je Typ, z. B. { steil: 0.8 } bricht schneller (stufen.js). WAVE.peel bleibt, daran hängen Lippenform, Weißwasser und Saint-Leu
   reset({ only = null, seed = 1, laenge = 0, tempo = {} } = {}) {
+    const riese = this.L > 1 ? RIESIG_K : 1; laenge *= this.Z; tempo = Object.fromEntries(TYPES.map((T) => [T.id, (tempo[T.id] ?? 1) * riese]));
     this.tempo = tempo; this.only = only; this.laenge = laenge; this.ende = -Infinity; this.rand = rng(seed); this.time = 0; this.prog = 0; this.round = 0;
-    this.sec = [{ type: only ? TYPE[only] : TYPE.steil, z: Z0 + 50, end: only ? -34 : -30, k: tempo[only ?? 'steil'] ?? 1 }];
+    this.sec = [{ type: only ? TYPE[only] : TYPE.steil, z: Z0 + 50, end: only ? -34 : -30, k: tempo[only ?? 'steil'] }];
     this.S = []; this.K = []; this.A = []; this.B = []; this.M = [];
     this.at = 0; this.extend(Math.min(-200, -laenge - 80));
     const i0 = Z0 / STEP, off = this.S[i0]; for (let i = 0; i < this.S.length; i++) this.S[i] -= off;
@@ -32,7 +36,7 @@ export class Wave {
   step(dt) { this.time += dt; this.prog += WAVE.peel * dt; this.zBreak = this.zAt(0, this.zBreak); this.wind.step(dt, this.time); }
 
   addSections() {
-    const r = this.rand, put = (id, L, k) => { const z = this.sec.at(-1).end; this.sec.push({ type: TYPE[id], z, end: z - L * (0.88 + 0.24 * r()), k: k ?? TYPES[TYPE[id]].k * (this.tempo[id] ?? 1) }); };
+    const r = this.rand, put = (id, L, k) => { const z = this.sec.at(-1).end; this.sec.push({ type: TYPE[id], z, end: z - L * this.Z * (0.88 + 0.24 * r()), k: k ?? TYPES[TYPE[id]].k * this.tempo[id] }); };
     if (this.laenge && this.sec.at(-1).end < 60 - this.laenge) {                // letzte Sektion, dann der Kanal: k = 1,9 wie im Pass von Saint-Leu
       put(this.only ?? 'weich', 30); const z = this.ende = this.sec.at(-1).end; this.sec.push({ type: TYPE.weich, z, end: -1e6, k: 1.9 }); return;
     }
@@ -141,8 +145,8 @@ export class Wave {
 
   whiteAt(s, x, u, mx) {
     const T = this.typen[mx.a], V = this.typen[mx.b], b0 = lerp(T.bore[0], V.bore[0], mx.m), hit = lerp(lipX(T), lipX(V), mx.m);
-    const front = smooth(-0.3, 1.4, s) * Math.exp(-(((x - hit - 0.7) / 1.5) ** 2)) * (u < this.P.uTip ? 1 : 0);
-    return clamp(Math.max(front, smooth(b0 + 2.3, b0 + 5.8, s) * smooth(9.5, 6.5, x) * smooth(-14, -6, x)));
+    const L = this.L, front = smooth(-0.3, 1.4, s) * Math.exp(-(((x - hit - 0.7 * L) / (1.5 * L)) ** 2)) * (u < this.P.uTip ? 1 : 0);
+    return clamp(Math.max(front, smooth(b0 + 2.3, b0 + 5.8, s) * smooth(9.5 * L, 6.5 * L, x) * smooth(-14 * L, -6 * L, x)));
   }
 
   crestY(s, mx) { return this.profile(this.P.uCrest, s, mx, [0, 0])[1]; }

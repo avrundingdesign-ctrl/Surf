@@ -9,7 +9,7 @@
 // 3 m Wandhöhe abgestimmt, gerechnet sind es über dem Riff je nach Swell etwa 4 bis 7 m/s.
 import { Wave } from './wave.js';
 import { leseLand } from './land.js';
-import { TYPES, TYPE, WAVE, buildProfile, clamp, fallTime, leseFormen, lerp, smooth } from './profile.js';
+import { TYPES, TYPE, WAVE, buildProfile, clamp, fallTime, leseFormen, lerp, massstab, smooth, tempoZu } from './profile.js';
 
 // So weit weicht das Spiel von den gerechneten Wellenformen ab, damit die Tube fahrbar ist. Von uns gesetzt, nicht gemessen:
 // die Lippe fliegt 1,8-mal so weit, bleibt beim Einschlag um ein Viertel der Wandhöhe höher, die Tube bleibt 1,9-mal so lange
@@ -35,10 +35,11 @@ export const SPOTS = {
 
 // Form der Welle an einer Sektion: Grundform nach Art, Größe nach gerechneter Höhe.
 // Kleine Wellen brechen auch hohl, aber in die Tube passt niemand hinein: dort gilt die steile Form.
-export function sektionstyp(t) {
-  const H = clamp(t.H * 1.15, 1.5, 4.6), art = t.art === 'hohl' && H < 2.3 ? 'steil' : t.art, B = TYPES[TYPE[art]], q = H / B.H, w = Math.sqrt(q);   // Wandhöhe vor der Lippe etwas über der mittleren Wellenhöhe
+// plus: Riesenswell, so viele Meter kommen auf die gerechnete Höhe obendrauf (RIESIG in profile.js). Wo und wie schnell sie bricht, bleibt gleich
+export function sektionstyp(t, plus = 0) {
+  const H = clamp(t.H * 1.15, 1.5, 4.6) + plus, art = t.art === 'hohl' && H < 2.3 ? 'steil' : t.art, B = TYPES[TYPE[art]], q = H / B.H, w = Math.sqrt(q);   // Wandhöhe vor der Lippe etwas über der mittleren Wellenhöhe
   const hohl = art === 'hohl' ? clamp(0.75 + (t.iribarren - 1) * 0.8, 0.75, 1.15) : B.hollow;
-  return { ...B, H, jetV: B.jetV * w, hollow: hohl, bore: B.bore.map((b) => b * w), boreH: B.boreH * q };
+  return { ...B, H, jetV: B.jetV * w, hollow: hohl, bore: B.bore.map((b) => b * w), boreH: B.boreH * q, ...(plus ? { mal: q } : {}) };
 }
 
 export class SpotWave extends Wave {
@@ -88,14 +89,14 @@ function mitForm(T, t, swell, formen, passung, wind) {
 
 // Alle Sektionstypen dieses Swells, dazu die auslaufende Schulter im Pass
 // wind: ohne Angabe gilt die Form für schwachen ablandigen Wind
-export const typenFuer = (swell, formen, passung = PASSUNG, wind = null) => [...swell.teile.map((t) => { const T = sektionstyp(t), F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }), { ...sektionstyp({ art: 'weich', H: swell.teile.at(-1).H * 0.8, iribarren: 0.5 }), k: 1.9 }];
+export const typenFuer = (swell, formen, passung = PASSUNG, wind = null, plus = 0) => [...swell.teile.map((t) => { const T = sektionstyp(t, plus), F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }), { ...sektionstyp({ art: 'weich', H: swell.teile.at(-1).H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }];
 
 // Kleine Wellen laufen langsamer: gleiches Verhältnis von Tempo zu Wandhöhe wie in der Übungswelle (Froude)
 export function wellentempo(swell, typen = typenFuer(swell)) {
-  const T = swell.teile, H = T.reduce((a, t, i) => a + typen[i].H * (t.bis - t.von), 0) / (T.at(-1).bis - T[0].von); return 8 * Math.sqrt(H / 3);
+  const T = swell.teile, H = T.reduce((a, t, i) => a + typen[i].H * (t.bis - t.von), 0) / (T.at(-1).bis - T[0].von); return tempoZu(H);
 }
 // Tabelle und Welle für einen Swell. Stellt dabei das Wellentempo des Spiels um
-export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung); WAVE.c = wellentempo(swell, typen); return new SpotWave(buildProfile({ ...opt, typen }), swell); }
+export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus); WAVE.c = wellentempo(swell, typen); return new SpotWave(buildProfile({ ...opt, typen, L: opt.plus ? massstab() : 1 }), swell); }
 
 // Den Swell aus der Liste, der den Wünschen am nächsten kommt
 export function waehlen(daten, { hoehe = 1.8, periode = 16, richtung = 215, stand = 0.1 } = {}) {
@@ -110,7 +111,7 @@ export async function ladeSpot(opt) {
   const ort = SPOTS[opt.get('spot')]; if (!ort) return null;
   const roh = (n) => fetch(n).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(n + ' fehlt')))), [daten, land, formen] = await Promise.all([fetch(ort.datei + '.json').then((r) => r.json()), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
   for (const [k] of WAHL) if (opt.has(k) && Number.isFinite(+opt.get(k))) wunsch[k] = +opt.get(k);
-  const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung }) };
+  const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind, plus) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind, plus), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung }) };
 }
 
 // Richtung zur Sonne im Bezugssystem der Welle (x zum Strand, gefahren wird nach -z), aus ihrem Stand am Himmel und der Laufrichtung der Welle
@@ -118,11 +119,13 @@ export function sonneZurWelle([hoehe, richtung], swell) {
   const R = Math.PI / 180, l = swell.lauf.reduce((a, b) => a + b, 0) / swell.lauf.length, w = (richtung - l) * R, h = Math.cos(hoehe * R); return [h * Math.cos(w), Math.sin(hoehe * R), h * Math.sin(w)];
 }
 
+// So hoch wird die Welle, für die Anzeige. plus: Riesenswell
+export const spotHoehe = (swell, plus = 0) => komma(Math.max(...swell.teile.map((t) => t.H)) + plus);
 // Zeigt im Menü die Swell-Wahl. Ein Klick lädt die Seite mit dem neuen Swell
 export function spotMenue({ ort, daten, swell, land }, vor) {
   const box = document.createElement('div'), zu = (k, v) => { const q = new URLSearchParams(location.search); for (const [n] of WAHL) q.set(n, n === k ? v : swell[n]); return '?' + q; };
   box.id = 'spot'; box.addEventListener('click', (e) => e.stopPropagation());
-  box.innerHTML = `<p><b>${ort.name}.</b> ${swell.laenge} m ${ort.weg}, Wellen bis ${komma(Math.max(...swell.teile.map((t) => t.H)))} m.</p>`
+  box.innerHTML = `<p><b>${ort.name}.</b> ${swell.laenge} m ${ort.weg}, Wellen bis <span class="hoch">${spotHoehe(swell)}</span> m.</p>`
     + WAHL.map(([k, name, wort]) => `<div><span>${name}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ?? wort(v)}</a>`).join('')}</div>`).join('')
     + `<small>${daten.quelle}. ${land.kopf.quelle}. ${ort.fuss}</small>`;
   vor.before(box);
