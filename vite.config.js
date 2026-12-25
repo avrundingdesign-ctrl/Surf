@@ -1,4 +1,4 @@
-// Das fertige Spiel liegt unter https://www.trin-clothing.de/surf-it/play/, darum sind alle Pfade relativ.
+// Das fertige Spiel liegt unter https://trin-clothing.de/surf-it/play/, darum sind alle Pfade relativ.
 import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 

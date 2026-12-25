@@ -1,5 +1,5 @@
 #!/bin/bash
-# Bringt das gebaute Spiel auf den TRIN-Server: https://www.trin-clothing.de/surf-it/play/
+# Bringt das gebaute Spiel auf den TRIN-Server: https://trin-clothing.de/surf-it/play/
 #   bash werkzeug/hochladen.sh            zeigt nur, was übertragen würde
 #   bash werkzeug/hochladen.sh live       überträgt wirklich
 # Voraussetzung: ssh prod, und nginx kennt /surf-it/play/ (TRIN-Repo, deploy/nginx-surf-it.conf).
@@ -13,4 +13,4 @@ if [ "${1:-}" != "live" ]; then rsync -avzn --delete dist/ "$ZIEL"; echo "Nur an
 rsync -avz --exclude index.html dist/ "$ZIEL"
 rsync -avz dist/index.html "$ZIEL"
 rsync -avz --delete dist/ "$ZIEL"
-curl -sSI https://www.trin-clothing.de/surf-it/play/ | head -1
+curl -sSI https://trin-clothing.de/surf-it/play/ | head -1
