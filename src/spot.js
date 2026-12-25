@@ -22,6 +22,7 @@ const VOR = 40, STEP = 0.5;                                  // so weit reicht d
 
 // datei: Anfang der Dateinamen in public/. vorgabe: Swell ohne Angabe in der Adresse. sonne: Höhe und Himmelsrichtung in Grad,
 // ohne Angabe die aus sky.js. In Pipeline steht die Sonne im Winter nie im Norden, also Januarnachmittag aus Südwest
+// closeout: { anteil, laenge, k } so viele Wellen machen am Ende auf so vielen Metern auf einmal zu (wave.js). Ohne Angabe keine, so ist es in Saint-Leu und Pipeline
 export const SPOTS = {
   'saint-leu': {
     name: 'Saint-Leu, La Réunion', datei: 'saint-leu', passung: PASSUNG, vorgabe: { hoehe: 1.8, periode: 16, richtung: 215, stand: 0.1 }, weg: 'vom Riffknick bis in den Pass',
@@ -46,16 +47,18 @@ export function sektionstyp(t, plus = 0) {
 
 export class SpotWave extends Wave {
   // swell: ein Eintrag aus saint-leu.json. profile muss mit typenFuer(swell) gebaut sein, siehe baueSpot
-  constructor(profile, swell) { super(profile, { swell }); }
+  // eigen: der Closeout dieses Spots. Was die Stufe für die Übungswelle vorsieht, gilt hier nicht
+  constructor(profile, swell, eigen = null) { super(profile, { swell, eigen }); }
 
-  reset({ swell = this.swell, seed = 1 } = {}) {
+  reset({ swell = this.swell, seed = 1, eigen = this.eigen ?? null } = {}) {
+    this.bahnen = null; this.zu = false; this.eigen = eigen;
     this.swell = swell; this.netz = 2; this.ende = -swell.laenge;
     this.time = 0; this.prog = 0; this.S = []; this.K = []; this.A = []; this.B = []; this.M = []; this.at = 0; this.only = null; this.seed = seed;
     const n = swell.teile.length;
     // hinter dem Start ist die Welle schon gebrochen, hinter dem Ende liegt der Pass: tiefes Wasser, die Welle läuft als Schulter aus
     this.sec = [{ type: 0, z: 400, end: 0, k: 1 }, ...swell.teile.map((t, i) => ({ type: i, z: -t.von, end: i === n - 1 ? this.ende : -t.bis })), { type: n, z: this.ende, end: -1e6 }];
     this.extend(-200); const i0 = 300 / STEP, off = this.S[i0]; for (let i = 0; i < this.S.length; i++) this.S[i] -= off;
-    this.zBreak = 0;
+    this.zBreak = 0; this.baueCloseout(eigen);
   }
   addSections() {}
   // An der Kante kleiner Wellen liegen die Stützstellen fast aufeinander. Ohne Untergrenze springt das Board dort über viele hinweg
@@ -65,7 +68,7 @@ export class SpotWave extends Wave {
     const k = this.swell.k, g = -z / this.netz; if (g < 0) return lerp(1, k[0], smooth(VOR / 2, 0, z));
     const i = Math.min(Math.floor(g), k.length - 2), innen = lerp(k[i], k[i + 1], clamp(g - i)); return lerp(innen, 1.9, smooth(0, -20, z - this.ende));
   }
-  extend(zTo) {
+  weiter(zTo) {
     for (let i = this.S.length; 300 - i * STEP > zTo; i++) {
       const z = 300 - i * STEP; while (this.sec[this.at].end > z && this.at < this.sec.length - 1) this.at++;
       const c = this.sec[this.at], prev = this.sec[this.at - 1], next = this.sec[this.at + 1]; let a = c, b = c, m = 0;
@@ -91,14 +94,18 @@ function mitForm(T, t, swell, formen, passung, wind) {
 
 // Alle Sektionstypen dieses Swells, dazu die auslaufende Schulter im Pass
 // wind: ohne Angabe gilt die Form für schwachen ablandigen Wind
-export const typenFuer = (swell, formen, passung = PASSUNG, wind = null, plus = 0) => [...swell.teile.map((t) => { const T = sektionstyp(t, plus), F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }), { ...sektionstyp({ art: 'weich', H: swell.teile.at(-1).H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }];
+// closeout: macht der Spot manchmal zu, kommt hinten noch eine Sektion dazu, die auf einmal bricht
+export const typenFuer = (swell, formen, passung = PASSUNG, wind = null, plus = 0, closeout = null) => {
+  const typ = (t) => { const T = sektionstyp(t, plus), F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }, letzte = swell.teile.at(-1);
+  return [...swell.teile.map(typ), { ...sektionstyp({ art: 'weich', H: letzte.H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }, ...(closeout ? [typ({ ...letzte, art: 'zu' })] : [])];
+};
 
 // Kleine Wellen laufen langsamer: gleiches Verhältnis von Tempo zu Wandhöhe wie in der Übungswelle (Froude)
 export function wellentempo(swell, typen = typenFuer(swell)) {
   const T = swell.teile, H = T.reduce((a, t, i) => a + typen[i].H * (t.bis - t.von), 0) / (T.at(-1).bis - T[0].von); return tempoZu(H);
 }
 // Tabelle und Welle für einen Swell. Stellt dabei das Wellentempo des Spiels um
-export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus); WAVE.c = wellentempo(swell, typen); return new SpotWave(buildProfile({ ...opt, typen, L: opt.plus ? massstab() : 1 }), swell); }
+export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus, opt.closeout); WAVE.c = wellentempo(swell, typen); return new SpotWave(buildProfile({ ...opt, typen, L: opt.plus ? massstab() : 1 }), swell, opt.closeout); }
 
 // Den Swell aus der Liste, der den Wünschen am nächsten kommt
 export function waehlen(daten, { hoehe = 1.8, periode = 16, richtung = 215, stand = 0.1 } = {}) {
@@ -113,7 +120,7 @@ export async function ladeSpot(opt) {
   const ort = SPOTS[opt.get('spot')]; if (!ort) return null;
   const roh = brauche, [daten, land, formen] = await Promise.all([roh(ort.datei + '.json').then((b) => JSON.parse(alsText(b))), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
   for (const [k] of WAHL) if (opt.has(k) && Number.isFinite(+opt.get(k))) wunsch[k] = +opt.get(k);
-  const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind, plus) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind, plus), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung }) };
+  const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind, plus) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind, plus, ort.closeout), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung, closeout: ort.closeout }) };
 }
 
 // Richtung zur Sonne im Bezugssystem der Welle (x zum Strand, gefahren wird nach -z), aus ihrem Stand am Himmel und der Laufrichtung der Welle

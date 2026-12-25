@@ -100,17 +100,19 @@ riesig = riesen.an; neueForm(); zeigeRiesig();
 const LAENGE = 260;                                             // Übungswelle, m
 let mode = 'menu', oz = 0, acc = 0, last = 0, hints = lager.getItem('szurf.hinweise') !== 'aus', external = null, forced = null, forcedW = null, landE = 0, secAt = null, teppich = 0;
 const DT = 1 / 240, lauf = new Ablauf(wave, surfer), inSee = () => lauf.modus === 'paddeln';
-const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), HIER = spot ? opt.get('spot') : 'uebung', ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt'].some((k) => opt.has(k)), online = new Online(lager);
+const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), HIER = spot ? opt.get('spot') : 'uebung', ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt', 'closeout'].some((k) => opt.has(k)), online = new Online(lager);
 const stufeId = () => STUFEN_IDS.find((i) => STUFEN[i] === surfer.stufe);
 // Die Schwierigkeit gilt ab dem nächsten Start im Line-up, denn die Welle selbst ändert sich mit. Das Startbild fährt immer leicht
 const offen = () => $('#tasten.on, #tabelle.on'), frei = () => (mode === 'menu' || mode === 'pause') && !offen();
 const stufen = new StufenMenu($('#stufen'), opt.get('stufe'), frei, () => { zeigeRekord(); zeigePause(); }, !!spot);
 // m: menu = Autopilot auf der Welle, paddeln = im Line-up, ride = gleich stehend auf der Welle (für die Werkzeuge)
+// ?closeout=0…1: so viele Wellen machen am Ende zu, statt der Vorgabe der Stufe
+const closeoutFuer = (stufe) => (opt.has('closeout') ? { ...STUFEN.mittel.closeout, anteil: +opt.get('closeout') } : stufe.closeout);
 function restart(m, seed = Math.floor(Math.random() * 1e6)) {
   if (film) filmAus(); if (wertung.lauf && mode !== 'menu') welleFertig(t('Abgebrochen'), false);                      // R mitten auf der Welle: was gestanden ist, zählt
   const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; if (m === 'menu' || stufe !== surfer.stufe || riesen.an !== riesig) { wertung.neu(); wertung.lauf = null; } surfer.setStufe(stufe);
   if (riesen.an !== riesig) { riesig = riesen.an; clearTimeout(formT); neueForm(); zeigeRiesig(); }
-  mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo }); wave.time = Math.random() * 40; secAt = null;
+  mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo, closeout: m === 'menu' ? null : closeoutFuer(stufe) }); wave.time = Math.random() * 40; secAt = null;
   m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
   platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') zeigeRekord();
 }
@@ -302,7 +304,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   spray.update(dt, wer, oz); trail.update(dt, wer, oz);
   shared.uT.value = wave.time; shared.uXt.value = m[0]; shared.uOz.value = oz + m[1]; shared.uProg.value = wave.prog; shared.uEnde.value = Math.max(wave.ende, -1e6) - oz; shared.uCoastZ.value = wer.z; if (schaum) schaum.userData.mz = m[1];
   if (land) stelleLand(land, spot.land, wave, wer.z, oz, wer.p[0] - landE);
-  if (secAt !== oz) { secAt = oz; const t = water.material.uniforms.tS.value; wave.fill(oz, t.image.data); t.needsUpdate = true; }
+  if (secAt !== oz) { secAt = oz; water.userData.sektionen(wave, oz); } water.userData.welle(wave.zu);
   shared.uBoard.value.set(wer.p[0], wer.p[1], wer.p[2] - oz); shared.uBoardH.value.fromArray(wer.h);
   water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.sAt(wer.z), wave.typeAt(wer.z));
   shared.uUnter.value = see ? rig.unter : 0;
@@ -312,7 +314,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
 }
 
 const sec = (x) => zahl(x) + ' s';
-function toast(e) { return e.type === 'slide' ? t('Tailslide') : e.type === 'tube' ? t('Tube, {0}', sec(e.dur)) : e.type === 'air' ? (e.deg >= 180 ? t('Air {0}', e.deg) : t('Air, {0}', sec(e.dur))) : t('Cutback'); }
+function toast(e) { return e.type === 'slide' ? t('Tailslide') : e.type === 'tube' ? t('Tube, {0}', sec(e.dur)) : e.type === 'air' ? (e.deg >= 180 ? t('Air {0}', e.deg) : t('Air, {0}', sec(e.dur))) : e.type === 'closeout' ? t('Letzter Turn') : t('Cutback'); }
 const elN = $('#next'), elS = $('#speed span'), elG = $('#gain'), elI = $('#line i'), elT = $('#tip');
 let shown = 0, tipT = 0, meldeT = 0;                             // meldeT: so lange hat eine Meldung (Ton aus, kein Vollbild) Vorrang vor den Hinweisen
 // fertig: der Text ist schon übersetzt
@@ -325,14 +327,15 @@ function hud(cmd, dt) {
   elG.style.opacity = clamp(1.3 - s.pumpAge); if (s.pumpAge < 0.05) elG.textContent = `+${(s.lastPump * 3.6).toFixed(1)}`;
   const nah = s.f.s / wave.Z; elI.style.left = clamp((3 - nah) / 36) * 100 + '%';
   let tip = '', fertig = false;
-  const next = wave.ahead(s.z), hier = wave.idAt(s.z), drin = hier === 'hohl' || hier === 'zu', id = drin ? hier : next?.id, dist = drin ? 0 : next?.dist ?? 99;
-  const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : '';
-  elN.textContent = what && dist < 40 ? (dist < 1 ? t(what) : t('{0} in {1} m', t(what), Math.round(dist))) : ''; elN.classList.toggle('hot', !!what && dist < 9);
+  const next = wave.ahead(s.z), hier = wave.idAt(s.z), schluss = wave.machtZu(s.z), drin = schluss || hier === 'hohl' || hier === 'zu', id = schluss || (!drin && next?.closeout) ? 'closeout' : drin ? hier : next?.id, dist = drin ? 0 : next?.dist ?? 99;
+  const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : id === 'closeout' ? 'Closeout' : '';
+  elN.textContent = what && dist < (what === 'Closeout' ? 60 : 40) ? (dist < 1 ? t(what) : t('{0} in {1} m', t(what), Math.round(dist))) : ''; elN.classList.toggle('hot', !!what && dist < (what === 'Closeout' ? 20 : 9));
   if (s.event && s.time - s.event.t < 1.7) { tip = toast(s.event); fertig = true; }
   else if (hints) {
     if (s.air && s.popped) tip = s.v[1] < 1 ? '<kbd>Strg</kbd> zum Landen' : '';
     else if (s.inTube) tip = s.f.s + (s.stufe.bremse && s.stall > 0.5 ? 0.4 * Math.max(0, s.naeher) : 0) > 1.5 ? '<kbd>S</kbd> loslassen, raus aus der Tube' : '';      // wer noch bremst, braucht den Hinweis früher
     else if (!lernen.fertig && s.time > 0.6) tip = lernen.step(dt, s, cmd ?? eingabe);
+    else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 ? '' : dist > 0 || nah < -9 ? 'Gleich macht alles zu: raus mit <kbd>D</kbd> oder ein letzter Turn' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Hoch an die Lippe mit <kbd>A</kbd> oder raus mit <kbd>D</kbd>';
     else if (s.dir > 0 && what === 'Rampe' && dist < 9) tip = s.commit > 0.5 && s.hf > 0.6 ? '<kbd>Strg</kbd> an der Kante loslassen' : s.hf > 0.4 && s.climb < 1 ? 'Rampe: tief anfahren mit <kbd>D</kbd> + <kbd>Strg</kbd>' : 'Hoch mit <kbd>A</kbd>, <kbd>Strg</kbd> halten';
     else if (s.dir > 0 && what === 'Tube' && dist < 6) tip = nah < -2 ? 'Tube: geduckt bremsen mit <kbd>Strg</kbd> + <kbd>S</kbd>' : '<kbd>Strg</kbd> ducken';
     else if (s.dir < 0) tip = nah > -11 ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';

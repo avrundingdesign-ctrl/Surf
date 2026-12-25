@@ -35,7 +35,7 @@ export class Paddler {
 
   neu() {
     Object.assign(this, { zustand: 'liegen', status: 'paddeln', zug: 0, armT: [9, 9], armZ: 0, letzter: 0, seit: 9, halt: [0, 0], tief: 0, tauchT: 0, sperre: 0, sitz: 0, griff: 1, untenT: 0, gleitT: 0, gleitet: false, kopf: 0, wunsch: 0, fertig: false,
-      event: null, time: this.time ?? 0, air: false, side: 0, skid: 0, load: G, lean: 0, w: 0, roll: 0, imSchaum: false, getaucht: false, alt: {}, u: null, weich: 0, p: null, imKamm: false, nass: 0, spritzer: 0, treffer: 0 });
+      event: null, time: this.time ?? 0, air: false, side: 0, skid: 0, load: G, lean: 0, w: 0, roll: 0, imSchaum: false, getaucht: false, alt: {}, u: null, weich: 0, p: null, imKamm: false, nass: 0, spritzer: 0, treffer: 0, getragen: 0 });
   }
 
   // An eine Stelle am Riff legen. blick: 0 = zum Strand, PI = aufs Meer
@@ -46,6 +46,7 @@ export class Paddler {
   // Vom Stehen ins Wasser: hinten raus, im Kanal hingelegt oder gestürzt
   vonSurfer(s, sturz) {
     this.neu(); this.z = s.z; this.x = s.p[0]; this.u = s.u; this.v = [...s.v]; this.psi = Math.atan2(s.h[2], s.h[0]); this.muster = [this.x, this.z];
+    if (!sturz && this.wave.zu && s.z < this.wave.zuAb + 3) this.getragen = 3.3 * this.wave.Z;                 // vor dem Closeout raus: Er legt sich hin und lässt sich vom Schaum tragen
     this.flaeche(true); this.p = [...s.p]; if (sturz) this.reissen(2.0); this.weich = 0.6; this.lage();
   }
 
@@ -89,7 +90,7 @@ export class Paddler {
 
   // inp: a, d = Arme, sitz = S, tauch = Strg, auf = Leertaste
   step(dt, inp) {
-    this.time += dt; this.seit += dt; this.armT[0] += dt; this.armT[1] += dt; this.sperre = Math.max(0, this.sperre - dt); this.armZ = Math.max(0, this.armZ - dt);
+    this.time += dt; if (this.imSchaum) this.getragen = Math.max(0, this.getragen - dt); this.seit += dt; this.armT[0] += dt; this.armT[1] += dt; this.sperre = Math.max(0, this.sperre - dt); this.armZ = Math.max(0, this.armZ - dt);
     const kante = (k) => { const an = inp[k] && !this.alt[k]; this.alt[k] = !!inp[k]; return an; }, zug = [kante('a'), kante('d')], auf = kante('auf'), ab = kante('tauch');
     if (this.zustand === 'unten') this.wirbel(dt);
     else if (this.zustand === 'tauchen') this.tauchen(dt, inp);
@@ -98,7 +99,7 @@ export class Paddler {
       else this.liegen(dt, inp, zug, auf);
     }
     this.bewegen(dt);
-    const d = this.lineup.wechsel(this.x, this.f?.y); if (d) { this.x += d; this.versatz = (this.versatz || 0) + d; this.imSchaum = this.getaucht = false; this.flaeche(true); }     // die nächste Welle übernimmt
+    const d = this.lineup.wechsel(this.x, this.f?.y); if (d) { this.x += d; this.versatz = (this.versatz || 0) + d; this.imSchaum = this.getaucht = false; this.getragen = 0; this.flaeche(true); }     // die nächste Welle übernimmt
     this.lage(dt); if (this.zustand !== 'unten') { this.schaum(dt); this.kabbeln(dt); }
   }
 
@@ -141,7 +142,7 @@ export class Paddler {
 
     // Oben auf der Kante, während die Lippe fällt: es geht mit ihr hinunter
     const hf = this.hf = (f.y + 0.3) / (this.wave.crestY(f.s, f.mx) + 0.3);
-    if (f.y > 0.5 && f.s > -6 && hf > 0.8 && f.n[1] < 0.32 && this.v[0] < 0.3) { this.melde('Mit der Lippe über die Kante', true); return this.reissen(2.4); }
+    if (!this.getragen && f.y > 0.5 && f.s > -6 && hf > 0.8 && f.n[1] < 0.32 && this.v[0] < 0.3) { this.melde('Mit der Lippe über die Kante', true); return this.reissen(2.4); }
     if (this.sitz > 0.5 && f.y > 0.5 && steil > 0.8 && f.x > -1) { this.melde('Im Sitzen erwischt', true); return this.reissen(1.8); }
   }
 
@@ -151,13 +152,17 @@ export class Paddler {
     this.tief = clamp(this.tief + (this.weg ? -dt / 0.5 : dt / (PADDEL.tauchzeit * (this.rolle ? 1.45 : 1)))); this.sitz = 0; this.gleitet = false; this.kopf = 0;
     const b = Math.exp(-dt * (this.rolle ? 1.6 : 0.45)), [gx, gz] = this.vg; this.v = [gx * b - WAVE.c, 0, gz * b]; this.w = Math.hypot(gx, gz);
     if (this.weg && this.tief <= 0) { this.zustand = 'liegen'; this.sperre = 0.45; this.flaeche(true); }
-    else if (this.tief < 0.4 && this.f.s > -4.5 && this.f.y > 0.8 && this.x > -1.2 * this.wave.L && this.x < 1.6 * this.wave.L) { this.melde('Mit der Lippe über die Kante', true); this.reissen(2.4); }
+    else if (!this.getragen && this.tief < 0.4 && this.f.s > -4.5 && this.f.y > 0.8 && this.x > -1.2 * this.wave.L && this.x < 1.6 * this.wave.L) { this.melde('Mit der Lippe über die Kante', true); this.reissen(2.4); }
   }
 
   // Trifft einen der Schaum, zählt nur, wie tief man gerade ist
   schaum(dt) {
     const f = this.f, s = f.s, L = this.wave.L, drin = this.x > -4 * L && this.x < 12 * L && this.wave.whiteAt(s, this.x, this.wave.P.uFace, f.mx) > 0.25;
-    if (!drin) { if (this.imSchaum && this.x < 0) { this.imSchaum = false; if (this.getaucht) this.event = { type: this.rolle ? 'turtle' : 'duck', t: this.time }; } this.griff = Math.min(1, this.griff + dt / 3); return; }
+    if (!drin) { if (this.imSchaum && this.x < 0) { this.imSchaum = false; if (this.getaucht) this.event = { type: this.rolle ? 'turtle' : 'duck', t: this.time }; } if (this.x < -4 * L) this.getragen = 0; this.griff = Math.min(1, this.griff + dt / 3); return; }
+    if (this.getragen > 0) {                                                                   // erst schiebt ihn die Walze vor sich her, dann läuft sie unter ihm durch
+      this.imSchaum = true; this.getaucht = false; this.getragen = Math.max(this.getragen, 0.3); if (this.getragen < 2 * this.wave.Z) return this.schieben(dt, 0.55);
+      this.v[0] += ((this.x < 8.5 * L ? 1.8 : 0) - this.v[0]) * (1 - Math.exp(-dt * 3)); this.v[2] *= Math.exp(-dt * 2); return;
+    }
     const halt = this.schutz * smooth(0.3, 0.8, this.tief);
     if (!this.imSchaum) { this.imSchaum = true; this.getaucht = halt > 0.5; }
     if (halt < 0.5) { this.melde(this.tauchT && this.zustand === 'tauchen' ? (this.weg ? 'Zu früh aufgetaucht' : 'Zu spät getaucht') : 'Vom Weißwasser mitgerissen', true); return this.reissen(1.6 + 1.6 * (1 - halt / 0.5)); }

@@ -1,17 +1,24 @@
 // Fährt die Welle selbst: für den Startbildschirm und für die Tests.
 import { clamp, WAVE } from './profile.js';
 
+// schluss: was er im Closeout macht: 'turn' ein letzter an der Lippe, 'raus' vorn heraus, null fährt weiter, als wäre nichts
 export class Autopilot {
-  constructor({ pump = 'gut', lo = 0.36, hi = 0.72, cutback = true, air = true, tube = true } = {}) { Object.assign(this, { pump, lo, hi, cutback, wantAir: air, wantTube: tube }); this.reset(); }
-  reset() { this.up = false; this.phase = 0; this.t = 0; this.ramp = 0; }
+  constructor({ pump = 'gut', lo = 0.36, hi = 0.72, cutback = true, air = true, tube = true, schluss = 'turn' } = {}) { Object.assign(this, { pump, lo, hi, cutback, wantAir: air, wantTube: tube, schluss }); this.reset(); }
+  reset() { this.up = false; this.phase = 0; this.t = 0; this.ramp = 0; this.zu = 0; }
 
   read(s, dt = 1 / 240) {
     this.t += dt;
     const W = s.wave, sp = s.f.s / W.Z, next = W.ahead(s.z), id = W.idAt(s.z);
     if (s.air) { this.ramp = 0; this.up = false; this.phase = 0; return { steer: 0, crouch: s.v[1] < 1.5, back: false }; }
 
+    // Closeout: warten, bis die Lippe nah ist, dann hoch und oben herum, oder zum Strand
+    if (W.machtZu(s.z) && this.schluss && (this.zu || sp > (this.schluss === 'raus' ? -9 : -7))) {
+      if (this.schluss === 'raus') return { steer: 1, back: false, crouch: false };
+      if (!this.zu) this.zu = 1; if (s.hf > 0.72) this.zu = 2;
+      return this.zu === 2 ? { steer: 1, back: true, crouch: false } : { steer: -1, back: false, crouch: s.hf < 0.3 };
+    }
     // Zumachende Sektion: tief anfahren, geduckt hoch, an der Kante loslassen
-    const rampNear = id === 'zu' || (next?.id === 'zu' && next.dist < 7);
+    const rampNear = (id === 'zu' && !W.machtZu(s.z)) || (next?.id === 'zu' && !next.closeout && next.dist < 7);
     if (this.wantAir && !this.phase && s.dir > 0 && (this.ramp || (rampNear && sp > -13))) {
       if (!this.ramp) this.ramp = 1;
       if (this.ramp === 1 && s.hf < 0.34) this.ramp = 2;
