@@ -1,6 +1,6 @@
 // Auswahl im Startmenü. Bretter: Umriss maßstäblich, Maße und vier Eigenschaften aus den Fahrwerten. Darüber die Schwierigkeit.
 // Bringt sein CSS selbst mit, in index.html stehen nur <div id="stufen"> und <div id="boards">.
-import { BOARDS, BOARD_IDS, rideValues, shape, traits } from './boards.js';
+import { BOARDS, BOARD_IDS, farbrand, rideValues, shape, traits } from './boards.js';
 import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { t } from './sprache.js';
 
@@ -9,17 +9,21 @@ const CSS = `
   #stufen button { font:inherit; font-weight:600; color:inherit; padding:5px 16px; border:1.5px solid rgba(244,239,228,.28); border-radius:8px; background:rgba(4,26,34,.35); cursor:pointer }
   #stufen button:hover { border-color:rgba(244,239,228,.7) } #stufen button[aria-checked=true] { border-color:var(--ink); background:var(--ink); color:var(--deep) }
   #stufen button:focus-visible { outline:3px solid var(--coral); outline-offset:2px } #stufen span { font-size:14px; margin-left:8px } #stufen b { flex-basis:100%; font-weight:600; margin-bottom:-2px }
-  #boards { display:grid; grid-template-columns:repeat(${BOARD_IDS.length},168px) minmax(220px,300px); gap:10px; align-items:stretch; margin:0 0 26px; cursor:default; max-width:100% }
-  #boards button { font:inherit; color:inherit; text-align:left; padding:12px 12px 10px; border:1.5px solid rgba(244,239,228,.28); border-radius:8px; background:rgba(4,26,34,.35); cursor:pointer }
+  #boards { display:grid; grid-template-columns:repeat(${BOARD_IDS.length},152px) minmax(170px,300px); gap:10px; align-items:stretch; margin:0 0 26px; cursor:default; max-width:100% }
+  #boards button { font:inherit; color:inherit; text-align:left; padding:12px 11px 10px; border:1.5px solid rgba(244,239,228,.28); border-radius:8px; background:rgba(4,26,34,.35); cursor:pointer }
   #boards button:hover { border-color:rgba(244,239,228,.7) } #boards button[aria-checked=true] { border-color:var(--ink); background:rgba(4,26,34,.72) }
   #boards button:focus-visible { outline:3px solid var(--coral); outline-offset:2px }
   #boards svg { display:block; width:100%; height:36px; margin-bottom:8px } #boards b { display:block; font-weight:600 } #boards small { display:block; font-size:13px; opacity:.85; white-space:nowrap }
   #boards .info { padding:2px 0 0 10px; font-size:14px; line-height:1.4 } #boards .info div { display:grid; grid-template-columns:86px 1fr; align-items:center; gap:10px; font-size:13px }
   #boards .info i { height:4px; border-radius:2px; background:linear-gradient(90deg,#7fe3d0 var(--v),rgba(244,239,228,.25) var(--v)) } #boards .info p { font-size:14px; margin:0 0 7px }
-  @media (min-width:1080px) { #menu #stufen { max-width:47vw } }      /* daneben liegt das Feld für Swell und Wind */
-  @media (max-height:860px) { #menu { padding-bottom:3vh } #menu h1 { font-size:clamp(48px,11vh,92px); margin-bottom:14px } #menu dl { gap:5px 18px; margin-bottom:16px; font-size:14px; max-width:44em } #boards { margin-bottom:14px } #stufen { margin-bottom:10px } }
-  @media (max-height:740px) { #menu { padding-bottom:2vh } #menu h1 { font-size:44px; margin-bottom:8px } #menu dl { gap:3px 18px; margin-bottom:12px } #boards { margin-bottom:10px } #boards button { padding:8px 12px } #boards svg { height:30px; margin-bottom:5px } #menu #go { padding:9px 22px } #menu #andere { margin-top:9px } }
-  @media (max-width:900px) { #boards { grid-template-columns:repeat(${BOARD_IDS.length},1fr) } #boards .info { grid-column:1/-1; padding-left:0 } }`;
+  @media (min-width:1080px) { #menu { padding-right:3vw } #menu #stufen, #menu dl { max-width:min(36em,47vw) } }      /* daneben liegt das Feld für Swell und Wind */
+  @media (max-height:860px) { #menu { padding-bottom:3vh } #menu h1 { font-size:clamp(48px,11vh,92px); margin-bottom:14px } #menu dl { gap:5px 18px; margin-bottom:16px; font-size:14px; max-width:min(44em,47vw) } #boards { margin-bottom:14px } #stufen { margin-bottom:10px } }
+  @media (max-height:740px) { #menu { padding-bottom:2vh } #menu h1 { font-size:44px; margin-bottom:8px } #menu dl { gap:3px 18px; margin-bottom:12px } #boards { margin-bottom:10px } #boards button { padding:8px 11px } #boards svg { height:30px; margin-bottom:5px } #menu #go { padding:9px 22px } #menu #andere { margin-top:9px } }
+  @media (max-height:710px) and (min-width:1080px) { #boards button { padding:6px 11px } #boards svg { height:26px; margin-bottom:3px } #boards .info p { font-size:13px; line-height:1.3; margin-bottom:4px } #boards .info div { font-size:12px; line-height:1.3 } #menu #boards { margin-bottom:8px } #menu #go { padding:7px 20px } #menu #ein { margin-top:9px } #spot #wind .feld { grid-template-columns:56px 1fr } #spot #wind svg { width:56px; height:56px } }
+  /* sehr niedrig: Für das Feld ist neben den Brettern kein Platz mehr, es steht mit in der Reihe und man rollt */
+  @media (max-height:660px) and (min-width:1080px), (max-height:710px) and (min-width:1080px) and (max-width:1095px) { #menu > #wind, #menu #spot { position:static; width:min(33em,90vw); margin-bottom:12px; padding:12px 18px } }
+  /* schmaler: alles untereinander, die Bretter brechen um, die Werte stehen darunter */
+  @media (max-width:1079px) { #menu { grid-template-columns:minmax(0,1fr); padding-right:6vw } #menu dl { max-width:36em } #spot div { flex-wrap:wrap } #boards { grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); width:100% } #boards .info { grid-column:1/-1; padding-left:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:4px 26px } #boards .info p { grid-column:1/-1; margin-bottom:2px } }`;
 
 const EIGHTHS = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'];
 const inch = (m) => { const e = Math.round(m / 0.0254 * 8); return `${Math.floor(e / 8)}${EIGHTHS[e % 8]}`; };
@@ -27,10 +31,12 @@ const feet = (m) => { const i = Math.round(m / 0.0254); return `${Math.floor(i /
 
 function outline(b, max) {                                               // liegend, Nase rechts
   const f = shape(b), n = 48, side = [], k = 150 / max, y = (v) => (18 + v * k).toFixed(1), x = (t) => (2 + t * b.length * k).toFixed(1);
-  for (let i = 0; i <= n; i++) side.push([i / n, f.width(i / n) / 2]);
+  for (let i = 0; i <= n; i++) { const t = 0.5 - 0.5 * Math.cos(Math.PI * i / n); side.push([t, f.width(t) / 2]); }      // an den Enden enger, damit sie rund sind
   const notch = [0.72, 0.4, 0.15, 0, -0.15, -0.4, -0.72].map((a) => `L${x(f.start(a))} ${y(a * f.width(0) / 2)}`).join('');
-  return `<svg viewBox="0 0 154 36" aria-hidden="true"><path d="M${side.map(([t, w]) => `${x(t)} ${y(-w)}`).join('L')}L${side.reverse().map(([t, w]) => `${x(t)} ${y(w)}`).join('L')}${notch}Z" fill="${b.look.base}"/>
-    <path d="M${x(f.start(0))} 18H${x(1)}" stroke="${b.look.nose}" stroke-width="1.6"/></svg>`;
+  // Farbfeld und Streifen wie auf dem Modell (graphic in board.js)
+  const rand = 0.46 - farbrand(b) / b.length, form = `M${side.map(([t, w]) => `${x(t)} ${y(-w)}`).join('L')}L${side.reverse().map(([t, w]) => `${x(t)} ${y(w)}`).join('L')}${notch}Z`, id = 'umriss-' + b.name.replace(/\W/g, ''), o = y(-b.width / 2), u = y(b.width / 2);
+  const feld = (von, bis, farbe) => { const t = (m, s) => x(m === null ? 1 : rand + (m - s * 0.21 * b.width) / b.length); return `<path d="M${t(von, 1)} ${o}L${t(von, -1)} ${u}L${t(bis, -1)} ${u}L${t(bis, 1)} ${o}Z" fill="${farbe}"/>`; };
+  return `<svg viewBox="0 0 154 36" aria-hidden="true"><clipPath id="${id}"><path d="${form}"/></clipPath><g clip-path="url(#${id})"><path d="${form}" fill="${b.look.base}"/><path d="M${x(f.start(0))} 18H${x(rand)}" stroke="#7a5a3a" stroke-width=".7"/>${feld(0, null, b.look.nose)}${feld(-0.056, -0.027, b.look.band)}</g></svg>`;
 }
 
 export class BoardMenu {

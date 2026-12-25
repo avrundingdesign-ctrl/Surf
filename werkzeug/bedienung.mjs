@@ -1,7 +1,7 @@
 // Klickt und tippt sich durch Menü, Pause, Wiederholung und zurück: node werkzeug/bedienung.mjs ["query"], auf Englisch mit "lang=en"
 // Prüft, dass jede Taste und jeder Knopf tut, was dransteht, und dass Rekorde und Einstellungen das Neuladen überleben.
 import { chrome, warte, SPIEL } from './chrome.mjs';
-import { EN } from '../src/englisch.js';
+import { EN } from '../src/englisch.js'; import { BOARDS } from '../src/boards.js';
 const q = /lang=/.test(process.argv[2] ?? '') ? process.argv[2] : `lang=de&${process.argv[2] ?? ''}`, T = (text) => { if (!/lang=en/.test(q)) return text; if (!EN[text]) throw new Error(`Nicht übersetzt: ${text}`); return EN[text]; }; let bad = 0; const check = (name, ok, info = '') => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}${info === '' ? '' : `  (${info})`}`); if (!ok) bad++; };
 await chrome(async ({ ev, seite, cmd, errs }) => {
   const laden = async () => { await seite(`${SPIEL}?fenster=1&skala=0.5&${q}`); await ev(`window.S=__szurf;window.$=(q)=>document.querySelector(q);window.an=(q)=>$(q).classList.contains('on');window.P=(s)=>S.pilot.read(s,1/60)`); };
@@ -14,8 +14,10 @@ await chrome(async ({ ev, seite, cmd, errs }) => {
   await laden(); check('Start im Menü', (await mode()) === 'menu');
   await klick('#mehrTasten'); check('Alle Tasten gehen auf', await ev(`an('#tasten')`)); await taste('ArrowDown'); check('Dahinter wechselt die Stufe nicht', (await ev(`$('#stufen [aria-checked=true]').textContent`)) === T('Mittel')); await taste('Escape'); check('Esc schließt sie, das Spiel startet nicht', !(await ev(`an('#tasten')`)) && (await mode()) === 'menu');
   await ev(`(()=>{const t=$('#ton');t.value=40;t.dispatchEvent(new Event('input'))})()`); await klick('#hinweise'); check('Ton und Hinweise lassen sich im Menü stellen', (await ev('S.sound.laut')) === 0.4 && (await ev(`$('#hinweise').textContent`)) === `${T('Hinweise')}: ${T('aus')}` && (await mode()) === 'menu'); await klick('#hinweise');
+  const bretter = Object.keys(BOARDS), wahl = async () => { const o = []; for (const i of bretter.keys()) { await taste(`Digit${i + 1}`); o.push(await ev(`S.surfer.board.name+' '+(S.mode==='menu'?[...document.querySelectorAll('#boards button')].findIndex(b=>b.ariaChecked==='true'):[...document.querySelectorAll('#pBrett button')].findIndex(b=>b.ariaPressed==='true'))`)); } return o; }, soll = bretter.map((b, i) => `${BOARDS[b].name} ${i}`).join();
+  check(`Tasten 1 bis ${bretter.length} wählen im Menü das Brett`, (await wahl()).join() === soll, bretter.join(' ')); await klick('#boards button:nth-of-type(3)'); check('Eine Karte anklicken auch, das Spiel startet nicht', (await ev('S.surfer.board.name')) === BOARDS[bretter[2]].name && (await mode()) === 'menu'); await taste('Digit1');
   await klick('#go'); check('Ins Line-up', (await mode()) === 'paddeln'); await taste('KeyV'); check('V ohne gefahrene Welle tut nichts', (await mode()) === 'paddeln');
-  await taste('KeyP'); check('P hält an', (await mode()) === 'pause' && (await ev(`an('#end')`)) && (await ev(`$('#letzte').hidden`))); await klick('#weiter'); check('Weiter', (await mode()) === 'paddeln' && !(await ev(`an('#end')`)));
+  await taste('KeyP'); check('P hält an', (await mode()) === 'pause' && (await ev(`an('#end')`)) && (await ev(`$('#letzte').hidden`))); check('Die Zahlentasten auch in der Pause', (await wahl()).join() === soll); await taste('Digit1'); await klick('#weiter'); check('Weiter', (await mode()) === 'paddeln' && !(await ev(`an('#end')`)));
   await taste('Escape'); check('Esc hält auch an', (await mode()) === 'pause'); await warte(600); await taste('Escape'); check('und geht weiter', (await mode()) === 'paddeln');
 
   check('Zwei Wellen gefahren', (await welle(1)) === 1 && (await welle(1)) === 2, await ev(`S.wertung.wellen.map(w=>w.note).join(' und ')`)); await warte(500); check('Punkte stehen da', await ev(`an('#karte')&&/^\\d+[,.]\\d$/.test($('#karte .note').textContent)`), await ev(`$('#karte .note').textContent+' '+$('#karte .wort').textContent`));

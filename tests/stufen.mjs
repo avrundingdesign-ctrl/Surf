@@ -49,8 +49,8 @@ check('Gut gepumpt schafft man jede Stufe', STUFEN_IDS.every((st) => T[st].gut >
 check('Mit Tricks bleibt jede Stufe schaffbar', STUFEN_IDS.every((st) => T[st].tricks >= 4), je('tricks'));
 check('Ohne Pumpen wird es von Stufe zu Stufe enger', T.leicht.ohne >= T.mittel.ohne && T.mittel.ohne >= T.schwer.ohne && T.schwer.ohne <= 2, je('ohne'));
 check('Falsches Timing reicht nur auf leicht', T.mittel.falsch <= 1 && T.schwer.falsch <= 1, je('falsch'));
-const bretter = ['fish', 'longboard'].flatMap((b) => ['mittel', 'schwer'].map((st) => [b, st, durch(st, RUHIG, b)]));
-check('Auch Fish und Longboard schaffen mittel und schwer', bretter.every((b) => b[2] >= 6), bretter.map((b) => b.join(' ')).join(', ') + ' von 8');
+const bretter = ['fish', 'midlength', 'longboard'].flatMap((b) => ['mittel', 'schwer'].map((st) => [b, st, durch(st, RUHIG, b)]));
+check('Auch Fish, Midlength und Longboard schaffen mittel und schwer', bretter.every((b) => b[2] >= 6), bretter.map((b) => b.join(' ')).join(', ') + ' von 8');
 
 // --- Bremse: kurz halten bringt in die Tube, dauernd halten kostet die Welle, dosieren hält einen drin (Wunsch des Nutzers) ---
 function bremsen(st, nur, bremst, brett = 'shortboard') {                // bremst(Sekunden seit 3 m vor dem Einschlag, s): ist S gedrückt? Mit 0,15 s Reaktionszeit

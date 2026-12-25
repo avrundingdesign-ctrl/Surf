@@ -70,7 +70,7 @@ function stoff(alt, art, shared, ao) {
   m.customProgramCacheKey = () => 'figur-' + art + ao; return m;
 }
 
-const KOPF = ['kopf', 'haare', 'augen', 'brauen'];
+const KOPF = ['kopf', 'haare', 'augen', 'brauen'], blick = new THREE.Vector3(), brust = new THREE.Vector3();
 // datei: der Inhalt von surfer.glb, null wenn es sie nicht gibt
 export async function ladeFigur(shared, datei) {
   const g = datei && await new GLTFLoader().parseAsync(datei, '').catch(() => null); if (!g) return null;
@@ -84,7 +84,7 @@ export async function ladeFigur(shared, datei) {
   const doppel = (o, r) => { const m = tauche(o.material, spiegel), d = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, m) : new THREE.Mesh(o.geometry, m); if (o.isSkinnedMesh) d.bind(o.skeleton, o.bindMatrix); d.position.copy(o.position); d.quaternion.copy(o.quaternion); d.scale.copy(o.scale); d.frustumCulled = false; d.renderOrder = r; o.parent.add(d); return d; };
   for (const n of ['haut', 'hose', 'lycra']) unter.push(doppel(netze[n], 1.5));
   figur.userData = {
-    koerper, an: true,
+    koerper, an: true, eigen: false,
     zeigen(an) { if (an && !this.an) koerper.neu(); this.an = an; },      // Körper ausgestellt: Brett und Wasser bleiben, wie sie sind
     neu: () => koerper.neu(),
     unterBrett: (g) => { ub.forEach((d) => { d.removeFromParent(); d.material.dispose(); }); ub = [...g.children].filter((o) => !o.userData.unter).map((o) => { o.renderOrder = -2; const d = doppel(o, 1.4); d.userData.unter = true; return d; }); },
@@ -93,7 +93,10 @@ export async function ladeFigur(shared, datei) {
       const e = eingabe(rig, see, s, p, t); figur.visible = this.an && !(see && p.rolle && p.tief > 0.25);      // Turtle Roll: Das Brett liegt über einem, zu sehen ist nur Wasser
       const nass = see && rig.unter < 0.5; for (const d of unter) d.visible = nass; for (const d of ub) d.visible = nass; spiegel.value.copy(rig.spiegel);
       if (dt > 0 && this.an) koerper.update(dt, e); figur.matrix.copy(rig.board.matrix); figur.matrixWorldNeedsUpdate = true;
+      // Im harten Turn an der Lippe liegt man so weit draußen, dass der Blick am eigenen Rumpf entlanggeht und das Shirt das Bild füllt (sonst liegt die Brust mindestens 80 Grad daneben).
+      // Für diese paar Bilder bleibt der Körper weg. Wer mit S über die Schulter oder mit der Maus an sich hinunterschaut, soll sich sehen
+      if (!see && this.eigen && rig.back < 0.02 && Math.abs(rig.schau[0]) + Math.abs(rig.schau[1]) < 0.05) { rig.cam.getWorldDirection(blick); brust.copy(koerper.b.spine_03.p).applyMatrix4(rig.board.matrix).sub(rig.kopf).normalize(); if (brust.dot(blick) > 0.2) figur.visible = false; }
     },
-    netze, kopf: (an) => KOPF.forEach((n) => { if (netze[n]) netze[n].visible = an; }) };
+    netze, kopf(an) { this.eigen = !an; KOPF.forEach((n) => { if (netze[n]) netze[n].visible = an; }); } };
   return figur;
 }

@@ -14,7 +14,8 @@ const G = 9.81, RHO = 1025, NU = 1.05e-6, FT = 0.3048;   // FT: Nose und Tail mi
 export const RIDER = 75;                                 // Gewicht des Fahrers, kg
 
 // Maße in Metern. nose/tail: Breite 12 Zoll vor dem Ende, block: Breite ganz am Heck,
-// wide: Lage der breitesten Stelle (0 Heck, 1 Nase), notch: Tiefe des Schwalbenschwanzes.
+// wide: Lage der breitesten Stelle (0 Heck, 1 Nase), notch: Tiefe des Schwalbenschwanzes,
+// round: Rundung des Umrisses am Heck, 0.9 läuft fast gerade auf den Block zu, 0.5 ist ein Bogen (runder Tail).
 // Finnen: x Abstand vom Heck, y Abstand von der Mitte, depth Tiefe, area Fläche einer Seite.
 export const BOARDS = {
   shortboard: {
@@ -30,6 +31,13 @@ export const BOARDS = {
     noseRocker: 0.090, tailRocker: 0.038, mass: 3.0, tailShape: 'swallow', finSet: 'Twin Keel',
     fins: [{ x: 0.24, y: 0.17, depth: 0.115, area: 0.0148 }, { x: 0.24, y: -0.17, depth: 0.115, area: 0.0148 }],
     look: { base: '#f0e6cf', nose: '#2f8f86', band: '#e9b44c', pad: false },
+  },
+  midlength: {                                           // Maße wie bei gängigen 7'0" mit rundem Tail (CI Mid, Pyzel Mid Length Crisis), Fläche der Finnen geschätzt
+    name: 'Midlength', text: 'Gleitet früh an und zieht weite, runde Turns. Verzeiht viel, will aber geführt werden.',
+    length: 2.134, width: 0.546, thick: 0.070, nose: 0.425, tail: 0.385, block: 0, round: 0.5, wide: [0.46, 0.52], point: 0.56,
+    noseRocker: 0.112, tailRocker: 0.060, mass: 4.2, tailShape: 'round', finSet: '2+1',
+    fins: [{ x: 0.36, y: 0.165, depth: 0.095, area: 0.0062 }, { x: 0.36, y: -0.165, depth: 0.095, area: 0.0062 }, { x: 0.21, y: 0, depth: 0.178, area: 0.0155 }],
+    look: { base: '#dfe5da', nose: '#326582', band: '#e0a13c', pad: false },
   },
   longboard: {
     name: 'Longboard', text: 'Gleitet sehr früh an und klebt in der Spur. Dreht weit und träge, also früh lenken.',
@@ -48,18 +56,21 @@ export const BOARD_IDS = Object.keys(BOARDS);
 
 // --- Form: dieselben Kurven für Physik, Modell und Menübild ---
 export function shape(b) {
-  const L = b.length, B = b.width, t1 = FT / L, [wn, wt] = b.wide;
+  const L = b.length, B = b.width, t1 = FT / L, [wn, wt] = b.wide, rund = b.round ?? 0.9;
   const pn = Math.log(1 - (b.nose / B) ** (1 / b.point)) / Math.log((1 - t1 - wn) / (1 - wn));
-  const a0 = 1 - (b.block / B) ** (1 / 0.9), a1 = 1 - (b.tail / B) ** (1 / 0.9);
+  const a0 = 1 - (b.block / B) ** (1 / rund), a1 = 1 - (b.tail / B) ** (1 / rund);
   const pt = Math.log(a1 / a0) / Math.log((wt - t1) / wt), ct = wt / a0 ** (1 / pt);
   const cut = (x, p, q) => Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, x), p)), q);
   return {
-    width: (t) => B * cut((t - wn) / (1 - wn), pn, b.point) * cut((wt - t) / ct, pt, 0.9),     // t: 0 Heck .. 1 Nase
+    width: (t) => B * cut((t - wn) / (1 - wn), pn, b.point) * cut((wt - t) / ct, pt, rund),    // t: 0 Heck .. 1 Nase
     rocker: (t) => b.noseRocker * Math.pow(Math.max(0, (t - 0.45) / 0.55), 2.3) + b.tailRocker * Math.pow(Math.max(0, (0.40 - t) / 0.40), 2),
     slope: (t) => (b.noseRocker * 2.3 / 0.55 * Math.pow(Math.max(0, (t - 0.45) / 0.55), 1.3) - b.tailRocker * 5 * Math.max(0, (0.40 - t) / 0.40)) / L,
     start: (a) => (b.notch || 0) / L * (1 - Math.min(1, Math.abs(a) / 0.72) ** 1.2),              // Einschnitt im Heck
   };
 }
+
+// Bis hierhin reicht das Farbfeld der Nase, in der Mitte gemessen: Meter hinter der Mitte des Bretts, also kurz vor dem vorderen Fuß (setBrett in pose.js)
+export const farbrand = (b) => Math.min(0.325 * b.length, 0.60) - 0.99;
 
 function body(b) {                                                       // [Formel] Fläche und Volumen
   const f = shape(b), n = 300; let area = 0, vol = 0;

@@ -7,7 +7,7 @@
 //
 // Gerechnet: die Biegung der Riffkante aus dem Weg auf der Karte (swell.ort). Angepasst: Fahrplan der Sets und die
 // Raffung, also dass am Riff jeder Meter mehrfach zählt, solange keine Welle nah ist. Für die Übungswelle ist die Biegung erfunden.
-import { WAVE } from './wave.js';
+import { WAVE, rng } from './wave.js';
 import { clamp, lerp, smooth } from './profile.js';
 
 export const PLAN = {
@@ -27,27 +27,29 @@ export class Lineup {
   reset({ seed = 1, warte = 14 } = {}) {
     let a = (seed * 48271 + 11) % 2147483647; this.rand = () => (a = (a * 16807) % 2147483647) / 2147483647; this.rand();
     const w = this.wave, sw = w.swell; this.periode = sw?.periode ?? PLAN.periode * w.Z; this.laenge = -w.ende; this.raffung = clamp((this.laenge / 60) ** 2, 2, PLAN.raffung) * w.L;                      // die große Welle bricht weiter draußen und kommt schneller, ohne mehr Raffung käme man kaum zurück
+    this.zufall = rng(seed * 31 + 7);
     this.krumm = (sw ? biegung(sw.ort) : PLAN.biegung * Math.PI / 180) / this.laenge;                                     // rad je Meter Riff
     this.wellen = []; this.naechste = w.time + warte; this.bezug = null; this.planen(); this.nimm(this.wellen[0]);
   }
 
-  // Sets von 3 bis 5 Wellen. In jedem bricht eine weiter draußen
+  // Sets von 3 bis 5 Wellen. In jedem bricht eine weiter draußen. zu: Diese Welle endet im Closeout. Das steht fest, sobald sie im Plan ist, also bevor man sie sieht.
+  // Eigener Zufall, damit der Fahrplan derselbe bleibt wie ohne Closeouts
   planen() {
     const r = this.rand, t = this.wave.time;
     while (this.naechste < t + 100 || this.wellen.length < 3) {
       const n = 3 + Math.floor(r() * 3), breit = Math.floor(r() * n);
-      for (let i = 0; i < n; i++) { this.wellen.push({ t0: this.naechste, off: i === breit ? 5 + 4 * r() : 2 * r() - 1, nr: i + 1, von: n }); this.naechste += this.periode * (0.92 + 0.16 * r()); }
+      for (let i = 0; i < n; i++) { this.wellen.push({ t0: this.naechste, off: i === breit ? 5 + 4 * r() : 2 * r() - 1, nr: i + 1, von: n, zu: this.zufall() < (this.wave.closeout?.anteil ?? 0) }); this.naechste += this.periode * (0.92 + 0.16 * r()); }
       this.naechste += PLAN.pause * (0.8 + 0.4 * r());
     }
     while (this.wellen.length > 1 && this.wellen[0] !== this.bezug && this.wellen[0].t0 < t - 120) this.wellen.shift();
   }
 
-  nimm(welle) { const w = this.wave; this.bezug = welle; w.prog = WAVE.peel * (w.time - welle.t0) + welle.off; w.zBreak = w.zAt(0); }
+  nimm(welle) { const w = this.wave; this.bezug = welle; w.waehle(welle.zu); w.prog = WAVE.peel * (w.time - welle.t0) + welle.off; w.zBreak = w.zAt(0); }
 
   // So weit liegt der Kamm einer Welle hinter dem der Bezugswelle, m (positiv: noch weiter draußen)
   hinter(welle) { return WAVE.c * (welle.t0 - this.bezug.t0); }
   // s dieser Welle an der Stelle z
-  sVon(welle, z) { const w = this.wave; return Math.min(w.sRoh(z) - WAVE.peel * (welle.t0 - this.bezug.t0) + welle.off - this.bezug.off, z < w.ende - 15 ? -10 : 99); }
+  sVon(welle, z) { const w = this.wave; return Math.min(w.sVon(z, welle.zu) - WAVE.peel * (welle.t0 - this.bezug.t0) + welle.off - this.bezug.off, z < w.ende - 15 ? -10 : 99); }
 
   // Ist die Bezugswelle durch und ihr Rücken unter dem Brett flach (y, m), übernimmt die nächste. Gibt zurück, um wie viel sich x dabei verschiebt
   wechsel(x, y = 0) {
@@ -75,7 +77,7 @@ export class Lineup {
 
   // Die anderen Wellen im Bild, für die Anzeige: Kamm im Bezugssystem und ihr prog
   nachbarn(x, weit = 330) {
-    const o = []; for (const w of this.wellen) { if (w === this.bezug) continue; const h = this.hinter(w); if (h + x > weit || h + x < -140) continue; o.push({ x: -h, prog: this.wave.prog - WAVE.peel * (w.t0 - this.bezug.t0) + w.off - this.bezug.off }); }
+    const o = []; for (const w of this.wellen) { if (w === this.bezug) continue; const h = this.hinter(w); if (h + x > weit || h + x < -140) continue; o.push({ x: -h, prog: this.wave.prog - WAVE.peel * (w.t0 - this.bezug.t0) + w.off - this.bezug.off, zu: w.zu }); }
     return o.sort((a, b) => Math.abs(a.x + x) - Math.abs(b.x + x));
   }
 }
