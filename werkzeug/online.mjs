@@ -3,7 +3,8 @@
 // Gast surft, sieht seinen Platz, legt ein Konto an, die Welle wird nachgetragen, Surfername, E-Mail bestätigt, steht in der Liste.
 import { execFileSync } from 'node:child_process';
 import { chrome, warte, SPIEL } from './chrome.mjs';
-const DB = process.env.TRIN_DB, sql = (q) => execFileSync('sqlite3', ['-cmd', '.timeout 4000', DB, q], { encoding: 'utf8' }).trim(), stempel = Date.now().toString(36), MAIL = `surf-${stempel}@example.com`, NAME = `Test ${stempel}`;
+const DB = process.env.TRIN_DB; if (!DB) { console.log('TRIN_DB fehlt: Pfad zur Testdatenbank der TRIN-Seite, siehe oben'); process.exit(1); }
+const sql = (q) => execFileSync('sqlite3', ['-cmd', '.timeout 4000', DB, q], { encoding: 'utf8' }).trim(), stempel = Date.now().toString(36), MAIL = `surf-${stempel}@example.com`, NAME = `Test ${stempel}`;
 let bad = 0; const check = (name, ok, info = '') => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}${info === '' ? '' : `  (${info})`}`); if (!ok) bad++; };
 await chrome(async ({ ev, seite, cmd, errs, bild }) => {
   const vor = async () => { await ev(`window.S=__szurf;window.$=(q)=>document.querySelector(q);window.P=(s)=>S.pilot.read(s,1/60)`); await warte(700); };
