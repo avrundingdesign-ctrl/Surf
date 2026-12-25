@@ -137,7 +137,7 @@ export class Schlepp {
   get blick() { const a = this.surfer.p, b = this.ski.p; return { yaw: Math.atan2(b[0] - a[0], -(b[2] - a[2])) }; }
   get amSeil() { return this.modus === 'ziehen' || (this.modus === 'szene' && this.geholt); }
   // 0 bis 1: so viel Weißwasser hat man nach dem Sturz vor den Augen
-  get gespuelt() { return this.modus === 'szene' && this.sturz && !this.sicht ? smooth(0, 0.14, this.t) * (0.90 + 0.07 * Math.sin(this.t * 9)) : 0; }
+  get gespuelt() { return this.modus === 'szene' && this.sturz && !this.sicht ? smooth(0, 0.14, this.t) * (0.95 + 0.04 * Math.sin(this.t * 9)) : 0; }
   // Vorschlag des Autopiloten am Seil. Auf der Welle fährt der normale (autopilot.js)
   vorschlag(bei = -9.5) { return this.modus === 'ride' ? null : { steer: 0, back: false, crouch: this.modus === 'ziehen' && this.sn > bei }; }
 
