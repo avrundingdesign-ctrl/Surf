@@ -152,6 +152,16 @@ Höhen: Sítio 110 m laut Porsche. Turm 26 und Licht 164 laut [Foghorn](https://
 - **Dunst:** Mit dem heutigen Wert sind nach 500 m noch 52 %, nach 1.500 m 14 % übrig. Für Nazaré schwächer stellen
 - **Neue Kamera „Von der Klippe“** neben dem Leuchtturm: der Blick, den alle kennen
 
+### Gebaut am 25.12.2026
+
+`colab/kueste_nazare.py` (Gelände, Karte, Häuser) → `kueste/nazare.py backen` in Blender (rund 1,5 Minuten) → `colab/kueste_nazare.py packen` → `src/nazareland.js`. Ansehen mit `werkzeug/nazare.html` und `werkzeug/nazare.mjs`, prüfen mit `tests/nazare.mjs`. Noch nicht ins Spiel eingebunden, das ist Teil C.
+
+- 2,8 MB, rund 100.000 Dreiecke, dazu 520 Zuschauer mit je rund 170
+- Licht: 15. Februar, gegen 16.30 Uhr UTC, Sonne 16,4° hoch aus 236°. Gewählt, weil die Seite zum Surfer im Januar ganz im Schatten läge. Himmel und Rücklicht etwas heller als an den anderen Spots, wegen des weißen Wassers davor (angepasst)
+- Bei 78° Öffnung ist die Klippe aus 850 m (20-m-Welle) nur etwa 35 px hoch, aus 400 m (12 und 15 m) etwa 75 px. Ein engerer Blickwinkel für Nazaré würde sie größer machen, das ist in Teil C zu entscheiden
+- Die gestaffelte Tiefe aus `land.js` löst in 800 m nur rund 1,5 m auf. Gegen genaue Tiefe verglichen sind je Bild unter 0,1 % der Bildpunkte falsch verdeckt
+- Quellen für die Seite `public/quellen.html` fehlen noch: EMODnet mit den drei portugiesischen Stellen, OpenStreetMap, Copernicus (Wortlaut in Abschnitt 1)
+
 | Budget | MB (geschätzt) |
 |---|---|
 | Wellenformen und Swells | 0,9 |

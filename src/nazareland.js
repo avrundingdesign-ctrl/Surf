@@ -54,7 +54,7 @@ export function createNazareLand(daten, bilder, shared) {
   for (const [n, e] of [['p', leute.p], ['farbe', leute.farbe], ['mass', leute.mass]]) m.setAttribute(n, new THREE.InstancedBufferAttribute(e.a, e.k, n === 'farbe'));
   const sh = Math.sin(daten.sonne[0] * Math.PI / 180), sr = daten.sonne[1] * Math.PI / 180, sc = Math.sqrt(1 - sh * sh), menge = new THREE.Mesh(m, stoff(leute, `attribute vec4 farbe; attribute vec2 mass; attribute float teil; uniform vec3 uS; uniform vec4 uM; varying vec3 vC; ${KOPF}
     void main(){ vec2 e = mass * uM.xy + uM.zw; float a = (e.y - .5) * 1.6 + 1.9, c = cos(a), s = sin(a); vec3 q = position * e.x; q.xz = mat2(c, s, -s, c) * q.xz; vec3 n = normalize(vec3(q.x, .05, q.z));
-      vec3 b = pow(farbe.rgb, vec3(2.2)); b = teil < .5 ? vec3(.035,.04,.055) * (.6 + farbe.a) : teil < 1.5 ? b : mix(vec3(.05,.035,.025), vec3(.36,.22,.15), step(position.y, .93) * .8); vC = b * (vec3(2.1,1.75,1.32) * max(dot(n, uS), 0.) + vec3(.34,.38,.44));
+      vec3 b = pow(farbe.rgb, vec3(2.2)); b = teil < .5 ? vec3(.035,.04,.055) * (.6 + farbe.a) : teil < 1.5 ? b : mix(vec3(.05,.035,.025), vec3(.36,.22,.15), step(position.y, .93) * step(-.005, position.z) * .8); vC = b * (vec3(2.1,1.75,1.32) * max(dot(n, uS), 0.) + vec3(.34,.38,.44));
       vec3 o = p * uSk + uAb + q; vL = o; vec4 w = modelMatrix * vec4(o, 1.); vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     `varying vec3 vC; ${LOS} void main(){ ${BLICK} vec3 c = vC; ${ENDE} }`, { uS: { value: new THREE.Vector3(Math.sin(sr) * sc, sh, -Math.cos(sr) * sc) }, uM: { value: new THREE.Vector4(...leute.mass.skala, ...leute.mass.ab) } }));
   menge.material.side = THREE.DoubleSide; menge.frustumCulled = false; menge.name = 'leute'; g.add(menge); return g;

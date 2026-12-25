@@ -168,7 +168,7 @@ def leute(fort):
     drin = lambda x, y, p: bool(im_vieleck(np.array([x]), np.array([y]), np.array(p))[0]); P = fort[:-1] if np.allclose(fort[0], fort[-1]) else fort; dach = np.array([P[0], P[1], P[2], P[3], P[4], P[5], (10.5, -4.8), (23.5, 0.8), P[15], P[16]])
     while len(o) < 75:                                                     # am Dachrand zum Meer hin dicht, sonst locker
         x, y = rng.uniform(-6, 31), rng.uniform(-5, 21)
-        if drin(x, y, dach) and math.hypot(x, y) > 2.6 and 0.9 < zu_strecke(np.array([x]), np.array([y]), np.array([P[0], P[1], P[2], P[3], P[4], P[5]]))[0] < 1.0 + rng.exponential(1.1): o.append((x, y, 46.8))
+        if drin(x, y, dach) and math.hypot(x, y) > 2.6 and zu_strecke(np.array([x]), np.array([y]), np.r_[dach, dach[:1]])[0] > 0.9 and 0.9 < zu_strecke(np.array([x]), np.array([y]), np.array([P[0], P[1], P[2], P[3], P[4], P[5]]))[0] < 1.0 + rng.exponential(1.1): o.append((x, y, 46.8))
     while len(o) < 520:
         x, y = (rng.normal(48, 26), rng.normal(27, 13)) if rng.random() < .62 else (rng.normal(135, 40), rng.normal(62, 22))
         if not (0 < x < 255 and -18 < y < 125) or im_vieleck(np.array([x]), np.array([y]), fort)[0] or zu_strecke(np.array([x]), np.array([y]), fort)[0] < 1.5: continue
@@ -183,9 +183,10 @@ def gelaende_grob(d):
     H = d['polar'].astype(float); mx, my, von, sch = d['polar_lage']; a = np.radians(von + sch * np.arange(H.shape[1])); R, A = np.meshgrid(d['ringe'], a, indexing='ij'); E, N = mx + R * np.sin(A), my + R * np.cos(A); innen = np.minimum.reduce([E - FELD[0], FELD[2] - E, N - FELD[1], FELD[3] - N])
     er, na = np.gradient(E, axis=0), np.gradient(N, axis=0); et, nt = np.gradient(E, axis=1), np.gradient(N, axis=1); hr, ht = np.gradient(H, axis=0), np.gradient(H, axis=1); det = er * nt - na * et; det = np.where(abs(det) < 1e-6, 1e-6, det); gx, gy = (hr * nt - ht * na) / det, (ht * er - hr * et) / det; n = np.stack([-gx, -gy, np.ones_like(gx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
     w = lambda g, k: wolke(E, N, g, k); f = np.array((.128, .124, .070)) * (1 + .35 * w(420, 30))[..., None]; k = glatt(-.1, .35, w(900, 34) + .4 * w(210, 38))[..., None]; f = f * (1 - k) + np.array((.040, .060, .027)) * k; k = .6 * glatt(.25, .6, w(700, 44))[..., None]; f = f * (1 - k) + np.array((.23, .195, .12)) * k          # Felder und Kiefernwald der Ferne sind erfunden, nur ihre Höhe ist gemessen
-    strand = glatt(8, 6, H)[..., None] * glatt(.4, .2, np.hypot(gx, gy))[..., None]; f = f * (1 - strand) + np.array((.52, .405, .265)) * strand; farbe = beleuchte(f.reshape(-1, 3), n.reshape(-1, 3)).reshape(f.shape); m = np.load(os.path.join(DATEN, 'boden.npz')); w = map_coordinates(m['gross'], [(N + 9000) / 10, (E + 15000) / 10], order=1, mode='constant', cval=99.0); H = np.where(w < 0.4, np.minimum(H, w - 0.5), np.where((w == 99) & (H < 1.5), -5, H))          # Meer
-    H = H - 12 * glatt(10, 34, innen); H = np.where((innen > 0) & (E < 60) & (N < 60), -15, H)
-    i = np.arange(H.size).reshape(H.shape); q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4); q = q[(H.ravel()[q].max(1) > -1.2)]; t = np.concatenate([q[:, [0, 2, 1]], q[:, [0, 3, 2]]]); p = np.stack([E.ravel(), H.ravel(), -N.ravel()], 1); be, t = np.unique(t, return_inverse=True)
+    strand = (1 - .75 * glatt(1800, 3000, R)[..., None]) * glatt(8, 6, H)[..., None] * glatt(.4, .2, np.hypot(gx, gy))[..., None]; f = f * (1 - strand) + np.array((.52, .405, .265)) * strand; farbe = beleuchte(f.reshape(-1, 3), n.reshape(-1, 3)).reshape(f.shape); m = np.load(os.path.join(DATEN, 'boden.npz')); w = map_coordinates(m['gross'], [(N + 9000) / 10, (E + 15000) / 10], order=1, mode='constant', cval=99.0); H = np.where(w < 0.4, np.minimum(H, w - 0.5), np.where((w == 99) & (H < 1.5), -5, H))          # Meer
+    H = np.where((E < -40) & (N < 200), -15, H)                                # rund um den Guilhim ist nur der genaue Fels zu sehen
+    # Unter dem genauen Fels bleibt das grobe Netz weg
+    i = np.arange(H.size).reshape(H.shape); q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4); q = q[(H.ravel()[q].max(1) > -1.2) & (innen.ravel()[q].min(1) < 6)]; t = np.concatenate([q[:, [0, 2, 1]], q[:, [0, 3, 2]]]); p = np.stack([E.ravel(), H.ravel(), -N.ravel()], 1); be, t = np.unique(t, return_inverse=True)
     return dict(p=p[be], farbe=np.c_[np.clip(srgb(farbe.reshape(-1, 3)[be] / 1.5), 0, 1), np.ones(len(be))], t=t.reshape(-1, 3))
 
 

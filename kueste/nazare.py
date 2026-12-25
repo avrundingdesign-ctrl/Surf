@@ -85,11 +85,16 @@ def schicht(b, feld):
     i = np.clip(np.searchsorted(GRENZE, b), 1, 418); u = b - GRENZE[i - 1]; o = GRENZE[i] - b; w0, w1 = 0.5 * glatt(0.35, 0, u), 0.5 * glatt(0.35, 0, o); e = (lambda a: a[..., None]) if feld.ndim == 2 else (lambda a: a); return feld[i] * e(1 - w0 - w1) + feld[i - 1] * e(w0) + feld[i + 1] * e(w1)
 
 
+def strandseite(x, y): return np.maximum(glatt(60, 110, x) * glatt(95, 150, y), glatt(150, 190, y))         # 1 = hier liegt Sand vor dem Fels, 0 = offene Brandung
+
+
 def fels():
     x0, y0, x1, y1 = FELD; lx, ly, s = D['kopf_lage']; z = D['kopf'][int(y0 - ly):int(y1 - ly) + 1, int(x0 - lx):int(x1 - lx) + 1].astype(float); h, w = z.shape; X, Y = np.meshgrid(np.arange(w) + x0, np.arange(h) + y0); fort = D['fort']
     r = zum_rand(X, Y, fort); z = np.where(r < 1.5, np.minimum(z, GRUND - 1.2), np.where(r < 9, np.minimum(z, GRUND + 0.6 * lin(4, 9, r)), z)); 
     # Fuß der Klippe am offenen Wasser: Der Laser verschmiert ihn zur Rampe, in echt steht der Fels senkrecht in der Brandung (nach Fotos). Der Strand im Norden bleibt
-    meer = 1 - glatt(60, 110, X) * glatt(95, 150, Y); steiler = np.where(z < 15, -5 + 20 * glatt(3.5, 13.5, z), z); z = z * (1 - meer) + steiler * meer; z = np.maximum(z, -4.0)
+    meer = 1 - strandseite(X, Y); insel = X < -40; steiler = np.where(insel, np.where(z < 15, -5 + 20 * glatt(3.5, 13.5, z), z), np.where(z < 17, -5 + 22 * glatt(8.5, 16, z), z))
+    q = np.stack([X.ravel(), Y.ravel(), 0 * X.ravel()], 1); brocken = np.where((z > 3) & ~insel, -5 + 9.5 * lin(0.1, 1, bloecke(q, (8, 8, 50), 200)).reshape(X.shape) * (0.6 + 0.4 * rausch(q, (4, 4, 9), 201).reshape(X.shape)), -9)              # lose Blöcke am Fuß, geschätzt
+    z = z * (1 - meer) + np.maximum(steiler, brocken) * meer; z = np.maximum(z, -4.0)
     # Netz aus dem Höhenfeld, unten und außen geschlossen, dann gleichmäßig neu vernetzt: Auf der senkrechten Wand gibt es sonst keine Punkte
     v = np.stack([X, Y, z], -1).reshape(-1, 3); n = len(v); i = np.arange(n).reshape(h, w); q = lambda a, b, c, d: np.stack([a, b, c, d], -1).reshape(-1, 4); f = [q(i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1])]; u = v.copy(); u[:, 2] = -9; j = i + n; f.append(q(j[:-1, :-1], j[1:, :-1], j[1:, 1:], j[:-1, 1:]))
     f += [q(j[0, :-1], j[0, 1:], i[0, 1:], i[0, :-1]), q(i[-1, :-1], i[-1, 1:], j[-1, 1:], j[-1, :-1]), q(i[:-1, 0], i[1:, 0], j[1:, 0], j[:-1, 0]), q(j[:-1, -1], j[1:, -1], i[1:, -1], i[:-1, -1])]
@@ -110,9 +115,9 @@ def fels():
     ton = schicht(b, TON); schief = np.c_[p[:, :2] + 1.6 * np.stack([wolke(p, (8, 8, 8), 300 + k, 2) for k in range(2)], 1), b]; blockton = 0.6 * bloecke(schief, (6.5, 6.5, 3.6), 83) + 0.4 * bloecke(schief, (2.4, 2.4, 1.5), 84); hoch = glatt(20, 33, b + 5 * wolke(p, (30, 30, 12), 110, 2)); ocker = np.array([.43, .29, .155]) * (1 - ton[:, :1]) + np.array([.50, .375, .235]) * ton[:, :1]; rost = np.array([.33, .185, .10]); hell = np.array([.56, .465, .335]) * (0.82 + 0.3 * ton[:, 1:2]); mix = lambda c, w, d: c * (1 - w[:, None]) + np.asarray(d) * w[:, None]
     c = mix(ocker, 0.75 * glatt(0.0, 0.7, wolke(p, (22, 22, 9), 120, 3) + 0.5 * (ton[:, 2] - 0.4)), rost); c = c * (1 - 0.85 * hoch[:, None]) + hell * 0.85 * hoch[:, None]; streif = glatt(0.12, 0.62, wolke(p, (4.5, 4.5, 60), 130, 3)) * wand; c = mix(c, 0.55 * streif, (.20, .175, .145)); c = mix(c, 0.35 * glatt(0.1, 0.6, wolke(p, (13, 13, 13), 140, 3)), (.36, .33, .28))
     c = c * (1 + 0.20 * blockton)[:, None]; c = mix(c, 0.5 * wand * glatt(0.25, 0.7, wolke(p, (12, 12, 26), 145, 3)), (.27, .125, .062))
-    nass = glatt(10.5, 4.0, p[:, 2] + 2.6 * wolke(p, (9, 9, 9), 150, 3)); c = mix(c, 0.9 * nass, (.062, .050, .040)); sandig = (p[:, 0] > 95) & (p[:, 1] > 150)
+    nass = glatt(10.5, 4.0, p[:, 2] + 2.6 * wolke(p, (9, 9, 9), 150, 3)) * (1 - strandseite(p[:, 0], p[:, 1])); c = mix(c, 0.9 * nass, (.062, .050, .040)); sandig = strandseite(p[:, 0], p[:, 1]) > 0.5
     erde = np.array([.37, .255, .15]) * (0.85 + 0.3 * lin(-1, 1, wolke(p, (6, 6, 6), 160, 3)))[:, None]; ebene = glatt(0.62, 0.86, auf) * np.where(sandig, 1, glatt(11, 16, p[:, 2])); c = c * (1 - ebene[:, None]) + erde * ebene[:, None]
-    gruen = ebene * glatt(9, 14, p[:, 2]) * glatt(-0.28, 0.22, wolke(p, (17, 17, 30), 170, 4) + 0.75 * lin(40, 170, p[:, 0] + 0.7 * np.maximum(p[:, 1], 0)) - 0.42); busch = wolke(p, (3.2, 3.2, 3.2), 180, 3); c = mix(c, 0.92 * gruen, np.array([.110, .115, .052])); c = mix(c, 0.7 * gruen * glatt(0.0, 0.5, busch), (.050, .058, .028)); c = mix(c, 0.5 * gruen * glatt(0.1, 0.6, -busch), (.21, .185, .10))
+    gruen = ebene * glatt(9, 14, p[:, 2]) * glatt(-0.28, 0.22, wolke(p, (17, 17, 30), 170, 4) + 0.75 * lin(40, 170, p[:, 0] + 0.7 * np.maximum(p[:, 1], 0)) - 0.42); busch = wolke(p, (3.2, 3.2, 3.2), 180, 3); c = mix(c, 0.92 * gruen, np.array([.104, .102, .048])); c = mix(c, 0.7 * gruen * glatt(0.0, 0.5, busch), (.050, .058, .028)); c = mix(c, 0.5 * gruen * glatt(0.1, 0.6, -busch), (.21, .185, .10))
     c = mix(c, np.where(sandig, glatt(8.2, 6.6, p[:, 2] + 0.7 * wolke(p, (5, 5, 5), 190, 2)) * glatt(0.55, 0.8, auf), 0), (.52, .405, .265)); c = mix(c, np.where(sandig, 0.9 * glatt(2.7, 1.1, p[:, 2] + 0.4 * wolke(p, (40, 40, 40), 195, 2)), 0), (.27, .205, .135))
     for k, w in dict(farbe=c, bett=b, wand=np.maximum(wand, 1 - ebene) * (1 - gruen)).items():
         w = np.asarray(w, np.float32); at = o.data.attributes.new(k, 'FLOAT' if w.ndim == 1 else 'FLOAT_COLOR', 'POINT'); at.data.foreach_set('value' if w.ndim == 1 else 'color', w if w.ndim == 1 else np.c_[w, np.ones(len(w))].astype(np.float32).ravel())
@@ -209,9 +214,9 @@ def bauStoff():
             elif w is not None: l(w, k.inputs[i])
         return k.outputs[0]
     def spanne(w, a, c, x, y): k = n('ShaderNodeMapRange'); [setattr(k.inputs[i], 'default_value', v) for i, v in (('From Min', a), ('From Max', c), ('To Min', x), ('To Max', y))]; l(w, k.inputs['Value']); return k.outputs['Result']
-    ort = n('ShaderNodeTexCoord').outputs['Object']; art = attr('art')['Fac']; ist = rechne('SUBTRACT', 1.0, rechne('MULTIPLY', rechne('ABSOLUTE', rechne('SUBTRACT', art, 1.0), 0.0), 1.0)); s = n('ShaderNodeVectorMath'); s.operation = 'MULTIPLY'; s.inputs[1].default_value = (1.7, 1.7, 3.1); l(ort, s.inputs[0])
+    ort = n('ShaderNodeTexCoord').outputs['Object']; art = attr('art')['Fac']; ist = rechne('SUBTRACT', 1.0, rechne('MULTIPLY', rechne('ABSOLUTE', rechne('SUBTRACT', art, 1.0), 0.0), 1.0)); s = n('ShaderNodeVectorMath'); s.operation = 'MULTIPLY'; s.inputs[1].default_value = (1.15, 1.15, 2.3); l(ort, s.inputs[0])
     e = n('ShaderNodeTexVoronoi'); e.feature = 'DISTANCE_TO_EDGE'; l(s.outputs[0], e.inputs['Vector']); z = n('ShaderNodeTexVoronoi'); l(s.outputs[0], z.inputs['Vector']); tz = n('ShaderNodeSeparateColor'); l(z.outputs['Color'], tz.inputs[0]); r = n('ShaderNodeTexNoise'); r.inputs['Scale'].default_value = 0.35; r.inputs['Detail'].default_value = 7; l(ort, r.inputs['Vector'])
-    fuge = spanne(e.outputs['Distance'], 0.02, 0.11, 0.42, 1.0); putz = spanne(r.outputs['Fac'], 0.56, 0.66, 0.0, 0.5); mauer = rechne('MULTIPLY', fuge, spanne(tz.outputs[0], 0, 1, 0.66, 1.34)); mauer = rechne('ADD', rechne('MULTIPLY', mauer, rechne('SUBTRACT', 1.0, putz)), rechne('MULTIPLY', putz, 1.12)); fleck = spanne(r.outputs['Fac'], 0.3, 0.7, 0.78, 1.2)
+    fuge = spanne(e.outputs['Distance'], 0.015, 0.09, 0.55, 1.0); putz = spanne(r.outputs['Fac'], 0.56, 0.66, 0.0, 0.5); mauer = rechne('MULTIPLY', fuge, spanne(tz.outputs[0], 0, 1, 0.74, 1.28)); mauer = rechne('ADD', rechne('MULTIPLY', mauer, rechne('SUBTRACT', 1.0, putz)), rechne('MULTIPLY', putz, 1.12)); fleck = spanne(r.outputs['Fac'], 0.3, 0.7, 0.78, 1.2)
     glattw = n('ShaderNodeMix'); glattw.inputs[2].default_value = 1.0; l(rechne('MINIMUM', art, 1.0), glattw.inputs['Factor']); l(fleck, glattw.inputs[3]); mw = n('ShaderNodeMix'); l(ist, mw.inputs['Factor']); mw.inputs[2].default_value = 1.0; l(mauer, mw.inputs[3]); f = n('ShaderNodeVectorMath'); f.operation = 'SCALE'; l(attr('farbe')['Color'], f.inputs[0]); l(rechne('MULTIPLY', glattw.outputs[0], mw.outputs[0]), f.inputs['Scale']); l(f.outputs[0], b.inputs['Base Color'])
     bu = n('ShaderNodeBump'); bu.inputs['Distance'].default_value = 0.10; l(rechne('MULTIPLY', ist, mauer), bu.inputs['Height']); l(bu.outputs[0], b.inputs['Normal']); return m
 
