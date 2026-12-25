@@ -18,6 +18,7 @@ let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 
 const neu = (brett = 'shortboard', { seed = 1, wave = new Wave(P, { seed, laenge: 260 }), warte } = {}) => { const s = new Surfer(wave, BOARDS[brett]), A = new Ablauf(wave, s); A.start({ seed, warte }); return A; };
 const laenge = (a) => Math.hypot(...a), zeig = (a, n = 1) => a.map((x) => x.toFixed(n)).join(' ');
 
+const IDS = Object.keys(BOARDS), LONG = IDS.indexOf('longboard');
 // --- Tempo: im Takt abwechselnd, mit einem Arm, zu hastig ---
 function tempo(brett, takt, beide = true) {
   const A = neu(brett, { warte: 200 }), p = A.paddler; p.setzen(-100, -60); let i = 0, next = 0, v = 0;
@@ -25,8 +26,8 @@ function tempo(brett, takt, beide = true) {
   return { v, dreh: p.psi - Math.PI };
 }
 if (an('grund')) {
-const v = Object.keys(BOARDS).map((b) => tempo(b, 0.42).v), hastig = tempo('shortboard', 0.14).v, einarm = tempo('shortboard', 0.42, false);
-check('Im Takt gepaddelt: so schnell wie in echt', v.every((x) => x > 1.5 && x < 2.6), zeig(v, 2) + ' m/s'); check('Das Longboard paddelt am schnellsten von den echten Brettern', v[2] > v[0] && v[2] > v[1], zeig(v, 2));
+const v = IDS.map((b) => tempo(b, 0.42).v), hastig = tempo('shortboard', 0.14).v, einarm = tempo('shortboard', 0.42, false);
+check('Im Takt gepaddelt: so schnell wie in echt', v.every((x) => x > 1.5 && x < 2.6), zeig(v, 2) + ' m/s'); check('Das Longboard paddelt am schnellsten von den echten Brettern', IDS.every((b, i) => i === LONG || BOARDS[b].trial || v[LONG] > v[i]), zeig(v, 2));
 check('Hektisches Paddeln bringt weniger', hastig < v[0] - 0.3, hastig.toFixed(2) + ' m/s'); check('Nur A dreht nach links', einarm.dreh < -1, (einarm.dreh * 57.3).toFixed(0) + ' Grad');
 
 }
@@ -41,10 +42,11 @@ function tauchen(brett, vor, dauer) {
   return { gut: r?.type === 'duck' || r?.type === 'turtle', verlust: e1 - e0, text: r?.text ?? r?.type };
 }
 if (an('grund')) {
-const gut = tauchen('shortboard', 0.6, 2.4), knapp = tauchen('shortboard', 0.4, 2.2), spaet = tauchen('shortboard', 0.1, 2.4), frueh = tauchen('shortboard', 2.4, 1.5), ohne = tauchen('shortboard', -9, 0), rolle = tauchen('longboard', 0.8, 2.6);
+const gut = tauchen('shortboard', 0.6, 2.4), knapp = tauchen('shortboard', 0.4, 2.2), spaet = tauchen('shortboard', 0.1, 2.4), frueh = tauchen('shortboard', 2.4, 1.5), ohne = tauchen('shortboard', -9, 0), rolle = tauchen('longboard', 0.8, 2.6), mittel = tauchen('midlength', 0.6, 2.4);
 check('Duckdive zur rechten Zeit', gut.gut && knapp.gut && gut.verlust < 3, `${gut.verlust.toFixed(1)} und ${knapp.verlust.toFixed(1)} m verloren`);
 check('Zu spät, zu früh oder gar nicht: es reißt einen mit', [spaet, frueh, ohne].every((x) => !x.gut && x.verlust > 6), [spaet, frueh, ohne].map((x) => `${x.verlust.toFixed(1)} m ${x.text}`).join(', '));
 check('Turtle Roll mit dem Longboard hält schlechter als ein Duckdive', rolle.gut && rolle.verlust > gut.verlust + 0.5 && rolle.verlust < ohne.verlust, rolle.verlust.toFixed(1) + ' m');
+check('Mit dem Midlength geht der Duckdive noch', mittel.gut && mittel.verlust < rolle.verlust, mittel.verlust.toFixed(1) + ' m');
 
 }
 
@@ -60,7 +62,7 @@ function takeoff(brett, seed, { auf = 0.12, winkel = 0.45, steh = 6, e = 0 } = {
 if (an('grund')) {
 const paare = [2, 3, 4, 5], rechtzeitig = Object.keys(BOARDS).map((b) => paare.map((s) => takeoff(b, s)));
 check('Rechtzeitig aufgestanden klappt mit jedem Brett', rechtzeitig.every((r) => r.filter((x) => x.ok).length >= 3), rechtzeitig.map((r) => r.map((x) => (x.ok ? 'ja' : x.text)).join(' ')).join(' / '));
-const wo = (i) => rechtzeitig[i].reduce((a, x) => a + (x.s ?? 0), 0) / paare.length; check('Das Longboard bekommt die Welle früher', wo(2) < wo(0) - 2, `${(-wo(2)).toFixed(0)} statt ${(-wo(0)).toFixed(0)} m vor dem Bruch`);
+const wo = (i) => rechtzeitig[i].reduce((a, x) => a + (x.s ?? 0), 0) / paare.length; check('Das Longboard bekommt die Welle früher', wo(LONG) < wo(0) - 2, `${(-wo(LONG)).toFixed(0)} statt ${(-wo(0)).toFixed(0)} m vor dem Bruch`);
 const zuspaet = paare.map((s) => takeoff('shortboard', s, { auf: 1.4 })), gerade = paare.map((s) => takeoff('shortboard', s, { auf: 1.4, winkel: 0 }));
 check('Zu lange liegen geblieben: vorbei', zuspaet.every((x) => !x.ok), zuspaet.map((x) => x.text).join(', ')); check('Gerade hinunter und zu lange gewartet: Nosedive', gerade.filter((x) => x.text.startsWith('Nosedive')).length >= 3, gerade.map((x) => x.text.slice(0, 22)).join(', '));
 { const A = neu('shortboard', { warte: 12 }), p = A.paddler; p.setzen(-3, A.eStart, 0); let hoch = false; for (let t = 0; t < 10; t += DT) { A.step(DT, () => ({ ...NICHTS, auf: t > 9 }), () => ({ steer: 0 })); hoch ||= A.modus === 'ride'; } check('Aufstehen, bevor das Brett gleitet, geht nicht', !hoch && p.event?.text?.startsWith('Zu früh'), p.event?.text); }

@@ -32,8 +32,9 @@ export const EN = {
   'Gilt ab dem nächsten Start im Line-up. Dann beginnt auch eine neue Runde.': 'Applies the next time you paddle out. That also starts a new session.',
 
   // --- Bretter ---
-  'Brett': 'Board', 'Taste {0}': 'Key {0}', '{0} Liter, {1}': '{0} litres, {1}', 'Shortboard': 'Shortboard', 'Fish': 'Fish', 'Longboard': 'Longboard', 'Fish 3× dick': 'Fish 3× thick', 'Griff': 'Grip', 'Wendigkeit': 'Agility', 'Tempo': 'Speed', 'Angleiten': 'Planing',
+  'Brett': 'Board', 'Taste {0}': 'Key {0}', '{0} Liter, {1}': '{0} litres, {1}', 'Shortboard': 'Shortboard', 'Fish': 'Fish', 'Midlength': 'Midlength', 'Longboard': 'Longboard', 'Fish 3× dick': 'Fish 3× thick', 'Griff': 'Grip', 'Wendigkeit': 'Agility', 'Tempo': 'Speed', 'Angleiten': 'Planing',
   'Griffig und direkt. Das Heck hält, bis du es wegtrittst.': 'Grippy and direct. The tail holds until you kick it loose.', 'Locker und schnell. Im harten Turn mit S rutscht das Heck früh und weich weg.': 'Loose and fast. In a hard turn with S the tail slides out early and softly.',
+  'Gleitet früh an und zieht weite, runde Turns. Verzeiht viel, will aber geführt werden.': 'Planes early and draws wide, round turns. Forgiving, but it wants to be guided.',
   'Gleitet sehr früh an und klebt in der Spur. Dreht weit und träge, also früh lenken.': 'Planes very early and sticks to its line. Turns wide and slow, so steer early.', 'Derselbe Fish mit 100 Litern. Trägt sofort, kommt aber kaum auf die Kante.': 'The same fish with 100 litres. Floats right away but barely gets on its rail.',
 
   // --- Wind und Wellenhöhe ---
@@ -68,7 +69,7 @@ export const EN = {
   'auf die Rampe zu, an der Kante <kbd>Strg</kbd> loslassen: Air. In der Luft drehen mit <kbd>A</kbd> <kbd>D</kbd>': 'head for the ramp, let go of <kbd>Strg</kbd> at the lip: air. Spin with <kbd>A</kbd> <kbd>D</kbd>',
   'im Wechsel paddeln, einseitig lenken': 'alternate to paddle, use one side to turn', '<kbd>Leertaste</kbd>': '<kbd>Space</kbd>', 'aufstehen, sobald die Welle das Brett mitnimmt': 'pop up as soon as the wave carries the board', 'aufsitzen, mit <kbd>A</kbd> oder <kbd>D</kbd> schnell drehen': 'sit up, turn quickly with <kbd>A</kbd> or <kbd>D</kbd>', 'duckdiven': 'duck dive', 'umschauen': 'look around',
   'Maus': 'Mouse', 'Taste halten und ziehen: umsehen, auch nach unten auf Beine und Brett': 'hold the button and drag: look around, even down at your legs and board', '<kbd>P</kbd> oder <kbd>Esc</kbd>': '<kbd>P</kbd> or <kbd>Esc</kbd>', 'anhalten': 'pause', 'zurück ins Line-up': 'back to the line-up', 'auf der Welle von außen fahren, im Wasser die letzte Welle ansehen': 'on the wave: outside view. In the water: watch your last wave',
-  'Vollbild an und aus': 'fullscreen on and off', 'Hinweise, Körper und Ton an und aus': 'tips, body and sound on and off', '<kbd>1</kbd> bis <kbd>4</kbd>': '<kbd>1</kbd> to <kbd>4</kbd>', 'Brett, in Menü und Pause. Stufe mit <kbd>↑</kbd> <kbd>↓</kbd>': 'board, in the menu and when paused. Level with <kbd>↑</kbd> <kbd>↓</kbd>', 'Schließen': 'Close', 'Einführung noch einmal': 'Show the tutorial again',
+  'Vollbild an und aus': 'fullscreen on and off', 'Hinweise, Körper und Ton an und aus': 'tips, body and sound on and off', '<kbd>1</kbd> bis <kbd>5</kbd>': '<kbd>1</kbd> to <kbd>5</kbd>', 'Brett, in Menü und Pause. Stufe mit <kbd>↑</kbd> <kbd>↓</kbd>': 'board, in the menu and when paused. Level with <kbd>↑</kbd> <kbd>↓</kbd>', 'Schließen': 'Close', 'Einführung noch einmal': 'Show the tutorial again',
 
   // --- Anzeige auf der Welle ---
   'Weißwasser': 'Whitewater', 'Pocket': 'Pocket', 'Schulter': 'Shoulder', '<kbd>V</kbd> von außen ansehen &nbsp; <kbd>P</kbd> Pause': '<kbd>V</kbd> watch from outside &nbsp; <kbd>P</kbd> pause',

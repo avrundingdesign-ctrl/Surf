@@ -40,8 +40,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(78, 1, 0.08, 4000);
 const aniso = Math.min(+(opt.get('aniso') || 2), renderer.capabilities.getMaxAnisotropy());
 
-// Die beiden großen Dateien gleich anfordern, sie laden neben allem anderen her
-const pakete = { figur: opt.get('figur') === 'aus' ? null : hole('surfer.glb'), schaum: opt.get('schaum') === 'alt' ? null : hole('weisswasser.bin') };
+// Die beiden großen Dateien und das Logo für die Bretter gleich anfordern, sie laden neben allem anderen her
+const pakete = { figur: opt.get('figur') === 'aus' ? null : hole('surfer.glb'), schaum: opt.get('schaum') === 'alt' ? null : hole('weisswasser.bin'), logo: hole('trin-logo.svg').catch(() => null) };
 for (const p of Object.values(pakete)) p?.catch(() => {});      // geht etwas schief, meldet es sich unten beim Abholen
 // ?fahrt=12 spielt eine Fahrt aus der Bestenliste ab (nur Admin). Spot, Swell, Wind und Stufe stehen in der Aufnahme
 const gast = opt.has('fahrt') ? await holeFahrt(opt.get('fahrt')).then(async (r) => ({ ...r, auf: await auspacken(r.aufnahme) })) : null;
@@ -57,7 +57,7 @@ const shared = {
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
   uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, ...windUniforms(wave.wind),
 };
-const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(), spray = new Spray(wave), trail = new Trail(wave, shared);
+const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
 const land = spot && createLand(spot.land, shared, spot.ort); if (land) scene.add(land);
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
