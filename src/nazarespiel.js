@@ -27,6 +27,11 @@ export class NazareSpiel {
       const l = this.lage, st = this.wave.swell.stand, ort = vonKarte(l, K.ort, K.hoehe - st), turm = vonKarte(l, TURM, TURM[2] - st), H = this.wave.swell.wand, m = this.wave.ort(this.wave.ende * 0.45), mitte = vonKarte(l, m, H * 0.4);
       const zu = (z) => [Math.atan2(z[0] - ort[0], -(z[2] - ort[2])), Math.atan2(z[1] - ort[1], Math.hypot(z[0] - ort[0], z[2] - ort[2]))], breit = K.fov * Math.min(innerWidth / innerHeight, 1.8), nach = (y, n, fov) => ({ ort, ziel: [ort[0] + Math.sin(y) * Math.cos(n) * 100, ort[1] + Math.sin(n) * 100, ort[2] - Math.cos(y) * Math.cos(n) * 100], fov });
       if (art === 'tele') { const weit = Math.hypot(q[0] - ort[0], q[1] - ort[1], q[2] - ort[2]); return { ort, ziel: [q[0], lerp(q[1], H * 0.45, 0.6), q[2]], fov: clamp(2 * Math.atan(1.15 * H / weit) * 57.3, 3, 20) }; }
+      // Beim Abholen: tief über dem Wasser mit den beiden mit, der Leuchtturm steht dahinter
+      if (art === 'holen') {
+        const a = this.lauf.surfer.p, b = this.lauf.ski.p, m = [0, 1, 2].map((i) => lerp(a[i], b[i], 0.62)), w = Math.atan2(turm[0] - m[0], -(turm[2] - m[2])), d = 27, o = [m[0] - d * Math.sin(w - 0.05), 0, m[2] + d * Math.cos(w - 0.05)], u = this.lauf.uBei(o[0], o[2]); o[1] = Math.max(this.wave.frame(u, o[2]).y, m[1] - 1) + 2.3;
+        const e = Math.atan2(turm[1] + 14 - o[1], Math.hypot(turm[0] - o[0], turm[2] - o[2])), fov = clamp(e * 57.3 * 1.5 + 9, 14, 24), n = e - (fov * 0.40) / 57.3; return { ort: o, ziel: [o[0] + 100 * Math.sin(w + 0.02), o[1] + 100 * Math.tan(n), o[2] - 100 * Math.cos(w + 0.02)], fov };
+      }
       const [yw, nw] = zu(mitte), [yt, nt] = zu(turm), rad = Math.PI / 180;
       if (art === 'start') return nach((yw + yt) / 2 - 0.23 * breit * rad, (nw + nt) / 2 + 0.10 * K.fov * rad, K.fov);
       const [ys] = zu(q); return nach(lerp((yw + yt) / 2, ys, 0.35), (nw + nt) / 2 + 0.06 * K.fov * rad, K.fov);
@@ -35,8 +40,8 @@ export class NazareSpiel {
 
   // Nach dem Rig, vor der Figur: Küste und Jetski stehen, die Hände bekommen den Griff
   stelle(dt, { lauf, rig, wer, oz, film, spray }) {
-    this.zeit += dt; this.lage = stelleKueste(this.land, this.wave, wer.z, oz); const amSeil = !film && lauf.modus === 'ziehen';
-    this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = amSeil; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
+    this.zeit += dt; this.lage = stelleKueste(this.land, this.wave, wer.z, oz); this.lauf = lauf; const amSeil = !film && lauf.amSeil;
+    this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = lauf.modus === 'ziehen' && !film; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
     this.ski.update(dt, lauf.ski, rig, amSeil, oz, this.zeit); if (dt > 0) this.ski.spritzen(dt, spray, lauf.ski);
   }
   schnitt(an, lauf) { this.blende.style.opacity = an ? lauf.blende : 0; }

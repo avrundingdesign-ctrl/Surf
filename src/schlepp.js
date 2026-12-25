@@ -17,7 +17,7 @@ export const ZUG = {
   quer: 3.7,            // so schnell geht es am Ende die Welle entlang, m/s im Maß der Übungswelle
   hoch: 0.80, schwung: 0.30, halt: [0.42, 1.06],   // Platz auf der Wand: ohne Taste, mit A oder D, Grenzen (0 unten, 1 Kamm)
   auslauf: 24,          // so weit hinter dem Ende der Bruchlinie ist es geschafft, m im Maß der Zeiten
-  szene: [4.6, 5.8], ende: 0.45, taumeln: 1.5,     // Dauer der Szene ohne und mit Sturz, Blende am Schluss, so lange sieht man nach dem Sturz noch aus den eigenen Augen, s
+  augen: [0.9, 1.5], tele: [1.9, 2.3], holen: 3.0, ende: 0.45,   // Szene ohne und mit Sturz: eigene Augen, Tele von der Klippe, der Jetski holt einen ab. ende: Blende am Schluss, s
 };
 const tangent = (a, n) => norm(add(a, n, -dot(a, n)));
 
@@ -108,22 +108,31 @@ export class Schlepp {
 
   fertig(grund, sturz) {
     const s = this.surfer; if (this.moment === 'frueh' && s.time < 9 && /^(Hinten|Zu langsam|Zu weit vor)/.test(grund)) grund = 'Zu früh losgelassen, die Welle war noch nicht steil genug'; else if (this.moment === 'spaet' && sturz && s.time < 5) grund = 'Zu spät losgelassen, die Lippe war schon da';
-    this.meldung = { grund, sturz, t: this.wave.time }; this.sturz = sturz; this.modus = 'szene'; this.t = 0; this.dauer = ZUG.szene[+!!sturz]; const g = this.gleit = { x: s.p[0], z: s.p[2], y: s.p[1], vx: s.v[0], vz: s.v[2] }; s.status = sturz ? 'wipeout' : 'ride'; s.air = false; this.alt = [...s.p]; if (g.x < -4) g.hinten = true;
+    this.meldung = { grund, sturz, t: this.wave.time }; this.sturz = sturz; this.modus = 'szene'; this.t = 0; this.dauer = ZUG.augen[+!!sturz] + ZUG.tele[+!!sturz] + ZUG.holen; this.geholt = false; const g = this.gleit = { x: s.p[0], z: s.p[2], y: s.p[1], vx: s.v[0], vz: s.v[2] }; s.status = sturz ? 'wipeout' : 'ride'; s.air = false; this.alt = [...s.p]; if (g.x < -4) g.hinten = true;
   }
   // Szene: Nach dem Sturz drückt es einen unter Wasser und der Jetski kommt über die Schulter. Sonst gleitet man aus, er legt sich daneben und beide fahren hinaus
   szene(dt) {
-    const w = this.wave, s = this.surfer, g = this.gleit, m = w.mz, T = this.t, k = 1 - Math.exp(-dt / 0.9);
+    const w = this.wave, s = this.surfer, g = this.gleit, m = w.mz, T = this.t, k = 1 - Math.exp(-dt / 0.9); if (T > this.dauer) return this.ansSeil(); if (T > this.dauer - ZUG.holen) return this.abholen(dt);
     if (this.sturz) { g.vx += (-6 - g.vx) * k; g.vz += (0 - g.vz) * k; } else { const mit = smooth(1.6, 3.0, T); g.vx += (lerp(-2, 1.5, mit) - g.vx) * k; g.vz += (lerp(-7, -15, mit) - g.vz) * k; }
     g.x += g.vx * dt; g.z += g.vz * dt; const u = this.uBei(g.x, g.z), f = w.frame(u, g.z); s.u = u; s.z = g.z; s.f = f; g.y += (f.y - (this.sturz ? 0.9 : 0) - g.y) * (1 - Math.exp(-dt / 0.18)); s.p = [f.x, g.y, g.z]; s.v = [g.vx, 0, g.vz]; s.nb = s.nb.map((q, i) => q + (f.n[i] - q) * (1 - Math.exp(-dt / 0.2))); s.nb = norm(s.nb);
     if (!this.sturz) { const h = tangent([g.vx + WAVE.c, 0, g.vz], s.nb), q = 1 - Math.exp(-dt / 0.3); s.h = tangent(add(s.h.map((a) => a * (1 - q)), h, q), s.nb); } else s.h = tangent(s.h, s.nb);
     s.right = cross(s.h, s.nb); s.w = Math.max(2, Math.hypot(g.vx + WAVE.c, g.vz) * 0.8); s.side *= 1 - k; s.lean *= 1 - k; s.skid = s.stall = 0; s.leg += (1.3 - s.leg) * k; s.crouch = clamp((1.42 - s.leg) / 0.58);
     this.skiFrei(dt, this.sturz ? g.x + (T < 3 ? -8 : 1.5) : g.x + 1.9, this.sturz ? g.z - 14 * smooth(3.5, 1, T) : g.z - 1.2, this.sturz ? 1.2 : 1.7);
-    if (T > this.dauer) this.ansSeil();
+  }
+  // Letzte Einstellung der Szene, ein Filmschnitt: Man hängt wieder am Seil, vor der nächsten Welle, quer zur Klippe. Weit genug vor der Wand, damit nichts davor liegt
+  abholen(dt) {
+    const w = this.wave, s = this.surfer, neu = !this.geholt, g = this.gleit; this.geholt = true; if (neu) { g.x = 62 * w.ml ** 0.4; g.z = 0; this.skiAlt = null; }
+    const v = [2 - WAVE.c * 0.75, 0, -10.5]; g.x += v[0] * dt; g.z += v[2] * dt; const u = this.uBei(g.x, g.z), f = w.frame(u, g.z); s.u = u; s.z = g.z; s.f = f; s.p = [f.x, f.y, g.z]; s.v = v; s.nb = neu ? [...f.n] : norm(s.nb.map((q, i) => q + (f.n[i] - q) * (1 - Math.exp(-dt / 0.2))));
+    s.status = 'ride'; s.h = tangent([0.42, 0, -1], s.nb); s.right = cross(s.h, s.nb); s.w = 11; s.side = -3; s.lean = 0; s.steer = 0; s.weight = 0.45; s.skid = s.stall = s.load = 0; s.load = 9.81; s.idle = 1; s.climb = 0; s.hf = 0; s.leg = 1.26 + 0.03 * Math.sin(this.t * 7.3); s.crouch = 0.27; s.air = false; s.inTube = false; s.roof = 99;
+    const z = g.z - ZUG.seil * 0.94, x = g.x + ZUG.seil * 0.34; if (neu) { this.ski.p = [x, 0, z]; this.skiStelle(0, x, z); this.ski.v = [...v]; } else this.skiStelle(dt, x, z); this.ski.gas = 0.8;
   }
   // 0 bis 1: so schwarz ist das Bild beim Schnitt zurück ans Seil
   get blende() { return this.modus === 'szene' ? smooth(this.dauer - ZUG.ende, this.dauer - 0.05, this.t) : this.modus === 'ziehen' ? smooth(ZUG.ende, 0, this.t) : 0; }
-  // Kamera der Szene: erst aus den eigenen Augen, dann von der Klippe
-  get vonKlippe() { return this.modus === 'szene' && this.t > (this.sturz ? ZUG.taumeln : 0.25); }
+  // Kamera der Szene: erst aus den eigenen Augen, dann von der Klippe, dann beim Abholen. null: eigene Augen
+  get sicht() { return this.modus !== 'szene' ? null : this.geholt ? 'holen' : this.t > ZUG.augen[+!!this.sturz] ? 'tele' : null; }
+  get amSeil() { return this.modus === 'ziehen' || (this.modus === 'szene' && this.geholt); }
+  // 0 bis 1: so viel Weißwasser hat man nach dem Sturz vor den Augen
+  get gespuelt() { return this.modus === 'szene' && this.sturz && !this.sicht ? smooth(0, 0.18, this.t) * (0.80 + 0.14 * Math.sin(this.t * 9)) : 0; }
   // Vorschlag des Autopiloten am Seil. Auf der Welle fährt der normale (autopilot.js)
   vorschlag(bei = -9.5) { return this.modus === 'ride' ? null : { steer: 0, back: false, crouch: this.modus === 'ziehen' && this.sn > bei }; }
 

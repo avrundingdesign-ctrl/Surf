@@ -22,11 +22,12 @@ export const KAMERAS = {
   // so, wie man selbst gefahren ist (rig.js stellt die Kamera)
   augen: { name: 'Deine Augen' },
 };
+export const NAH = 0.08;      // so nah wird gezeichnet, m. Von der Klippe aus erst ab 6 m, sonst reicht die Genauigkeit der Tiefe auf 900 m nicht für einen Menschen vor der Wand
 export const REIHE = ['regie', ...Object.keys(KAMERAS)];
 const SCHNITT = ['strand', 'verfolger', 'wasser', 'drohne'];
 // Nazaré: Statt vom Strand schaut man von der Klippe. bild(art, q) sagt, wo sie steht und wohin sie schaut. Sie steht fest an Land und wird darum nicht geglättet
 export function mitKlippe(bild) {
-  for (const [id, name] of [['start', ''], ['klippe', 'Von der Klippe'], ['tele', 'Tele von der Klippe']]) KAMERAS[id] = { name, land: true, bild: ({ q }) => bild(id, q) };
+  for (const [id, name] of [['start', ''], ['klippe', 'Von der Klippe'], ['tele', 'Tele von der Klippe'], ['holen', '']]) KAMERAS[id] = { name, land: true, bild: ({ q }) => bild(id, q) };
   REIHE.splice(REIHE.indexOf('strand'), 1, 'klippe', 'tele'); SCHNITT.splice(0, 4, 'klippe', 'verfolger', 'tele', 'wasser', 'drohne');
 }
 
@@ -63,6 +64,6 @@ export class Regie {
     // geglättet wird der Abstand zum Surfer, nicht der Ort, sonst hinge die Kamera bei Tempo hinterher
     const rel = (a) => a.map((x, i) => x - this.q[i]), o = rel(b.ort), z = rel(b.ziel); if (k === 1) { this.o = o; this.z = z; this.fov = b.fov; } else { this.o = this.o.map((x, i) => x + (o[i] - x) * k); this.z = this.z.map((x, i) => x + (z[i] - x) * k); this.fov += (b.fov - this.fov) * k; }
     const ort = plus(this.q, this.o), ziel = plus(this.q, this.z); ort[1] = Math.max(ort[1], 0.55);
-    cam.position.set(ort[0], ort[1], ort[2] - oz); cam.up.set(...(b.oben ? plus([0, 0.35, 0], b.oben, 0.65) : [0, 1, 0])); cam.fov = this.fov; cam.lookAt(ziel[0], ziel[1], ziel[2] - oz); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return true;
+    cam.position.set(ort[0], ort[1], ort[2] - oz); cam.up.set(...(b.oben ? plus([0, 0.35, 0], b.oben, 0.65) : [0, 1, 0])); cam.fov = this.fov; cam.near = K.land && id !== 'holen' ? 6 : NAH; cam.lookAt(ziel[0], ziel[1], ziel[2] - oz); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return true;
   }
 }

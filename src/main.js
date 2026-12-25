@@ -31,7 +31,7 @@ import { Linse } from './linse.js';
 import { Wertung, Rekorde, fahrt, liste, punkteVon, wort } from './wertung.js';
 import { Lernen } from './lernen.js';
 import { Aufnahme, Abspieler } from './aufnahme.js';
-import { Regie, KAMERAS, REIHE } from './kamera.js';
+import { Regie, KAMERAS, NAH, REIHE } from './kamera.js';
 
 const $ = (q) => document.querySelector(q), opt = new URLSearchParams(location.search);
 for (const k of document.querySelectorAll('kbd')) if (k.textContent === 'Strg') k.textContent = HOCKE_NAME;
@@ -293,7 +293,7 @@ function advance(dt) {
 }
 // Der Stand des echten Spiels für darstellen()
 function echt(cmd = null, taste = {}) {
-  const see = inSee(), klippe = gross && !external && (mode === 'menu' || lauf.vonKlippe); if (klippe !== vonKlippe) { vonKlippe = klippe; live.neu(klippe ? (mode === 'menu' ? 'start' : 'tele') : gross ? 'tele' : undefined); }
+  const see = inSee(), klippe = gross && !external ? (mode === 'menu' ? 'start' : lauf.sicht) : null; if (klippe !== vonKlippe) { vonKlippe = klippe; live.neu(klippe ?? (gross ? 'tele' : undefined)); }
   return { see, wer: lauf.wer, s: surfer, m: lauf.muster, eingabe: see ? taste : cmd ?? input.read(), kamera: klippe || (aussen && !wartet0() && mode !== 'menu' && !external) ? () => live.stelle(camera, surfer, wave, dtBild, oz) : null };
 }
 let dtBild = 0, vonAussen = false, vonKlippe = null;
@@ -306,7 +306,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   const e = see ? lauf.paddler.e : wer.p[0]; landE = landE === null ? e : landE + (e - landE) * (1 - Math.exp(-dt / 1.5));
   if (see) rig.paddeln(dt, lauf.paddler, eingabe, oz, wave.time, m); else rig.update(dt, s, eingabe, oz, wave.time, external, m);
   gross?.stelle(dt, { lauf, rig, wer, oz, film, spray });
-  const draussen = !!kamera?.(); if (draussen || vonAussen) punkte(draussen ? camera.fov : 78); vonAussen = draussen;
+  const draussen = !!kamera?.(); if (draussen || vonAussen) punkte(draussen ? camera.fov : 78); if (!draussen && camera.near !== NAH) { camera.near = NAH; camera.updateProjectionMatrix(); } vonAussen = draussen;
   if (figur) { figur.userData.kopf(!!external || draussen); figur.userData.update(dt, see, s, lauf.paddler, rig, wave.time); const e = board.matrix.elements; sun.target.position.set(e[12], e[13] + 0.6, e[14]); sun.position.copy(SUN).multiplyScalar(5).add(sun.target.position); }
   nass.update(dt, figur && see && figur.visible ? figur.userData.koerper : null, rig, m, oz);
   spray.update(dt, wer, oz); trail.update(dt, wer, oz);
@@ -318,7 +318,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   shared.uUnter.value = see ? rig.unter : 0;
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   water.material.uniforms.uGridZ.value = camera.position.z; schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : gross ? lauf.nachbarn() : []); gross?.schnitt(!film && mode !== 'pause', lauf);
-  $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : 0;
+  $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : gross && !film ? lauf.gespuelt : 0;
 }
 
 const sec = (x) => zahl(x) + ' s';
