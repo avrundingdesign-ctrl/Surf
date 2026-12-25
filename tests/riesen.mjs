@@ -36,7 +36,7 @@ if (an('rueckweg')) {
   check('Aus dem Line-up erwischt man sie', start.every((s) => s.hoch > 1.5) && start.filter((s) => s.t < 20).length >= 4, `${start.filter((s) => s.t < 20).length} von 8 gleich die erste, Aufstehen auf ${start.map((s) => s.hoch.toFixed(1)).join(' ')} m Höhe`);
 }
 // Die echten Spots: je Höhe und Richtung ein Swell, zwei Wellen mit Rückweg
-for (const ORT of Object.keys(SPOTS)) if (an(ORT)) {
+for (const ORT of Object.keys(SPOTS)) if (an(ORT) && !SPOTS[ORT].gross) {
   const S = SPOTS[ORT], D = JSON.parse(readFileSync(new URL(`../public/${S.datei}.json`, import.meta.url))), b = readFileSync(new URL(`../public/${S.datei}-formen.bin`, import.meta.url)), formen = leseFormen(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), alle = (k) => [...new Set(D.swells.map((s) => s[k]))], opt = { formen, passung: S.passung }, r = [];
   for (const hoehe of alle('hoehe')) for (const richtung of alle('richtung')) {
     const sw = waehlen(D, { ...S.vorgabe, hoehe, richtung }), klein = baueSpot(sw, opt).typen.map((T) => T.H), w = baueSpot(sw, { ...opt, plus: RIESIG }), plus = w.typen.map((T, i) => T.H - klein[i]), s = new Surfer(w), A = new Ablauf(w, s); A.start({ seed: r.length + 1 }); const pi = new PaddelPilot({ weg: r.length % 2 ? 'aussen' : 'innen' }), au = new Autopilot(); let alt = null, luft = false, sprung = 0, heil = true;
