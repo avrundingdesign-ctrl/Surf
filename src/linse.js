@@ -119,7 +119,7 @@ export class Linse {
     geo.setAttribute('ort', new THREE.InterleavedBufferAttribute(this.puffer, 4, 0)); geo.setAttribute('form', new THREE.InterleavedBufferAttribute(this.puffer, 4, 4)); geo.instanceCount = 0;
     this.tropfen = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...leer, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uA: a },
       vertexShader: `attribute vec4 ort, form; uniform float uA; varying vec2 vP; varying vec4 vO, vF;
-        void main(){ vO = ort; vF = form; vP = ort.xy + position.xy * ort.z * (1.25 * max(1., form.z)); gl_Position = vec4(vP.x * 2. / uA, vP.y * 2. - 1., 0., 1.); }`,
+        void main(){ vO = ort; vF = form; vP = ort.xy + position.xy * ort.z * (max(1., form.z * form.z) + .32); gl_Position = vec4(vP.x * 2. / uA, vP.y * 2. - 1., 0., 1.); }`,
       fragmentShader: `varying vec2 vP; varying vec4 vO, vF; ${RAUSCHEN}
         void main(){ // Der Umriss hängt an unsichtbaren Stellen im Glas: Läuft ein Tropfen, verformt er sich daran
           vec2 p = vP + (vec2(n(vP * 21.), n(vP * 21. + 40.)) - .5) * min(.030, vO.z * .42) + (vec2(n(vP * 52. + 9.), n(vP * 52. + 70.)) - .5) * min(.010, vO.z * .2);
