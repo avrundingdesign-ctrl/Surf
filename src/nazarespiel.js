@@ -7,7 +7,7 @@ import { ZUG } from './schlepp.js';
 import { mitKlippe } from './kamera.js';
 import { t } from './sprache.js';
 import { beschrifte } from './input.js';
-import { clamp, lerp } from './profile.js';
+import { WAVE, clamp, lerp } from './profile.js';
 
 // Plätze auf dem Rücken der Klippe, auf der Karte: Ost und Nord ab dem Leuchtturm, Höhe über dem Meer in m, Öffnung in Grad. Von dort liegt der Leuchtturm
 // vor der Welle, das ist das Bild, das jeder kennt. Die 12-m-Welle bricht zu weit nördlich dafür, da steht man näher am Fort [geschätzt nach Fotos]
@@ -18,7 +18,7 @@ export class NazareSpiel {
     const land = await ladeKueste(brauche, shared, aniso), n = new NazareSpiel(shared, scene, wave, land); scene.add(land); n.texte(); return n;
   }
   constructor(shared, scene, wave, land) {
-    this.wave = wave; this.land = land; this.ski = new Jetski(shared); scene.add(this.ski.gruppe); this.lage = lage(wave, 0); this.zeit = 0;
+    this.wave = wave; this.land = land; this.ski = new Jetski(shared); scene.add(this.ski.gruppe); this.lage = lage(wave, 0); this.zeit = 0; this.felsfuss = this.fuss(land);
     this.blende = Object.assign(document.createElement('div'), { className: 'layer' }); Object.assign(this.blende.style, { background: '#04090c', opacity: 0 }); document.querySelector('#wipe').after(this.blende);
     // start: hinter dem Menü, Turm und Welle rechts vom Text und unter dem Feld mit den Knöpfen. klippe: Turm und Welle. tele: von derselben Stelle ganz nah heran,
     // so hoch wie die Welle selbst, dann sieht man, wie klein der Surfer ist
@@ -41,8 +41,24 @@ export class NazareSpiel {
   // Nach dem Rig, vor der Figur: Küste und Jetski stehen, die Hände bekommen den Griff
   stelle(dt, { lauf, rig, wer, oz, film, spray }) {
     this.zeit += dt; this.lage = stelleKueste(this.land, this.wave, wer.z, oz); this.lauf = lauf; const amSeil = !film && lauf.amSeil;
-    this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = lauf.modus === 'ziehen' && !film; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
+    this.brandung(dt, spray); this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = lauf.modus === 'ziehen' && !film; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
     this.ski.update(dt, lauf.ski, rig, amSeil, oz, this.zeit); if (dt > 0) this.ski.spritzen(dt, spray, lauf.ski);
+  }
+  // Brandung am Felsfuß: Wo der Fels das Wasser berührt, steigt mit jeder Welle eine Wolke auf. Die Stellen kommen aus dem Netz der Küste, Takt aus dem Swell, Höhe geschätzt
+  fuss(land) {
+    const f = land.getObjectByName('fels'), p = f?.geometry.attributes.p, U = f?.material.uniforms; if (!p || !U?.uAb) return []; const ab = U.uAb.value, sk = U.uSk.value, st = this.wave.swell.stand, felder = new Map();
+    for (let i = 0; i < p.count; i++) { const h = p.getY(i) * sk.y + ab.y - st; if (h < -0.5 || h > 3) continue; const e = p.getX(i) * sk.x + ab.x, n = -(p.getZ(i) * sk.z + ab.z), k = `${Math.round(e / 14)},${Math.round(n / 14)}`; if (!felder.has(k)) felder.set(k, [e, n]); }
+    return [...felder.values()].filter(([e, n]) => Math.hypot(e, n) < 320);
+  }
+  brandung(dt, spray) {
+    const T = this.wave.swell.periode, st = this.wave.time / T; if (!(dt > 0)) return;
+    for (const [i, o] of this.felsfuss.entries()) {
+      const ph = (((st - o[0] / (WAVE.c * T) + 0.13 * Math.sin(i * 2.4)) % 1) + 1) % 1 * T; if (ph > 1.5) continue; const kraft = 0.6 + 0.5 * Math.abs(Math.sin(i * 1.7 + Math.floor(st) * 2.1));
+      spray.rate('fels' + i, 70 * (1.5 - ph), dt, () => { const k = Math.random(), q = Math.random(), p = vonKarte(this.lage, [o[0] + (q - 0.5) * 12, o[1] + (Math.random() - 0.5) * 12], 0.5); spray.add(p[0], p[1], p[2], -WAVE.c - 2 - 3 * q, (6 + 17 * k) * kraft, (q - 0.5) * 7, 1.5 + 2.6 * q, 0.42, 1.6 + 1.9 * k, 1.6, -WAVE.c, 0, 0.62); });
+    }
+  }
+  klang(sound, lauf, yaw, an) {
+    const k = lauf.ski, p = lauf.surfer.p, dx = k.p[0] - p[0], dz = k.p[2] - p[2], weit = Math.hypot(dx, k.p[1] - p[1], dz), w = Math.atan2(dx, -dz) - yaw; sound.motor(k.gas, an && !lauf.gespuelt && lauf.sicht !== 'tele' ? Math.exp(-Math.max(0, weit - 10) / 28) : 0, Math.sin(w) * 0.7);
   }
   schnitt(an, lauf) { this.blende.style.opacity = an ? lauf.blende : 0; }
 

@@ -132,7 +132,7 @@ export class Schlepp {
   get sicht() { return this.modus !== 'szene' ? null : this.geholt ? 'holen' : this.t > ZUG.augen[+!!this.sturz] ? 'tele' : null; }
   get amSeil() { return this.modus === 'ziehen' || (this.modus === 'szene' && this.geholt); }
   // 0 bis 1: so viel Weißwasser hat man nach dem Sturz vor den Augen
-  get gespuelt() { return this.modus === 'szene' && this.sturz && !this.sicht ? smooth(0, 0.18, this.t) * (0.80 + 0.14 * Math.sin(this.t * 9)) : 0; }
+  get gespuelt() { return this.modus === 'szene' && this.sturz && !this.sicht ? smooth(0, 0.14, this.t) * (0.90 + 0.07 * Math.sin(this.t * 9)) : 0; }
   // Vorschlag des Autopiloten am Seil. Auf der Welle fährt der normale (autopilot.js)
   vorschlag(bei = -9.5) { return this.modus === 'ride' ? null : { steer: 0, back: false, crouch: this.modus === 'ziehen' && this.sn > bei }; }
 

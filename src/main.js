@@ -289,7 +289,7 @@ function advance(dt) {
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
   darstellen(dt, echt(cmd, cmdW === forcedW || selbst || forced ? {} : taste));
   linse.update(dt, see ? lauf.paddler : null, rig, camera); hud(cmd, dt);
-  sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel');
+  sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel'); gross?.klang(sound, lauf, rig.yaw, mode === 'spiel');
 }
 // Der Stand des echten Spiels für darstellen()
 function echt(cmd = null, taste = {}) {
