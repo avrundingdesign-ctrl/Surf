@@ -69,6 +69,9 @@ export function shape(b) {
   };
 }
 
+// Bis hierhin reicht das Farbfeld der Nase, in der Mitte gemessen: Meter hinter der Mitte des Bretts, also kurz vor dem vorderen Fuß (setBrett in pose.js)
+export const farbrand = (b) => Math.min(0.325 * b.length, 0.60) - 0.99;
+
 function body(b) {                                                       // [Formel] Fläche und Volumen
   const f = shape(b), n = 300; let area = 0, vol = 0;
   for (let i = 0; i < n; i++) {

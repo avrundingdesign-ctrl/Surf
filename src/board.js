@@ -1,7 +1,7 @@
 // Brettmodell, als Fläche aus Umriss, Rocker und Wölbung gebaut. Die Form kommt aus boards.js,
 // Bild und Physik benutzen also dieselben Maße.
 import * as THREE from 'three';
-import { shape } from './boards.js';
+import { farbrand, shape } from './boards.js';
 import { alsText } from './laden.js';
 
 // Gruppe, in der immer nur das gewählte Brett steckt. Modelle werden beim ersten Gebrauch gebaut.
@@ -78,7 +78,7 @@ function graphic(b, f, logo) {
   // schräger Streifen über das ganze Brett: y Oberkante in der Mitte, h Höhe
   const band = (y, h, farbe) => { const e = 0.21 * B; x.fillStyle = farbe; x.beginPath(); x.moveTo(-B / 2, y + e); x.lineTo(B / 2, y - e); x.lineTo(B / 2, y - e + h); x.lineTo(-B / 2, y + e + h); x.fill(); };
   // Logo oben: vor dem vorderen Fuß, im Liegen zwischen den Händen. Unten: so groß, wie es passt
-  const oben = Math.min(0.36, 0.60 * B), r = 0.41 * oben, rand = Math.min(0.325 * L, 0.60) - 0.80 - 0.19, mitte = rand - (r + 0.035) / 0.92;
+  const oben = Math.min(0.36, 0.60 * B), r = 0.41 * oben, rand = farbrand(b), mitte = rand - (r + 0.035) / 0.92;
   x.save(); seite(0); x.fillStyle = look.base; x.fillRect(-B, -L, 2 * B, 2 * L);
   x.fillStyle = '#7a5a3a'; x.fillRect(-0.003, nase, 0.006, L);
   band(rand - 3, 3, look.nose); band(rand + 0.027, 0.029, look.band);      // Farbfeld an der Nase und Streifen
