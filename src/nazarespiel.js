@@ -6,6 +6,7 @@ import { Jetski } from './jetski.js';
 import { ZUG } from './schlepp.js';
 import { mitKlippe } from './kamera.js';
 import { t } from './sprache.js';
+import { beschrifte } from './input.js';
 import { clamp, lerp } from './profile.js';
 
 // Plätze auf dem Rücken der Klippe, auf der Karte: Ost und Nord ab dem Leuchtturm, Höhe über dem Meer in m, Öffnung in Grad. Von dort liegt der Leuchtturm
@@ -14,7 +15,7 @@ export const KLIPPEN = { 12: { ort: [74, -26], hoehe: 63, fov: 32 }, 15: { ort: 
 
 export class NazareSpiel {
   static async lade(shared, scene, wave, aniso) {
-    const land = await ladeKueste(brauche, shared, aniso); scene.add(land); return new NazareSpiel(shared, scene, wave, land);
+    const land = await ladeKueste(brauche, shared, aniso), n = new NazareSpiel(shared, scene, wave, land); scene.add(land); n.texte(); return n;
   }
   constructor(shared, scene, wave, land) {
     this.wave = wave; this.land = land; this.ski = new Jetski(shared); scene.add(this.ski.gruppe); this.lage = lage(wave, 0); this.zeit = 0;
@@ -35,7 +36,7 @@ export class NazareSpiel {
   // Nach dem Rig, vor der Figur: Küste und Jetski stehen, die Hände bekommen den Griff
   stelle(dt, { lauf, rig, wer, oz, film, spray }) {
     this.zeit += dt; this.lage = stelleKueste(this.land, this.wave, wer.z, oz); const amSeil = !film && lauf.modus === 'ziehen';
-    this.ski.gruppe.visible = !film; rig.griff = null; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
+    this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = amSeil; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
     this.ski.update(dt, lauf.ski, rig, amSeil, oz, this.zeit); if (dt > 0) this.ski.spritzen(dt, spray, lauf.ski);
   }
   schnitt(an, lauf) { this.blende.style.opacity = an ? lauf.blende : 0; }
@@ -44,7 +45,22 @@ export class NazareSpiel {
   hinweis(lauf, hints) {
     if (lauf.modus === 'szene') return lauf.meldung?.grund ?? ''; if (!hints || lauf.modus !== 'ziehen') return ''; const sn = lauf.sn, [von, bis] = ZUG.gut;
     if (sn < von - 7) return 'Festhalten. Der Jetski bringt dich vor die Welle'; if (sn < von) return 'Gleich ist sie steil genug, noch halten';
-    if (sn < bis) return '<kbd>Strg</kbd> Loslassen!'; return 'Höchste Zeit: <kbd>Strg</kbd>!';
+    if (sn < bis) return 'Jetzt loslassen: <kbd>Strg</kbd>'; return 'Höchste Zeit: <kbd>Strg</kbd>!';
   }
-  text(k) { return t(k); }
+  // Hinweis auf der Welle, solange die Abfahrt läuft. null: dann gelten die von allen Wellen
+  fahrt(lauf, s, nah) {
+    if (s.time < 0.7) return ''; if (!lauf.unten) return s.hf > 0.45 && s.climb > -2 ? 'Runter mit <kbd>D</kbd>, weg von der Lippe' : '';
+    if (s.time - lauf.unten < 4 && s.hf < 0.3 && s.climb < 1.5 && !s.inTube) return 'Weiter Bogen: <kbd>A</kbd> halten, zurück in die Wand'; return nah < -13 ? 'Du bist raus auf der Schulter. Zurück mit <kbd>D</kbd> + <kbd>S</kbd>' : null;
+  }
+
+  // Texte im Menü und in der Tastentafel, die hier anders sind: Seil statt Paddeln, keine Airs, ein Brett
+  texte() {
+    const setz = (el, text) => { if (el) el.innerHTML = beschrifte(t(text)); }, $ = (q) => document.querySelector(q), dl = (q, paare) => { const el = $(q); if (el) el.innerHTML = paare.map(([a, b]) => `<dt>${beschrifte(a)}</dt><dd>${beschrifte(b)}</dd>`).join(''); };
+    dl('#menu dl', [[t('Am Seil'), t('Der Jetski zieht dich in die Welle. <kbd>Strg</kbd> lässt los, sobald sie steil wird')], [t('Auf der Welle'), t('<kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> ducken, <kbd>Strg</kbd>+<kbd>S</kbd> bremsen')], [t('Jederzeit'), t('<kbd>P</kbd> Pause, <kbd>R</kbd> zurück ans Seil, <kbd>V</kbd> von der Klippe')]]);
+    setz($('#go'), 'Ans Seil'); setz($('#lineup'), 'Ans Seil <kbd>R</kbd>'); const T = document.querySelectorAll('#tasten dl'), h = document.querySelectorAll('#tasten h3'); if (T.length < 3) return;
+    [...T[0].querySelectorAll('dt')].at(-1)?.nextElementSibling.remove(); [...T[0].querySelectorAll('dt')].at(-1)?.remove(); setz(h[1], 'Am Seil');
+    T[1].id = 'tSeil'; dl('#tSeil', [['<kbd>A</kbd> <kbd>D</kbd>', t('hinter dem Jetski auf der Wand hoch und runter')], ['<kbd>Strg</kbd>', t('loslassen. Zu früh trägt sie dich nicht, zu spät fällt dir die Lippe auf den Kopf')]]);
+    const d = [...T[2].querySelectorAll('dt')]; d.at(-1)?.nextElementSibling.replaceChildren(t('Stufe, in Menü und Pause')); if (d.length) d.at(-1).innerHTML = '<kbd>↑</kbd> <kbd>↓</kbd>';
+    for (const x of d) { const k = x.textContent.trim(); if (k === 'R') setz(x.nextElementSibling, 'zurück ans Seil'); if (k === 'V') setz(x.nextElementSibling, 'auf der Welle: Klippe, von außen, deine Augen. Am Seil die letzte Welle ansehen'); }
+  }
 }

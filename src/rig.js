@@ -99,7 +99,7 @@ export class Rig {
     const pitch = -0.27 + clamp(look.y, -0.5, 0.5) * 0.55 - 0.05 * s.crouch + 0.10 * this.back - this.flight * clamp(0.10 - s.v[1] * 0.035, 0, 0.32);
     if (this.first) { this.yaw = yaw; this.pitch = pitch; this.first = false; }
     spring(this, 'yaw', yaw, 8.5 + 4 * this.back, dt); spring(this, 'pitch', pitch, 7, dt);
-    spring(this, 'fov', 76 + clamp((s.w - 7) * 1.5, 0, 11) + 5 * this.flight, 3, dt);
+    spring(this, 'fov', this.amSeil ? 60 : 76 + clamp((s.w / s.wave.mz - 7) * 1.5, 0, 11) + 5 * this.flight, 3, dt);      // amSeil: Nazaré, die Klippe voraus soll groß sein. Beim Loslassen geht der Blick auf
 
     const sh = clamp(s.w / 12) * 0.006 + s.f.white * 0.035 + s.skid * 0.007, a = t * 23;
     const [y, pi] = this.umsehen(dt, vor.set(0, 0, 0), this.yaw + Math.sin(a * 0.7) * sh * 0.6, this.pitch + (Math.sin(a) + Math.sin(a * 1.9 + 1)) * sh * 0.5);

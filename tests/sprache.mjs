@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { EN } from '../src/englisch.js';
 import { SPRACHE, t, zahl } from '../src/sprache.js';
-import { BOARDS, rideValues, traits } from '../src/boards.js'; import { STUFEN } from '../src/stufen.js'; import { KAMERAS } from '../src/kamera.js'; import { SPOTS } from '../src/spot.js'; import { SCHRITTE } from '../src/lernen.js'; import { VORGABEN } from '../src/windmenu.js';
+import { BOARDS, TOW, rideValues, traits } from '../src/boards.js'; import { STUFEN } from '../src/stufen.js'; import { KAMERAS } from '../src/kamera.js'; import { SPOTS } from '../src/spot.js'; import { SCHRITTE } from '../src/lernen.js'; import { VORGABEN } from '../src/windmenu.js';
 let bad = 0; const check = (name, ok, info = '') => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}${info === '' ? '' : `  (${info})`}`); if (!ok) bad++; };
 const lies = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), gebraucht = new Map(), will = (text, wo) => text && gebraucht.set(text, wo);
 check('Ohne Browser immer Deutsch', SPRACHE === 'de' && t('Pause') === 'Pause' && zahl(1.25) === '1,3' && t('{0} Punkte', 5) === '5 Punkte');
@@ -17,7 +17,9 @@ const main = lies('src/main.js'); for (const m of main.matchAll(/tip = [^;]*?;/g
 for (const m of main.matchAll(/(?:TEXT|REKORD|FEHLER|ORTE) = \{([^}]*)\}/g)) for (const k of m[1].matchAll(/:\s*'((?:[^'\\]|\\.)*)'/g)) will(k[1], 'main.js Tabelle');
 will(/NICHT = '([^']*)'/.exec(main)[1], 'main.js');
 for (const m of lies('src/start.js').matchAll(/zeigeHalt\('([^']*)', '([^']*)'/g)) { will(m[1], 'start.js'); will(m[2], 'start.js'); } for (const m of lies('src/start.js').matchAll(/\['([^']*)', /g)) will(m[1], 'start.js');
-for (const f of ['surfer', 'ablauf', 'paddler']) for (const m of lies(`src/${f}.js`).matchAll(/'([A-ZÄÖÜ][a-zäöüß][^'<>{}]*\s[^'<>{}]*)'/g)) will(m[1], f);
+for (const f of ['surfer', 'ablauf', 'paddler', 'schlepp']) for (const m of lies(`src/${f}.js`).matchAll(/'([A-ZÄÖÜ][a-zäöüß][^'<>{}]*\s[^'<>{}]*)'/g)) will(m[1], f);
+will(TOW.name, 'boards'); will(TOW.text, 'boards'); for (const m of lies('src/kamera.js').matchAll(/\['(?:klippe|tele)', '([^']*)'\]/g)) will(m[1], 'kamera');
+{ const s = lies('src/nazarespiel.js'); for (const m of s.matchAll(/setz\([^;]*?, '([^']*)'\)/g)) will(m[1], 'nazarespiel'); for (const m of s.matchAll(/return [^;`]*;/g)) for (const k of m[0].matchAll(/'((?=[^']*\p{L}{4}[^']* )[^']*)'/gu)) will(k[1], 'nazarespiel Hinweis'); }
 for (const b of Object.values(BOARDS)) { will(b.name, 'boards'); will(b.text, 'boards'); } Object.keys(traits(rideValues(BOARDS.shortboard))).forEach((k) => will(k, 'boards')); for (const s of Object.values(STUFEN)) { will(s.name, 'stufen'); will(s.text, 'stufen'); will(s.welle, 'stufen'); }
 for (const k of Object.values(KAMERAS)) will(k.name, 'kamera'); for (const s of SCHRITTE) { will(s.text, 'lernen'); will(s.lob, 'lernen'); } for (const [n] of VORGABEN) will(n, 'windmenu');
 for (const o of Object.values(SPOTS)) { will(o.name, 'spot'); will(o.weg, 'spot'); will(o.fuss, 'spot'); for (const w of Object.values(o.wort)) Object.values(w).forEach((x) => will(x, 'spot')); } for (const m of /WAHL = (\[\[.*?\]\]);/s.exec(lies('src/spot.js'))[1].matchAll(/\['\w+', '([^']*)'/g)) will(m[1], 'spot');

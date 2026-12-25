@@ -34,7 +34,7 @@ export class Schlepp {
 
   start() { this.wellen = 0; this.meldung = null; this.muster = [0, 0]; this.sprung = 0; this.ansSeil(); }
   // gleich auf der Welle, für Werkzeuge und Tests
-  stehend() { this.start(); const w = this.wave; w.prog = 0; w.zBreak = w.zAt(0); this.surfer.reset(); this.los = this.surfer.f.s / w.mz; this.wellen = 1; this.modus = 'ride'; this.skiWeg(true); }
+  stehend() { this.start(); const w = this.wave; w.prog = 0; w.zBreak = w.zAt(0); this.surfer.reset(); this.ab = null; this.unten = 0.1; this.los = this.surfer.f.s / w.mz; this.wellen = 1; this.modus = 'ride'; this.skiWeg(true); }
 
   ansSeil() {
     const w = this.wave, m = w.mz, S = ZUG; this.modus = 'ziehen'; this.t = 0; this.los = null; this.hoch = S.hoch; this.hochV = 0; this.schw = 0;
@@ -79,6 +79,8 @@ export class Schlepp {
     if (this.modus === 'ziehen') return this.ziehen(dt, fahren());
     if (this.modus === 'szene') return this.szene(dt);
     this.popT = Math.max(0, this.popT - dt); s.step(dt, fahren());
+    // Die Abfahrt zählt, sobald man unten ist: Höhe, Dauer, größtes Tempo über Grund und wie nah man an der Lippe losgelassen hat
+    const ab = this.ab; if (ab && s.status === 'ride') { ab.oben = Math.max(ab.oben, s.p[1]); ab.kmh = Math.max(ab.kmh, s.kmh); if (s.p[1] > ab.oben - 0.6) ab.t = s.time; if (s.hf < 0.22 && ab.oben - s.p[1] > 0.4 * w.swell.wand) { this.ab = null; this.unten = s.time; s.event = { t: s.time, type: 'abfahrt', hoch: ab.oben - s.p[1], dur: s.time - ab.t, kmh: ab.kmh, wand: w.swell.wand, tief: smooth(-15, -5, this.los) }; } }
     this.skiFrei(dt, this.t < 1.1 ? this.ski.p[0] : -13 * m, Math.min(s.z - 30 * m, this.weg.z), 0.8);
     if (s.status !== 'ride') this.fertig(s.reason, !s.sanft);
     else if (s.z < w.ende - ZUG.auslauf * m && !s.air) this.fertig('Geschafft: raus über die Schulter', false);
@@ -100,7 +102,7 @@ export class Schlepp {
   }
   loslassen(sn, selbst = false) {
     const s = this.surfer, { leg, lean, w, hf } = s; s.startFrom({ u: s.u, z: s.z, v: [...s.v], h: [...s.h] }); Object.assign(s, { leg, lean, w, hf, weight: 0.2 }); s.crouch = clamp((1.42 - leg) / 0.58);
-    this.los = sn; this.selbst = selbst; this.modus = 'ride'; this.t = 0; this.popT = 0; this.bereit = false; this.wellen++; this.meldung = null; this.skiWeg();
+    this.ab = { oben: s.p[1], t: 0, kmh: 0 }; this.unten = 0; this.los = sn; this.selbst = selbst; this.modus = 'ride'; this.t = 0; this.popT = 0; this.bereit = false; this.wellen++; this.meldung = null; this.skiWeg();
     this.moment = selbst ? 'spaet' : sn < ZUG.gut[0] ? 'frueh' : sn > ZUG.gut[1] ? 'spaet' : 'gut';
   }
 

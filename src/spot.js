@@ -37,7 +37,7 @@ export const SPOTS = {
   },
   // gross: eigene Küste, Jetski statt Paddeln, Tow-Brett (nazare.js, schlepp.js). Sonne: 15. Februar, gegen 16.30 Uhr
   nazare: {
-    name: 'Nazaré, Portugal', datei: 'nazare', gross: true, vorgabe: { wand: 15 }, weg: 'von der Spitze der Sandbank in die Schulter', sonne: [16.4, 236],
+    name: 'Nazaré, Portugal', datei: 'nazare', gross: true, vorgabe: { wand: 15 }, wort: {}, weg: 'von der Spitze der Sandbank in die Schulter', sonne: [16.4, 236],
     fuss: 'Boden gemessen, Swell und Bruchlinie gerechnet. Angepasst: Tempo der Welle, damit sie fahrbar ist. Geschätzt: Form der Lippe, Fels unter dem Raster von 11 m, Zuschauer.',
   },
 };
@@ -155,7 +155,7 @@ export function spotMenue({ ort, daten, swell, land }, vor) {
   if (ort.gross) {                                                 // Nazaré: drei Wellen statt vier Reglern
     const zuWand = (v) => { const q = new URLSearchParams(location.search); q.set('wand', v); return '?' + q; };
     box.innerHTML = `<p><b>${t(ort.name)}.</b> ${t('{0} m {1}, die Wand ist bis {2} m hoch.', swell.laenge, t(ort.weg), `<span class="hoch">${spotHoehe(swell)}</span>`)}</p>`
-      + `<div><span>${t('Welle')}</span>${daten.swells.map((s) => `<a href="${zuWand(s.wand)}"${s === swell ? ' class="an"' : ''}>${komma(s.wand)} m</a>`).join('')}</div>`
+      + `<div><span>${t('Welle')}</span>${daten.swells.map((s) => `<a href="${zuWand(s.wand)}"${s === swell ? ' class="an"' : ''}>${Math.round(s.wand)} m</a>`).join('')}</div>`
       + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
     vor.before(box); return;
   }

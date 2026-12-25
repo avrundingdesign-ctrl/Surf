@@ -23,6 +23,7 @@ const HIMMEL = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West',
 // Was man davon merkt
 function folgen(w) {
   const c = Math.cos(w.grad * Math.PI / 180), stark = w.kmh >= 18, h = w.hoechste;
+  if (w.grund) return t('Kabbelwellen bis {0} m, alle {1} m eine. ', komma(h), Math.round(w.L)) + t(c < -0.35 ? 'Ablandig hält er die Lippe auf und weht die Gischt aufs Meer.' : c > 0.35 ? 'Er drückt die Welle um: weichere Lippe, kurze Tube, holprige Wand.' : 'Er kommt von der Seite, die Wand wird holprig.');      // Nazaré, dort ist es nie glatt
   if (w.kmh < 6) return t('Spiegelglatt. Kein Wind, keine kleinen Wellen.'); if (!stark && h < 0.35) return t('Leichter Wind, das Wasser kräuselt sich nur.');
   const see = h > 0.2 ? t('Kabbelwellen bis {0} m, alle {1} m eine. ', komma(h), Math.round(w.L)) : t('Glattes Wasser mit feinen Riffeln. '), bricht = w.schwelle < 2.6 ? t('Sie brechen: kurz mit {0} drunter durch. ', HOCKE_NAME) : '';
   return see + bricht + t(c < -0.35 ? 'Der Wind hält die Lippe auf, die Gischt weht aufs Meer. Beim Anpaddeln musst du kräftiger ziehen.' : c > 0.35 ? 'Er drückt die Welle um: weichere Lippe, kurze Tube, holprige Wand.' : w.grad > 0 ? 'Holprige Wand, beim Fahren Gegenwind.' : 'Holprige Wand, beim Fahren Rückenwind.');

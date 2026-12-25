@@ -93,7 +93,7 @@ const windmenu = new WindMenu(wind, { lauf: spot ? wave.lauf(wave.ende / 2) : nu
 windPlatz(); fuelleUniforms(shared, wind);
 // Riesenswell: die Wahl gilt wie die Stufe ab dem nächsten Start, im Menü sieht man sie sofort
 const riesen = new RiesenMenu(windmenu.el, lager, opt.has('riesig') ? opt.get('riesig') !== '0' : null, () => { if (mode === 'menu') restart('menu'); else zeigePause(); zeigeRiesig(); });
-const spaeter = t('Gilt ab dem nächsten Start im Line-up. Dann beginnt auch eine neue Runde.');
+const spaeter = gross ? t('Gilt ab dem nächsten Mal am Seil mit R. Dann beginnt auch eine neue Runde.') : t('Gilt ab dem nächsten Start im Line-up. Dann beginnt auch eine neue Runde.');
 function zeigeRiesig() {
   const plus = riesen.an ? RIESIG : 0, hoch = spot ? spotHoehe(spot.swell, plus) : zahl(Math.max(...TYPES.map((T) => T.H)) + plus); if (spot) $('#spot .hoch').textContent = hoch;
   riesen.sage(t('bis {0} m', hoch) + (plus && spot ? t(', angepasst') : ''), riesen.an !== riesig ? spaeter : !riesig ? '' : spot ? t('{0} m höher als gerechnet. Wo sie bricht, bleibt wie beim gewählten Swell.', RIESIG) : t('Höher, schneller und länger. Eigene Rekorde.'));
@@ -322,7 +322,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
 }
 
 const sec = (x) => zahl(x) + ' s';
-function toast(e) { return e.type === 'slide' ? t('Tailslide') : e.type === 'tube' ? t('Tube, {0}', sec(e.dur)) : e.type === 'air' ? (e.deg >= 180 ? t('Air {0}', e.deg) : t('Air, {0}', sec(e.dur))) : e.type === 'closeout' ? t('Letzter Turn') : t('Cutback'); }
+function toast(e) { return e.type === 'abfahrt' ? t('Abfahrt: {0} m in {1}, {2} km/h', Math.round(e.hoch), sec(e.dur), Math.round(e.kmh)) : e.type === 'slide' ? t('Tailslide') : e.type === 'tube' ? t('Tube, {0}', sec(e.dur)) : e.type === 'air' ? (e.deg >= 180 ? t('Air {0}', e.deg) : t('Air, {0}', sec(e.dur))) : e.type === 'closeout' ? t('Letzter Turn') : t('Cutback'); }
 const elN = $('#next'), elS = $('#speed span'), elG = $('#gain'), elI = $('#line i'), elT = $('#tip');
 let shown = 0, tipT = 0, meldeT = 0;                             // meldeT: so lange hat eine Meldung (Ton aus, kein Vollbild) Vorrang vor den Hinweisen
 // fertig: der Text ist schon übersetzt
@@ -338,11 +338,13 @@ function hud(cmd, dt) {
   const next = wave.ahead(s.z), hier = wave.idAt(s.z), schluss = wave.machtZu(s.z), drin = schluss || hier === 'hohl' || hier === 'zu', id = schluss || (!drin && next?.closeout) ? 'closeout' : drin ? hier : next?.id, dist = drin ? 0 : next?.dist ?? 99;
   const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : id === 'closeout' ? 'Closeout' : '';
   elN.textContent = what && dist < (what === 'Closeout' ? 60 : 40) ? (dist < 1 ? t(what) : t('{0} in {1} m', t(what), Math.round(dist))) : ''; elN.classList.toggle('hot', !!what && dist < (what === 'Closeout' ? 20 : 9));
-  if (s.event && s.time - s.event.t < 1.7) { tip = toast(s.event); fertig = true; }
+  const eigen = gross && hints ? gross.fahrt(lauf, s, nah) : null;
+  if (s.event && s.time - s.event.t < (s.event.type === 'abfahrt' ? 2.6 : 1.7)) { tip = toast(s.event); fertig = true; }
+  else if (eigen !== null) tip = eigen;
   else if (hints) {
     if (s.air && s.popped) tip = s.v[1] < 1 ? '<kbd>Strg</kbd> zum Landen' : '';
     else if (s.inTube) tip = s.f.s + (s.stufe.bremse && s.stall > 0.5 ? 0.4 * Math.max(0, s.naeher) : 0) > 1.5 ? '<kbd>S</kbd> loslassen, raus aus der Tube' : '';      // wer noch bremst, braucht den Hinweis früher
-    else if (!lernen.fertig && s.time > 0.6) tip = lernen.step(dt, s, cmd ?? eingabe);
+    else if (!lernen.fertig && !gross && s.time > 0.6) tip = lernen.step(dt, s, cmd ?? eingabe);
     else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 ? '' : dist > 0 || nah < -9 ? 'Gleich macht alles zu: raus mit <kbd>D</kbd> oder ein letzter Turn' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Hoch an die Lippe mit <kbd>A</kbd> oder raus mit <kbd>D</kbd>';
     else if (s.dir > 0 && what === 'Rampe' && dist < 9) tip = s.commit > 0.5 && s.hf > 0.6 ? '<kbd>Strg</kbd> an der Kante loslassen' : s.hf > 0.4 && s.climb < 1 ? 'Rampe: tief anfahren mit <kbd>D</kbd> + <kbd>Strg</kbd>' : 'Hoch mit <kbd>A</kbd>, <kbd>Strg</kbd> halten';
     else if (s.dir > 0 && what === 'Tube' && dist < 6) tip = nah < -2 ? 'Tube: geduckt bremsen mit <kbd>Strg</kbd> + <kbd>S</kbd>' : '<kbd>Strg</kbd> ducken';
@@ -351,7 +353,7 @@ function hud(cmd, dt) {
     else if (nah > -3.5 && s.time > 3) tip = 'Der Schaum holt dich ein: Tempo machen';
     else if (s.stufe.echt && s.stufe.linie && s.dir > 0 && s.hf < 0.25 && s.time > 1.5 && s.idle > 0.8) tip = 'Zurück in die Wand mit <kbd>A</kbd>, bevor du stehst';
     else if (s.schwer > 0.4) tip = 'Du verlierst Schwung: runter mit <kbd>Strg</kbd>, unten loslassen';
-    else if (s.time < 22 && s.pumpAge > 6) tip = s.v[1] < -0.8 && s.hf > 0.45 ? '<kbd>Strg</kbd> halten' : s.hf < 0.35 && s.crouch > 0.5 ? '<kbd>Strg</kbd> loslassen und <kbd>A</kbd>' : '';
+    else if (!gross && s.time < 22 && s.pumpAge > 6) tip = s.v[1] < -0.8 && s.hf > 0.45 ? '<kbd>Strg</kbd> halten' : s.hf < 0.35 && s.crouch > 0.5 ? '<kbd>Strg</kbd> loslassen und <kbd>A</kbd>' : '';
   }
   zeige(tip, dt, fertig);
 }
