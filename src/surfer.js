@@ -27,6 +27,7 @@ export const TUNE = {
   greif: [4, 7],       // [Gefühl] ohne Fahrt greift die Kante dort unten nicht, m/s
   oben: [4, 6.5],      // [Gefühl] ohne Fahrt hilft auch oben an der Kante niemand, m/s
   lahm: 5.5, lahmT: 0.35, hinten: 1.6,    // langsamer als das vor der Lippe: getroffen, m/s und s. So lange hinter dem Kamm: hinten herunter, s
+  neben: 0.5, daneben: 1.5, // [m] so weit neben dem Board darf die Fläche liegen, ohne dass noch einmal gesucht wird, und so weit gleitet das Board beim Aufsetzen höchstens hin. Liegt das Wasser weiter weg, ist es ein Sturz
   stand: 1.42, crouch: 0.84, // Augenhöhe über dem Board, m
 };
 
@@ -233,7 +234,7 @@ export class Surfer {
     this.climb = dot(this.v, f.up);
     if (this.leap(released, hf, f)) return;
     const vx = this.v[0] - f.pt[0] - f.pz[0] * this.v[2], vy = this.v[1] - f.pt[1] - f.pz[1] * this.v[2];
-    this.u = clamp(this.u + ((vx * f.up[0] + vy * f.up[1]) / f.lu) * dt, 45, W.P.nu - 45);
+    this.u = clamp(this.u + ((vx * f.up[0] + vy * f.up[1]) / f.lu) * dt, 45, W.P.nu - 12);
     this.z += this.v[2] * dt;
     const sVor = f.s; f = this.f = W.frame(this.u, this.z);
     this.naeher += ((f.s - sVor) / dt - this.naeher) * (1 - Math.exp(-dt / 0.15));      // so schnell kommt der Einschlag näher, m/s
@@ -320,8 +321,9 @@ export class Surfer {
     // Kurz abgehoben, ohne Absprung: das Board setzt wieder auf der Wand auf, nicht unter der Lippe
     if (!this.popped && this.airTime < 0.6) for (let i = 0; i < 60 && f.n[1] < 0.08 && this.u > W.P.uFace; i++) { this.u -= 1.5; f = this.f = W.frame(this.u, this.z); }
     let d = (this.p[0] - f.x) * f.n[0] + (this.p[1] - f.y) * f.n[1];
-    if (d > 0 && this.p[1] < -0.35) {                                  // unter der Lippe durchgetaucht: Wellental zählt
-      this.u = W.P.uTrough; f = this.f = W.frame(this.u, this.z); d = 0;
+    // Unter der Lippe, auf der Rückseite und oben im Schaum bleibt diese Suche an der falschen Fläche hängen. Dann zählt die Stelle, die dem Board wirklich am nächsten ist
+    if (d > 0 ? this.p[1] < -0.35 : Math.hypot(this.p[0] - f.x, this.p[1] - f.y) > TUNE.neben) {
+      const q = W.ueberall(this.p[0], this.p[1], this.z); d = q.nass ? -q.weit : q.weit; this.u = q.u; f = this.f = W.frame(this.u, this.z);
     }
     if (this.popped && (f.n[1] < 0.2 || this.v[1] > 0)) d = Math.max(d, 0.01);   // an der Lippe vorbei nach oben
     // Board dreht mit A/D. Ohne Taste richtet es sich zur Landung aus.
@@ -350,8 +352,9 @@ export class Surfer {
     this.air = false; this.v = add(this.v, f.n, -vn); this.h = h; this.nb = f.n; this.right = cross(h, f.n);
     this.load = G + this.impact * 4; this.legV -= this.impact * 0.35;
     // An der Kante liegt die Wand beim Aufsetzen manchmal ein Stück neben dem Board: hingleiten statt hinspringen
-    const weg = add(this.p, [f.x, f.y, this.z], -1); this.rest = len(weg) > 0.12 && len(weg) < 2 ? weg : null; if (!this.rest) this.p = [f.x, f.y, this.z];
+    const weg = add(this.p, [f.x, f.y, this.z], -1), weit = len(weg) > TUNE.daneben; this.rest = len(weg) > 0.12 && !weit ? weg : null; if (!this.rest && !weit) this.p = [f.x, f.y, this.z];
     this.hold = 0; this.commit = 0; this.yawV = 0;
+    if (weit) return this.fall('Im Flug das Board verloren');
     if (f.n[1] < -0.25) return this.fall('Kopfüber gelandet');
     if (this.airTime > 0.45 && off > 1.2) return this.fall('Quer gelandet');
     if (this.impact > (soft ? 11.5 : 7.2)) return this.fall(soft ? 'Hart gelandet' : 'Hart gelandet: beim Aufkommen in die Knie');

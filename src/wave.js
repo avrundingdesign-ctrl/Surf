@@ -176,8 +176,21 @@ export class Wave {
       return best;
     };
     if (s > -6 && y < this.crestY(s, mx) + 0.1) return suche(wand);
-    const best = suche(this.P.nu - 40); this.profile(best, s, mx, o);
+    const best = suche(this.P.nu - 12); this.profile(best, s, mx, o);
     return this.netz && s > -6 && best > wand && x - o[0] > Math.abs(y - o[1]) ? suche(wand) : best;      // nur am Riff mit seinen kurzen Lippen: weiter vor der Lippe als über ihr
+  }
+
+  // Die wirklich nächste Stelle auf der ganzen Welle, ohne Startwert. Überhängendes zählt nicht: flach = so weit muss die Fläche nach oben zeigen
+  // nass: liegt der Punkt im Wasser? Zählt, wie oft das Wasser über ihm beginnt und endet. Die Normale taugt dafür nicht, wo die Stützstellen der Lippe fast aufeinander liegen
+  ueberall(x, y, z, flach = -0.2) {
+    const s = this.sAt(z), mx = this.mixAt(z), o = [0, 0], { nu } = this.P; let u = 5, weit = Infinity, nass = false; this.profile(u, s, mx, o); let [px, py] = o;
+    for (let i = 8; i < nu - 4; i += 3) {
+      this.profile(i, s, mx, o); const dx = o[0] - px, dy = o[1] - py, l2 = dx * dx + dy * dy || 1e-9, t = clamp(((x - px) * dx + (y - py) * dy) / l2), d = Math.hypot(px + dx * t - x, py + dy * t - y);
+      if (px > x !== o[0] > x && py + dy * (x - px) / dx > y) nass = !nass;
+      if (d < weit && -dx > flach * Math.sqrt(l2)) { weit = d; u = i - 3 + 3 * t; }
+      px = o[0]; py = o[1];
+    }
+    return { u, weit, nass };
   }
 
   // Sektionsdaten für den Shader, relativ zum Ursprung oz
