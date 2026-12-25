@@ -60,7 +60,7 @@ const w0 = baueSpot(g[1], { formen, passung: S.passung }), G = new Group(), punk
 const wo = W.stellen.map((z) => { const [e, n] = w0.ort(z), p = punkt(z, e, n), a = (w0.lauf(z) * Math.PI) / 180, v = punkt(z, e + 100 * Math.sin(a), n + 100 * Math.cos(a)); return Math.hypot(p.x, p.z - z) + Math.hypot(v.x - 100, v.z - z); });
 check('Der Fahrer steht an seiner Stelle auf der Karte', Math.max(...wo) < 0.01, `Abweichung ${Math.max(...wo).toFixed(3)} m, Welle läuft zum Strand hin`);
 check('Die Fahrt bleibt auf dem Wasser', D.swells.every((s) => s.ort.every(([e, n]) => hoehe(e, n) <= 0)), 'alle Wege über dem Riff'); const top = Math.max(...L.H) / 10;
-check('Berge und Ort stimmen', top > W.berge[0] && top < W.berge[1] && Array.from({ length: K.haeuser }, (_, i) => L.haus[i * 7 + 2] / 10).every((h) => h > 0.5) && /Copernicus/.test(K.quelle), `höchster Punkt ${Math.round(top)} m, ${K.haeuser} Häuser, alle an Land`);
+check('Berge und Ort stimmen', top > W.berge[0] && top < W.berge[1] && Array.from({ length: K.haeuser }, (_, i) => L.haus[(i * L.haus.length) / K.haeuser + 2] / 10).every((h) => h > 0.5) && /Copernicus/.test(K.quelle), `höchster Punkt ${Math.round(top)} m, ${K.haeuser} Häuser, alle an Land`);
 
 // Gefahren wird jeder Swell, vier Fahrten je Swell
 const erg = [], offen = D.swells.map((_, i) => i);

@@ -6,14 +6,16 @@
 import * as THREE from 'three';
 import { SKY_GLSL } from './sky.js';
 import { clamp, lerp, smooth } from './profile.js';
+import { createKueste } from './kueste.js';
 
 const RAD = Math.PI / 180, SONNE = [Math.sin(-38 * RAD) * 0.914, 0.40, -Math.cos(-38 * RAD) * 0.914];   // Saint-Leu: Nachmittag im Südwinter: Sonne im Nordwesten. Achsen: Ost, oben, Süd
-const zufall = (i) => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
+export const zufall = (i) => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 
 export function leseLand(buf) {
   const n = new DataView(buf).getUint32(0, true), k = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); let o = 4 + n; const m = k.ringe.length * k.richtungen;
   const nimm = (T, len) => { const a = new T(buf.slice(o, o + len * T.BYTES_PER_ELEMENT)); o += a.byteLength; return a; };
-  return { kopf: k, H: nimm(Int16Array, m), haus: nimm(Int16Array, k.haeuser * 7), baum: nimm(Int16Array, k.baeume * 4), ort: nimm(Uint8Array, m), ufer: nimm(Uint8Array, m) };
+  const [h, b] = k.fassung === 2 ? [10, 6] : [7, 4];                       // Fassung 2 (Pipeline): Häuser und Pflanzen aus dem Laser, siehe kueste.js
+  return { kopf: k, H: nimm(Int16Array, m), haus: nimm(Int16Array, k.haeuser * h), baum: nimm(Int16Array, k.baeume * b), ort: nimm(Uint8Array, m), ufer: nimm(Uint8Array, m) };
 }
 
 // Farbe nach Höhenlage: trockene Savanne unten, dann Felder, Wald und oben Heide und Fels. Geschätzt, nicht gemessen
@@ -37,7 +39,7 @@ export function sichtbar({ kopf, H }) {
   };
 }
 
-function gelaende({ kopf, H, ort, ufer }, sicht, sonne, stufen) {
+export function gelaende({ kopf, H, ort, ufer }, sicht, sonne, stufen) {
   const R = kopf.ringe, m = kopf.richtungen, n = R.length, pos = new Float32Array(n * m * 3), col = new Float32Array(n * m * 3), idx = [];
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = (kopf.von + j * kopf.schritt) * RAD, o = (i * m + j) * 3; pos[o] = R[i] * Math.sin(a); pos[o + 1] = H[i * m + j] / 10; pos[o + 2] = -R[i] * Math.cos(a); }
   const P = (i, j) => { const o = (clamp(i, 0, n - 1) * m + clamp(j, 0, m - 1)) * 3; return [pos[o], pos[o + 1], pos[o + 2]]; }, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -66,12 +68,13 @@ function haeuser(a, sonne) {
 
 // Die Berge stehen bis 27 km weit weg. Ihre Tiefe liegt logarithmisch gestaffelt hinter allem Wasser in der Nähe. Ein Strand gleich
 // hinter der Welle (Pipeline, ab 40 m) behält seine echte Tiefe, sonst läge das Wasser über dem Sand
-const TIEFE = 'vec4 staffeln(vec4 q){ q.z = min(q.z, q.w * (.9996 + .00039 * clamp((log2(max(q.w, 64.)) - 6.) / 9., 0., 1.))); return q; }';
+export const TIEFE = 'vec4 staffeln(vec4 q){ q.z = min(q.z, q.w * (.9996 + .00039 * clamp((log2(max(q.w, 64.)) - 6.) / 9., 0., 1.))); return q; }';
 const ENDE = `c = mix(c, haze(D / dist), 1. - exp(-dist / 15000.)); gl_FragColor = vec4(c, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 
 export function createLand(land, shared, ortSpot = {}, alles = false) {
+  if (land.kopf.fassung === 2) return createKueste(land, shared, ortSpot);
   const sonne = ortSpot.sonne ? [Math.sin(ortSpot.sonne[1] * RAD) * Math.cos(ortSpot.sonne[0] * RAD), Math.sin(ortSpot.sonne[0] * RAD), -Math.cos(ortSpot.sonne[1] * RAD) * Math.cos(ortSpot.sonne[0] * RAD)] : SONNE;
   const sicht = alles ? () => true : sichtbar(land), nur = (a, k, hoch) => { const o = []; for (let i = 0; i < a.length; i += k) if (sicht(a[i] / 4, -a[i + 1] / 4, a[i + 2] / 10 + hoch(i))) for (let d = 0; d < k; d++) o.push(a[i + d]); return Int16Array.from(o); };
   const baum = nur(land.baum, 4, (i) => land.baum[i + 3] / 10), g = gelaende(land, sicht, sonne, land.kopf.stufen ?? STUFEN), h = haeuser(nur(land.haus, 7, (i) => land.haus[i + 6] / 10 + 5), sonne), gruppe = new THREE.Group(), netz = (pos, col, idx) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (idx) q.setIndex(idx); return q; };
