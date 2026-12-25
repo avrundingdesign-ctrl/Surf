@@ -215,7 +215,8 @@ export function createWhitewater(d, wave, shared, tS) {
         col += SUNCOL * pow(max(dot(n, normalize(uSun - V)), 0.), 90.) * sonne * 1.2;               // nass: kleine Glanzlichter auf den Blasen
         float rand = N.a * (1. - smoothstep(26., 44., s)) * mix(.62, 1., hoch), al = smoothstep(.28, .62, rand + (netz - .5) * .6) * smoothstep(-.02, .34, dot(n0, -V) + (netz - .5) * .4) * smoothstep(-.12, .10, vI) * mix(milch, 1., smoothstep(.15, .7, vY));
         // Übers Brett spült erst dickerer Schaum, dünner läuft an seinem Rand weich aus
-        vec3 rb = vP - uBoard; float lb = dot(rb, uBoardH), wb = abs(dot(rb, normalize(vec3(-uBoardH.z, 0., uBoardH.x)))); al *= 1. - smoothstep(.03, -.02, wb - .27 * sqrt(max(0., 1. - pow(abs(lb) / 1.05, 2.6)))) * smoothstep(.20, .06, vBr);
+        vec3 rb = vP - uBoard; float lb = dot(rb, uBoardH), wb = abs(dot(rb, normalize(vec3(-uBoardH.z, 0., uBoardH.x)))); al *= 1. - smoothstep(.03, -.02, wb - .27 * sqrt(max(0., 1. - pow(abs(lb) / 1.05, 2.6))) + 2. * max(0., abs(lb) - 1.03)) * smoothstep(.20, .06, vBr);
+        al *= smoothstep(.45, .65, dist + (netz - .5) * .7);      // direkt vor dem Auge kein Lappen, der von Bild zu Bild aufblitzt: er reißt entlang des Musters auf
         return vec4(col, al);
       }
       void main(){
