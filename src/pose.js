@@ -17,7 +17,7 @@ const von = (a0, b0, a1, b1) => paar(a1, b1).multiply(paar(a0, b0).invert());
 export function eingabe(rig, see, s, p, t) {
   const inv = rig.board.matrix.clone().invert(), auge = rig.kopf.clone().applyMatrix4(inv), oben = rig.body.clone().transformDirection(inv);
   if (see) return { art: 'wasser', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: 0, sitz: p.sitz, tief: p.tief, armT: p.armT, halt: p.halt, zustand: p.zustand, gleitet: p.gleitet, psi: p.psi, dreh: rig.schau[0] };
-  return { art: 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube };
+  return { art: 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, griff: rig.griff ? { p: rig.griff.p.clone().applyMatrix4(inv), achse: rig.griff.achse.clone().transformDirection(inv), zug: rig.griff.zug.clone().transformDirection(inv) } : null };
 }
 // Überblenden zwischen zwei Drehungen auf dem einmal gewählten Weg. slerp nimmt immer den kürzeren, bei fast 180° wechselt der von Bild zu Bild
 const weg = (a, b, k) => { const d = clamp(a.dot(b), -0.9999, 0.9999), t = Math.acos(d), s = Math.sin(t), p = s < 1e-3 ? 1 - k : Math.sin((1 - k) * t) / s, q = s < 1e-3 ? k : Math.sin(k * t) / s; return new Q4(a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q, a.w * p + b.w * q).normalize(); };
@@ -63,6 +63,9 @@ export class Koerper {
     // vordere Hand zeigt, wo es hingeht, die hintere hält dagegen. In der Tube zieht die hintere durch die Wand
     h.arm[1] = { w: 1, p: v(), o: v(-0.17 + 0.20 * l + 0.24 * (e.runter ?? 0), -0.27 - 0.07 * c + 0.16 * auf + at, -0.50 + 0.05 * c + 0.06 * (e.runter ?? 0)), f: v(-0.30 + 0.35 * l, -0.10 + 0.25 * auf, -1), m: v(-0.15, -1, 0.10), ell: v(0.25, -1, 0.35), faust: -0.05 };
     h.arm[0] = { w: 1, p: v(), o: v(lerp(-0.20 - 0.12 * l, -0.44, tb), lerp(-0.16 + 0.10 * Math.abs(l) + 0.20 * auf - 0.04 * c + r, -0.12, tb), lerp(0.45, 0.22, tb)), f: v(-0.75, -0.05 + 0.3 * auf, 0.60), m: v(0.05, -1, 0.15), ell: v(0.45, -1, 0.15), faust: 0.04 };
+    // Am Seil (Nazaré): beide Hände am Griff vor der Brust, die Ellbogen nach unten
+    // Am Seil hält nur die vordere Hand, die hintere kommt nicht heran und bleibt in der Balance
+    if (e.griff) for (const i of [1]) { const s = i ? 1 : -1; h.arm[i] = { w: 0, p: e.griff.p.clone().addScaledVector(e.griff.achse, s * 0.075).addScaledVector(e.griff.zug, -0.085).add(v(0, 0.028, 0)), o: v(), f: e.griff.zug.clone(), m: v(0, -1, 0).addScaledVector(e.griff.zug, e.griff.zug.y), ell: v(s * 0.55, -1, 0.2), faust: 0.95 }; }
     return h;
   }
 
@@ -181,7 +184,7 @@ export class Koerper {
     // Arme: Die Hand läuft ihrem Ziel mit etwas Trägheit nach, sonst springt sie bei schnellen Armzügen
     const mitte = B.upperarm_l, kl = [B.clavicle_l, B.clavicle_r]; for (const i of [0, 1]) { kl[i].d.copy(B.spine_03.d); this.ort(kl[i]); const o = B['upperarm_' + S[i]]; this.ort(o); }
     const zw = mitte.p.clone().add(B.upperarm_r.p).multiplyScalar(0.5), A = e.oben.clone().normalize(), dreh = new Q4().setFromUnitVectors(v(0, 1, 0), this.achse ?? A), neu = h.arm.map((a) => a.p.clone().lerp(a.o.clone().applyQuaternion(dreh).add(zw), a.w));
-    if (!this.haende) this.haende = neu.map((p) => p.clone()); const zieh = 1 - Math.exp(-dt / (see ? 0.06 : 0.09)); this.haende.forEach((p, i) => { const d = neu[i].clone().sub(p).multiplyScalar(zieh), l = d.length(), max = 7.5 * dt; p.addScaledVector(d, l > max ? max / l : 1);
+    if (!this.haende) this.haende = neu.map((p) => p.clone()); const zieh = 1 - Math.exp(-dt / (see ? 0.06 : e.griff ? 0.025 : 0.09)); this.haende.forEach((p, i) => { const d = neu[i].clone().sub(p).multiplyScalar(zieh), l = d.length(), max = 7.5 * dt; p.addScaledVector(d, l > max ? max / l : 1);
       // Die Hand gleitet übers Deck zur Kante und erst dort hinunter
       if (see && e.tief < 0.3 && this.sitz < 0.5) { const f = h.arm[i].f.clone().normalize(), q = f.clone().cross(h.arm[i].m).normalize(); for (let k = 0; k < 4; k++) { let w = null; for (const [x, y, r] of [[0, 0, 0.034], [0.075, 0.034, 0.022], [0.075, -0.034, 0.022], [0.07, 0.065, 0.012], [0.07, -0.065, 0.012], [0.085, 0.088, 0.012], [0.085, -0.088, 0.012], [0.15, 0, 0.018]]) { const g = this.frei(p.clone().addScaledVector(f, x).addScaledVector(q, y), r); if (g && (!w || g.length() > w.length())) w = g; } if (!w) break; p.add(w); } } });      // schneller als 7,5 m/s ist keine Hand
     for (const i of [0, 1]) {

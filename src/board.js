@@ -38,7 +38,20 @@ function build(b, logo) {
   g.setIndex(idx); g.computeVertexNormals();
   const mat = new THREE.MeshPhysicalMaterial({ map: graphic(b, f, logo), roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25, side: THREE.DoubleSide });
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false;
-  return [m, fins(b, f)];
+  return b.straps ? [m, fins(b, f), schlaufen(b, f)] : [m, fins(b, f)];
+}
+
+// Schlaufen über beiden Füßen, dort wo pose.js sie hinstellt. Gepolstertes Band, quer zum Fuß, mit runden Kanten
+function schlaufen(b, f) {
+  const pos = [], idx = [], hinten = Math.min(0.325 * b.length, 0.60);
+  for (const [z0, grad] of [[hinten, 6], [hinten - 0.80, 34]]) {
+    const w = grad * Math.PI / 180, c = Math.cos(w), s = Math.sin(w), y0 = f.rocker(0.46 - z0 / b.length) + b.thick / 2 - 0.006;
+    // Bogen in der Ebene quer zum Fuß: a läuft von einer Schraube zur anderen, das Band ist rundherum ein flaches Oval
+    const n = 18, m = 10, base = pos.length / 3; for (let i = 0; i <= n; i++) { const a = Math.PI * i / n, l = -Math.cos(a) * 0.088, h = Math.sin(a) ** 0.62 * 0.094, nl = -Math.cos(a), nh = Math.sin(a); for (let j = 0; j < m; j++) { const q = 2 * Math.PI * j / m, quer = Math.cos(q) * 0.032, dick = Math.sin(q) * 0.007, x = quer - 0.015, z = l + nl * dick; pos.push(x * c + z * s, y0 + h + nh * dick, z0 - x * -s + z * c); } }
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const A = base + i * m + j, B = base + i * m + (j + 1) % m; idx.push(A, A + m, B, B, A + m, B + m); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#1d2226', roughness: 0.85, side: THREE.DoubleSide })); o.frustumCulled = false; return o;
 }
 
 // Finnen: man sieht sie in der Luft und von außen

@@ -13,12 +13,14 @@ export const WERT = {
   slide: (e) => 1.1 + 0.9 * clamp((e.deg - 20) / 60),
   turn: (e) => 0.5 + 0.8 * smooth(8, 16, e.druck),
   closeout: (e) => 1.4 + 0.9 * smooth(8, 16, e.druck) + 0.8 * e.spaet,      // letzter Turn auf die fallende Lippe. spaet: 0 = lange vor dem Einschlag, 1 = mit ihm
+  abfahrt: (e) => 1.0 + 1.8 * smooth(9, 20, e.wand) + 1.4 * e.tief,         // nur Nazaré: Dort zählen vor allem Größe und wie nah an der Lippe man hineinfährt. tief: 0 = früh losgelassen, 1 = im letzten Moment
 };
 export const REGEL = {
   rang: 0.7,             // das zweitbeste Manöver zählt so viel, das drittbeste davon wieder so viel, ...
   gleich: 0.7,           // und noch einmal so viel weniger, wenn es dasselbe schon gab
   kurz: 1.5,             // wer früher wieder im Wasser liegt, hatte keine Welle, s
   halt: 1.0,             // so lange muss man nach einem Manöver noch stehen, s
+  unten: 2.5,            // nach der Abfahrt in Nazaré länger: Erst mit dem Bottom Turn hat man sie geschafft, s
   oben: 0.6, turnMin: 8, // ein Turn zählt ab dieser Höhe auf der Wand und diesem Druck, m/s²
 };
 const STUFE = [[8, 'überragend'], [6, 'sehr gut'], [4, 'gut'], [2, 'ordentlich'], [0, 'schwach']];
@@ -36,7 +38,7 @@ export const note = (...a) => Math.round(Math.min(10, 10.6 * (1 - Math.exp(-((su
 // Die Note endet bei 10, die Punkte nicht. Eine Liste je Welle, darum gibt es für schwerere Stufen einen Bonus (Augenmaß, mit dem Autopiloten abgestimmt).
 // Der Server (TRIN-Repo, src/lib/surf-game-score.ts) rechnet genau dasselbe. Beide prüfen sich an derselben Datei surf-it-beispiele.json.
 export const FASSUNG = '1', BONUS = { stufe: { leicht: 1, mittel: 1.15, schwer: 1.3 }, riesig: 1 };
-const FELDER_JE = { tube: { dur: 2 }, air: { dur: 2, deg: 0, height: 2 }, cutback: { w: 2 }, slide: { deg: 0 }, turn: { druck: 2 }, closeout: { druck: 2, spaet: 2 } }, rund = (x, n) => Math.round((x ?? 0) * 10 ** n) / 10 ** n + 0;
+const FELDER_JE = { tube: { dur: 2 }, air: { dur: 2, deg: 0, height: 2 }, cutback: { w: 2 }, slide: { deg: 0 }, turn: { druck: 2 }, closeout: { druck: 2, spaet: 2 }, abfahrt: { wand: 0, tief: 2 } }, rund = (x, n) => Math.round((x ?? 0) * 10 ** n) / 10 ** n + 0;
 // Was von einer Welle übertragen wird. Gerundet, damit beide Seiten mit denselben Zahlen rechnen
 export function fahrt(w, { spot, stufe, riesig, brett }) {
   return { spot, stufe, riesig, brett, zeit: rund(w.zeit, 2), tempo: rund(w.tempo, 2), manoever: w.manoever.map((m) => ({ art: m.art, t: rund(m.t, 2), ...Object.fromEntries(Object.entries(FELDER_JE[m.art]).map(([k, n]) => [k, rund(m[k], n)])) })), version: FASSUNG };
@@ -53,11 +55,11 @@ export class Wertung {
   beginn(s) { this.lauf = { manoever: [], ereignis: s.event, weg: 0, tempo: 0, n: 0, oben: null }; }
   // nach jedem Schritt der Fahrt. Gibt das Manöver zurück, wenn gerade eins fertig geworden ist
   step(s) {
-    const L = this.lauf; if (!L) return null; let neu = null; L.tempo += s.w; L.n++;
+    const L = this.lauf, mz = s.wave?.mz ?? 1; if (!L) return null; let neu = null; L.tempo += s.w / mz; L.n++;      // mz: Tempo und Druck im Maß der Übungswelle, in Nazaré ist alles schneller
     const dazu = (art, e) => { neu = { ...e, art, t: s.time, wert: WERT[art](e) }; L.manoever.push(neu); };
     if (s.event && s.event !== L.ereignis) {
       L.ereignis = s.event; const v = L.manoever.at(-1); if (s.event.type === 'closeout' && v?.art === 'turn' && s.time - v.t < 0.5) L.manoever.pop();      // derselbe Turn, nur eben auf dem Closeout
-      dazu(s.event.type, { ...s.event, w: s.w });
+      dazu(s.event.type, { ...s.event, w: s.w / mz });
     }
     // Turn oben an der Wand: hoch, mit Druck herum, wieder runter
     if (s.air || s.dir < 0 || s.nachT > 0) L.oben = null;          // der letzte Turn auf dem Closeout zählt schon als solcher
@@ -68,7 +70,7 @@ export class Wertung {
   // sturz: Was in der letzten Sekunde kam, ist nicht gestanden und zählt nicht
   ende(s, { grund = '', sturz = false } = {}) {
     const L = this.lauf; this.lauf = null; if (!L || s.time < REGEL.kurz) return null;
-    const m = sturz ? L.manoever.filter((e) => e.t <= s.time - REGEL.halt) : L.manoever, w = { nr: this.wellen.length + 1, note: note(m, s.time, L.tempo / Math.max(1, L.n)), zeit: s.time, tempo: L.tempo / Math.max(1, L.n), grund, sturz, manoever: m, tube: Math.max(0, ...m.filter((e) => e.art === 'tube').map((e) => e.dur)) };
+    const m = sturz ? L.manoever.filter((e) => e.t <= s.time - (e.art === 'abfahrt' ? REGEL.unten : REGEL.halt)) : L.manoever, w = { nr: this.wellen.length + 1, note: note(m, s.time, L.tempo / Math.max(1, L.n)), zeit: s.time, tempo: L.tempo / Math.max(1, L.n), grund, sturz, manoever: m, tube: Math.max(0, ...m.filter((e) => e.art === 'tube').map((e) => e.dur)) };
     this.wellen.push(w); return w;
   }
   get beste() { return [...this.wellen].sort((a, b) => b.note - a.note).slice(0, 2); }
@@ -78,7 +80,7 @@ export class Wertung {
 // „Tube 6,0 s, 2 Cutbacks, 5 Turns, 49 Sekunden"
 const NAMEN = { cutback: ['Cutback', 'Cutbacks'], air: ['Air', 'Airs'], slide: ['Tailslide', 'Tailslides'], turn: ['Turn', 'Turns'], closeout: ['Closeout-Turn', 'Closeout-Turn'] };
 export function liste(w) {
-  const o = w.tube ? [t('Tube {0} s', zahl(w.tube))] : [];
+  const o = w.tube ? [t('Tube {0} s', zahl(w.tube))] : [], ab = w.manoever.find((m) => m.art === 'abfahrt'); if (ab) o.unshift(t('Abfahrt {0} m', Math.round(ab.hoch ?? ab.wand)));
   for (const [art, [eins, viele]] of Object.entries(NAMEN)) { const n = w.manoever.filter((m) => m.art === art).length; if (n) o.push(`${n} ${t(n === 1 ? eins : viele)}`); }
   return [...o, t('{0} Sekunden', Math.round(w.zeit))].join(', ');
 }

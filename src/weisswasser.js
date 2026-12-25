@@ -11,7 +11,7 @@ import { UFER } from './shorebreak.js';
 import { leseFelder } from './wwformat.js';
 
 // Nur das Nachschlagen der Sektion aus der Wasseroberfläche, für die Bildpunkte
-const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg, uEnde;\n${WAVE_GLSL.match(/#define SECN.*\n#define SECZ.*\n/)[0]}${WAVE_GLSL.match(/void sec\([\s\S]*?\n\}/)[0]}`;
+const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg, uEnde, uAnfang;\n${WAVE_GLSL.match(/#define SECN.*\n#define SECZ.*\n/)[0]}${WAVE_GLSL.match(/void sec\([\s\S]*?\n\}/)[0]}`;
 
 const DZ = 0.22, VOR = 1.6;                           // Netz: Meter je Reihe, Beginn vor dem Einschlag
 // Reihen entlang der Welle in Vielfachen von DZ: nah jede, weiter hinten jede zweite, dann jede vierte. Spart fast die Hälfte der Dreiecke
@@ -68,6 +68,7 @@ function blasen(n = 512) {
 }
 
 export function createWhitewater(d, wave, shared, tS) {
+  const dz = DZ * wave.mz ** 1.2;                      // auf der großen Welle ist auch das Weißwasser länger, dort liegen die Reihen weiter auseinander
   const vol = (data) => { const t = new THREE.Data3DTexture(data, d.nv, d.nz, d.nt); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapT = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const half = new Uint16Array(d.C.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(d.C[i]);
   const tC = new THREE.DataTexture(half, d.nv, d.nt, THREE.RGBAFormat, THREE.HalfFloatType); tC.minFilter = tC.magFilter = THREE.LinearFilter; tC.needsUpdate = true;
@@ -92,12 +93,16 @@ export function createWhitewater(d, wave, shared, tS) {
   };
   const GEMEINSAM = /* glsl */`
     #define ARTEN ${typen.length}
+    #ifndef MASSDA
+    #define MASSDA
+    uniform highp vec4 uMass;
+    #endif
     precision highp sampler3D;
     uniform sampler2D tC; uniform sampler3D tD, tN; uniform vec4 uAuf[ARTEN], uKreis[ARTEN], uTyp[ARTEN]; uniform float uPer[ARTEN]; uniform vec2 uD;
     // Zeit und Platz entlang der Aufnahme von Typ k. Leicht verbogen, damit sich nichts sichtbar wiederholt
     vec2 ort(int k, float s, float za){
-      float t = (s - uTyp[k].w) / uPer[k]; t += smoothstep(.05, .7, t) * (.11 * sin(za * .43) + .08 * sin(za * 1.07 + 1.3));
-      return vec2(t, za / (uKreis[k].w * uTyp[k].z) + .16 * sin(za * .27) + .09 * sin(za * .71 + 2.));
+      float t = (s - uTyp[k].w) / uPer[k], zb = za / uMass.y; t += smoothstep(.05, .7, t) * (.11 * sin(zb * .43) + .08 * sin(zb * 1.07 + 1.3));
+      return vec2(t, za / (uKreis[k].w * uTyp[k].z) + .16 * sin(zb * .27) + .09 * sin(zb * .71 + 2.));
     }
     // Zeit -> zwei Bilder und ihr Mischverhältnis. Am Ende der Aufnahme läuft das letzte Stück überblendet weiter
     vec3 zeit(int k, float t){
@@ -123,8 +128,9 @@ export function createWhitewater(d, wave, shared, tS) {
         if (q.z > 0.){ c = mix(c, texture(tC, vec2(v, tw(k, q.y))), q.z); d = mix(d, texture(tD, vec3(v, o.y, tw(k, q.y))).r, q.z); }
         float D = d * uD.x - uD.y + .04;
         // Blumenkohl: rollende Knubbel, feiner als die Simulation sie kennt
-        vec2 b = vec2(uT * 1.5 - c.w, za); float b1 = textureLod(tFoam, b / 6.1, 1.).a, b2 = textureLod(tFoam, b.yx / 2.7 + .3, 1.).a;
+        vec2 b = vec2(uT * 1.5 / uMass.y - c.w, za / uMass.x); float b1 = textureLod(tFoam, b / 6.1, 1.).a, b2 = textureLod(tFoam, b.yx / 2.7 + .3, 1.).a;
         float knub = abs(b1 - .5) * -1.3 + .16 + (b2 - .5) * .42;
+        if (uMass.x > 1.) knub = knub * .8 + (abs(textureLod(tFoam, b * 1.13 + .6, 1.).a - .5) * -.9 + .10) * .5;      // große Walze: auf den großen Ballen sitzen kleinere
         if (nv > 0.){      // nah: runde Ballen mit Furchen dazwischen statt spitzer Grate, und nichts, was feiner ist als das Netz
           float e = .22 / (uKreis[k].w * T.z), w = tw(k, q.x), dn = d * .34 + .33 * (texture(tD, vec3(v, o.y + e, w)).r + texture(tD, vec3(v, o.y - e, w)).r);
           float n1 = textureLod(tFoam, b / 6.1, 4.).a - .49, n2 = textureLod(tFoam, b.yx / 2.7 + .3, 4.5).a - .49;
@@ -136,9 +142,9 @@ export function createWhitewater(d, wave, shared, tS) {
       // Dasselbe an der Stelle z des Netzes, zwischen zwei Sektionen überblendet
       vec3 stelle(float v, float z){ float s, m; ivec2 ty; sec(z, s, ty, m); vec3 h = huelle(ty.x, v, s, z + uOz); return m > .001 && ty.x != ty.y ? mix(h, huelle(ty.y, v, s, z + uOz), m) : h; }
       void main(){
-        float z = uStart + position.z * ${DZ.toFixed(3)}, s; ivec2 ty; float m; sec(z, s, ty, m); float za = z + uOz;
+        float z = uStart + position.z * ${dz.toFixed(3)}, s; ivec2 ty; float m; sec(z, s, ty, m); float za = z + uOz;
         vec3 h = huelle(ty.x, position.x, s, za); nv = naehe(distance(vec3(h.xy, z), cameraPosition)); if (nv > 0.) h = huelle(ty.x, position.x, s, za); if (m > .001 && ty.x != ty.y) h = mix(h, huelle(ty.y, position.x, s, za), m);       // zwischen zwei Sektionen überblenden
-        vec3 p = vec3(h.x, h.y * mix(1., .72, smoothstep(12., 40., s)), z);
+        vec3 p = vec3(h.x, h.y * mix(1., .72, smoothstep(12., 40., s / uMass.y)), z);
         // Solange die Tube offen ist, bleibt sie frei: alles hinter dem Vorhang der Lippe fällt weg
         vec3 L = mix(uLippe[ty.x], uLippe[ty.y], m); vec2 Z = mix(uZu[ty.x], uZu[ty.y], m);
         float innen = max(p.x - L.x - L.y * sqrt(max(0., L.z - p.y) * .2039), (p.y - L.z) * 3.); vI = mix(innen, 1., smoothstep(Z.x, Z.y, s));
@@ -160,6 +166,7 @@ export function createWhitewater(d, wave, shared, tS) {
       }
       // So sieht das Weißwasser von weitem aus. a = 0: hier ist keines
       vec4 fern(vec3 V, float dist, float s, vec4 D, vec4 N, vec3 n0, vec3 ng){
+        s /= uMass.y;
         // Knubbel aus drei Richtungen aufgetragen, damit sich nichts in die Länge zieht. Sie wandern langsam nach hinten
         vec3 g = abs(ng / max(length(ng), 1e-9)) + abs(n0) * .35; g *= g; g *= g; g /= g.x + g.y + g.z;     // nach der wirklichen Neigung der Fläche
         vec3 M = vec3(vP.x + uT * 1.5, vP.y + uT * .5, vZ), G = vec3(0.); float hoehe = 0., luecke = 0.;
@@ -188,6 +195,7 @@ export function createWhitewater(d, wave, shared, tS) {
         a = textureGrad(tNah, (b + o0).yx * 1.9 + .3, dx.yx * 1.9, dy.yx * 1.9) * w0 + textureGrad(tNah, (b + o1).yx * 1.9 + .3, dx.yx * 1.9, dy.yx * 1.9) * w1; netz.y += w * a.a; blase.y += w * a.b; a.rg -= .5; G += w * fein * 1.1 * (V * a.r + U * a.g);
       }
       vec4 nahe(vec3 V, float dist, float s, vec4 D, vec4 N, vec3 n0, vec3 dPx, vec3 dPy){
+        s /= uMass.y;
         float berg = 1. - (1. - smoothstep(.2, .45, vY)) * smoothstep(.45, .8, vNn.y), gross = 0.; vec2 ruhe = vec2(0.);      // 0: flacher Schaum auf dem Wasser, 1: Walze
         // Wirbel ab etwa 1 m (kleinere würden den Schaum zu Fell auskämmen) und große Flecken: auf dem Wasser wandern sie mit ihm, in der Walze mit ihr
         for (int i = 0; i < 2; i++){ float w = i == 0 ? 1. - berg : berg; if (w <= 0.) continue; vec2 B = i == 0 ? vec2(-vP.x - uXt, vZ) : vec2(vP.y - vP.x - uT * 1.2, vZ); ruhe += w * (textureLod(tFoam, B / 15. + uT * .025, 5.).ab - vec2(.49, .48)); gross += w * (textureLod(tFoam, B / 4.1 - uT * .05, 2.).a - .49); }
@@ -228,7 +236,7 @@ export function createWhitewater(d, wave, shared, tS) {
         float nah = naehe(dist); vec4 c = vec4(0.); if (nah < 1.) c = fern(V, dist, s, D, N, n0, ng);
         if (nah > 0.){ vec4 e = nahe(V, dist, s, D, N, normalize(mix(n0, vNn, .65)), dPx, dPy); c = vec4(c.a > 0. ? mix(c.rgb, e.rgb, nah) : e.rgb, mix(c.a, e.a, nah)); }
         if (c.a < uKante) discard;
-        vec3 col = mix(c.rgb, haze(V), 1. - exp(-dist * .0013));
+        vec3 col = mix(c.rgb, haze(V), 1. - exp(-dist * uMass.w));
         gl_FragColor = vec4(col, c.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -239,7 +247,7 @@ export function createWhitewater(d, wave, shared, tS) {
   mesh.userData.formen = (liste) => {
     typen = artenAus(liste); typen.forEach(({ T, A, x, x0, q, beginn, perT, ende }, i) => { uniforms.uAuf.value[i].set(A.t0, A.dt, A.nt, A.ab); uniforms.uKreis.value[i].set(ende - 1.05, 0.7, 0.35, A.breite); uniforms.uTyp.value[i].set(x, x0, q, beginn); uniforms.uPer.value[i] = perT; uniforms.uLippe.value[i].set(0.55 * T.H / 3, T.jetV, T.H); uniforms.uZu.value[i].set(T.bore[0] + 0.45 * (T.bore[1] - T.bore[0]), T.bore[0] + 0.85 * (T.bore[1] - T.bore[0])); });
   };
-  mesh.userData.update = (oz) => { const z = wave.zAt(-VOR); uniforms.uStart.value = Math.floor(z / DZ / 4) * DZ * 4 - oz; };
+  mesh.userData.update = (oz) => { const z = wave.zAt(-VOR * wave.mz); uniforms.uStart.value = Math.floor(z / dz / 4) * dz * 4 - oz; };
   // Gischt: lose Tropfen der Simulation, an derselben Stelle und mit derselben Geschwindigkeit wie dort
   let q0 = 5; const wurf = () => { q0 = (q0 * 1664525 + 1013904223) >>> 0; return q0 / 4294967296; };      // eigener Zufall für den Nebel, damit die übrige Gischt fällt wie bisher
   mesh.onBeforeRender = (r) => { if (!r.getContext().getContextAttributes().antialias) uniforms.uKante.value = 0.5; mesh.onBeforeRender = () => {}; };      // ohne Kantenglättung gibt es keine halbe Deckung
@@ -248,16 +256,16 @@ export function createWhitewater(d, wave, shared, tS) {
   mesh.userData.gischt = (spray, along, nah) => { along('gischt', 135, (z, s) => tropfen(spray, z, s, false)); nah?.((z, s) => tropfen(spray, z, s, true)); };
   function tropfen(spray, z, s, fein) { const R = fein ? wurf : Math.random, za = z + mesh.userData.mz;
     const { A, q: gr, x, x0, perT, beginn, ende } = typen[wave.typeAt(z)], breit = A.breite * gr;
-    let t = (s - beginn) / perT; if (t < A.t0 + 0.03 || t > 9) return; t += stufe(t) * (0.11 * Math.sin(za * 0.43) + 0.08 * Math.sin(za * 1.07 + 1.3));
+    const zb = za / wave.mz; let t = (s - beginn) / perT; if (t < A.t0 + 0.03 || t > 9) return; t += stufe(t) * (0.11 * Math.sin(zb * 0.43) + 0.08 * Math.sin(zb * 1.07 + 1.3));
     if (t > ende - 0.05) { if (R() > Math.exp((ende - t) * 0.5)) return; t = ende - 1.05 + R(); }
-    const q = A.ab + clamp(Math.round((t - A.t0) / A.dt), 0, A.nt - 1), w = za / breit + 0.16 * Math.sin(za * 0.27) + 0.09 * Math.sin(za * 0.71 + 2), zt = (w - Math.floor(w)) * A.breite;
+    const q = A.ab + clamp(Math.round((t - A.t0) / A.dt), 0, A.nt - 1), w = za / breit + 0.16 * Math.sin(zb * 0.27) + 0.09 * Math.sin(zb * 0.71 + 2), zt = (w - Math.floor(w)) * A.breite;
     let best = -1, bd = 9; for (let n = 0; n < 9; n++) { const i = Math.floor(R() * d.ng), o = (q * d.ng + i) * 6; if (d.G[o + 1] === 0) continue; const e = Math.abs(d.G[o + 2] / 1000 - zt), f = Math.min(e, A.breite - e); if (f < bd) { bd = f; best = o; } }
     if (best < 0) return;
-    const g = (i) => d.G[best + i] / (i < 3 ? 1000 : 500), X = x + (g(0) - x0) * gr, Y = g(1) * gr, frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.15 + 0.22 * frisch;
+    const vq = wave.ml > 1 ? Math.sqrt(gr) : 1, wolke = spray.wolke, { mz } = wave, g = (i) => (i < 3 ? d.G[best + i] / 1000 : d.G[best + i] / 500 * vq), X = x + (g(0) - x0) * gr, Y = g(1) * gr, frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.15 + 0.22 * frisch;
     if (fein) { spray.add(X + (R() - 0.5) * 0.5, Y * 0.85 + R() * 0.15, z, g(3) * 0.35 - 0.4, 0.4 + R() * 1.1, g(5) * 0.35 + (R() - 0.5) * 0.8, 0.10 + k * 0.16, 0.75, 0.25 + R() * 0.35, 1.6, 0, 3 + k); return; }
     // Tropfen folgen der Simulation, der feine Dunst bleibt in der Luft hängen
-    if (dunst) spray.add(X, Y + 0.1 + R() * 0.5, z, g(3) * 0.45 - 0.6, 0.8 + g(4) * 0.4 + R() * 1.8, g(5) * 0.4 + (R() - 0.5), 0.40 + k * 0.62, 0.26 + 0.24 * frisch, 0.6 + k * 0.7, 1.5);
-    else spray.add(X, Y + 0.05, z, g(3) + (R() - 0.5), g(4) + R() * 0.9, g(5) + (R() - 0.5), 0.03 + k * k * 0.12, 0.8, 0.4 + k * 0.5, 0.6);
+    if (dunst) spray.add(X, Y + 0.1 + R() * 0.5, z, g(3) * 0.45 - 0.6, (0.8 + R() * 1.8) * mz + g(4) * 0.4, g(5) * 0.4 + (R() - 0.5), (0.40 + k * 0.62) * wolke, 0.26 + 0.24 * frisch, (0.6 + k * 0.7) * mz, 1.5);
+    else spray.add(X, Y + 0.05, z, g(3) + (R() - 0.5), g(4) + R() * 0.9 * mz, g(5) + (R() - 0.5), (0.03 + k * k * 0.12) * wolke, 0.8, (0.4 + k * 0.5) * mz, 0.6);
   }
   return mesh;
 }

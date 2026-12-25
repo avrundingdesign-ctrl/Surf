@@ -101,4 +101,22 @@ export const EN = {
   // --- Wertung ---
   'überragend': 'outstanding', 'sehr gut': 'excellent', 'gut': 'good', 'ordentlich': 'fair', 'schwach': 'poor', 'Tube {0} s': 'Barrel {0} s', '{0} Sekunden': '{0} seconds', 'Cutbacks': 'cutbacks', 'Airs': 'airs', 'Tailslides': 'tail slides', 'Turn': 'turn', 'Turns': 'turns', 'Air': 'air', 'Closeout-Turn': 'closeout turn',
   'Neuer Rekord: {0}': 'New record: {0}', 'beste Welle': 'best wave', 'beste zwei': 'best two', 'längste Tube': 'longest barrel', 'Beste zwei: {0} von 20': 'Best two: {0} out of 20', 'Erste Welle: {0}': 'First wave: {0}',
+
+  // --- Nazaré: Jetski, Klippe, sehr große Wellen ---
+  'Nazaré': 'Nazaré', 'Nazaré, Portugal': 'Nazaré, Portugal', 'Welle': 'Wave', '{0} m {1}, die Wand ist bis {2} m hoch.': '{0} m {1}, with a face up to {2} m high.', 'von der Spitze der Sandbank in die Schulter': 'from the peak of the sandbar out to the shoulder',
+  'Boden gemessen, Swell und Bruchlinie gerechnet. Angepasst: Tempo der Welle, damit sie fahrbar ist. Geschätzt: Form der Lippe, Fels unter dem Raster von 11 m, Zuschauer.': 'Seabed measured, swell and breaking line calculated. Adjusted: wave speed, to keep it rideable. Estimated: shape of the lip, rock detail finer than the 11 m grid, spectators.',
+  'Tow-Brett': 'Tow board', 'Schmal, schwer und mit Schlaufen für die Füße. Ruhig bei 70 km/h, dafür nur weite Turns.': 'Narrow, heavy, with straps for your feet. Calm at 70 km/h, but only wide turns.',
+  'Am Seil': 'On the rope', 'Ans Seil': 'Grab the rope', 'Ans Seil <kbd>R</kbd>': 'Back to the rope <kbd>R</kbd>', 'zurück ans Seil': 'back to the rope', 'Von der Klippe': 'From the cliff', 'Tele von der Klippe': 'Long lens from the cliff',
+  'Der Jetski zieht dich in die Welle. <kbd>Strg</kbd> lässt los, sobald sie steil wird': 'The jet ski tows you into the wave. <kbd>Strg</kbd> lets go once it gets steep',
+  '<kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> ducken, <kbd>Strg</kbd>+<kbd>S</kbd> bremsen': '<kbd>A</kbd> <kbd>D</kbd> up and down the face. <kbd>Strg</kbd> to crouch, <kbd>Strg</kbd>+<kbd>S</kbd> to stall',
+  '<kbd>P</kbd> Pause, <kbd>R</kbd> zurück ans Seil, <kbd>V</kbd> von der Klippe': '<kbd>P</kbd> pause, <kbd>R</kbd> back to the rope, <kbd>V</kbd> view from the cliff',
+  'hinter dem Jetski auf der Wand hoch und runter': 'swing up and down the face behind the jet ski', 'loslassen. Zu früh trägt sie dich nicht, zu spät fällt dir die Lippe auf den Kopf': "let go. Too early and it won't carry you, too late and the lip lands on your head",
+  'Stufe, in Menü und Pause': 'level, in menu and pause', 'auf der Welle: Klippe, von außen, deine Augen. Am Seil die letzte Welle ansehen': 'on the wave: cliff, outside, your eyes. On the rope: watch the last wave',
+  'Gilt ab dem nächsten Mal am Seil mit R. Dann beginnt auch eine neue Runde.': 'Applies the next time you are on the rope, press R. That also starts a new round.',
+  'Festhalten. Der Jetski bringt dich vor die Welle': 'Hold on. The jet ski is taking you in front of the wave', 'Gleich ist sie steil genug, noch halten': 'Almost steep enough, keep holding', 'Jetzt loslassen: <kbd>Strg</kbd>': 'Let go now: <kbd>Strg</kbd>', 'Höchste Zeit: <kbd>Strg</kbd>!': 'Last chance: <kbd>Strg</kbd>!',
+  'Runter mit <kbd>D</kbd>, weg von der Lippe': 'Down with <kbd>D</kbd>, away from the lip', 'Weiter Bogen: <kbd>A</kbd> halten, zurück in die Wand': 'Wide arc: hold <kbd>A</kbd>, back up the face', 'Du bist raus auf der Schulter. Zurück mit <kbd>D</kbd> + <kbd>S</kbd>': "You're out on the shoulder. Turn back with <kbd>D</kbd> + <kbd>S</kbd>",
+  'Abfahrt: {0} m in {1}, {2} km/h': 'Drop: {0} m in {1}, {2} km/h', 'Abfahrt {0} m': 'Drop {0} m',
+  'Abfahrt: {0} m, {1} km/h': 'Drop: {0} m, {1} km/h',
+  'Zu früh losgelassen, die Welle war noch nicht steil genug': 'Let go too early, the wave was not steep enough yet', 'Zu spät losgelassen, die Lippe war schon da': 'Let go too late, the lip was already there', 'Geschafft: raus über die Schulter': 'Made it: out over the shoulder',
+  'Ablandig hält er die Lippe auf und weht die Gischt aufs Meer.': 'Offshore, it holds the lip up and blows the spray out to sea.', 'Er kommt von der Seite, die Wand wird holprig.': 'It comes from the side and makes the face bumpy.',
 };

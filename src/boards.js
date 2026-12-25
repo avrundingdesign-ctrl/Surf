@@ -53,6 +53,16 @@ BOARDS.fishdick = {
   look: { base: '#f0e6cf', nose: '#d9772b', band: '#2f8f86', pad: false },
 };
 export const BOARD_IDS = Object.keys(BOARDS);
+// Tow-Brett: nur in Nazaré, dort immer. Es steht nicht in der Auswahl. Belegt ist nur die Spanne (5'5" bis 6'2", 4,5 bis 9 kg), Umriss, Rocker und Finnen sind geschätzt.
+// Mit gut 20 Litern trägt es erst ab rund 7 m/s (slowV, saeuft [Gefühl]). werte: ersetzt, was für 3-m-Wellen abgestimmt ist. drag kommt aus Formeln bei 20 m/s: 3,4 m/s² im Wasser (Savitsky) und 1,4 von der Luft (0,5 m² Widerstandsfläche). Die Querbeschleunigung bleibt bei rund 2 g, mehr hält auf Kabbel niemand
+export const TOW = {
+  name: 'Tow-Brett', text: 'Schmal, schwer und mit Schlaufen für die Füße. Ruhig bei 70 km/h, dafür nur weite Turns.',
+  length: 1.80, width: 0.42, thick: 0.050, nose: 0.250, tail: 0.320, block: 0.13, wide: [0.44, 0.48], point: 0.66,
+  noseRocker: 0.110, tailRocker: 0.035, mass: 8, tailShape: 'squash', finSet: 'Thruster', straps: true,
+  fins: [{ x: 0.27, y: 0.13, depth: 0.10, area: 0.0075 }, { x: 0.27, y: -0.13, depth: 0.10, area: 0.0075 }, { x: 0.10, y: 0, depth: 0.10, area: 0.0075 }],
+  look: { base: '#e9e6dc', nose: '#d8432b', band: '#16323c', pad: true },
+  werte: { gezogen: true, drag: 0.012, dragK: Array(14).fill(1), slowV: 7.0, saeuft: 3.4, sinkV: 6.2, carveG: 19, backG: 25, leanT: 0.20, leanBackT: 0.15, pump: 0.8, start: 9, rise: 1, lead: 0 },
+};
 
 // --- Form: dieselben Kurven für Physik, Modell und Menübild ---
 export function shape(b) {
@@ -204,6 +214,7 @@ export function rideValues(b) {
     start: B.start + 5 * (1 - lift),                                      // [Gefühl] Wer früher angleitet, nimmt die Welle weiter außen
     holdHull: m.holdHull, holdFin: m.holdFin,
     slide: clamp(B.slide * soft ** HALF, 0.3, 0.75), breakRate: B.breakRate / soft, gripRate: B.gripRate * r('pull') / r('swing') ** HALF,
+    ...b.werte,
   };
 }
 // Verhältnis des Widerstands bei diesem Tempo
