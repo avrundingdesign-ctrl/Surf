@@ -397,7 +397,7 @@ function zeichne() {
   else if (frage && gl.getQueryParameter(frage, gl.QUERY_RESULT_AVAILABLE)) { const t = gl.getQueryParameter(frage, gl.QUERY_RESULT) / 1e6; if (t > 0 && !gl.getParameter(uhr.GPU_DISJOINT_EXT)) load.gpu = load.gpu ? load.gpu + (t - load.gpu) * 0.15 : t; gl.deleteQuery(frage); frage = null; }
 }
 function adapt(ms) {
-  if (!auto || document.hidden || load.fixed) return;
+  if (!auto || document.hidden || load.fixed || linse.nass) return;      // die paar Sekunden mit nasser Linse sollen die Auflösung nicht dauerhaft drücken
   load.t += ms; if (++load.n < 45) return;
   const avg = load.t / load.n; load.t = load.n = 0;
   if (load.gpu) {
