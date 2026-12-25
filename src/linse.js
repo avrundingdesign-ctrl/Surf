@@ -12,16 +12,16 @@ import { clamp, lerp, smooth } from './profile.js';
 
 export const LINSE = {
   // so viele Tropfen: groß, mittel, klein. film: bis er abgelaufen ist, s. leben: danach trocknet ein Tropfen weg, s
-  sturz: { gross: 7, mittel: 9, klein: 15, film: 1.15, leben: [2.2, 5.6], schwund: 1.0 },
-  duck: { gross: 2, mittel: 6, klein: 9, film: 0.65, leben: [0.9, 2.4], schwund: 0.7 },
+  sturz: { gross: 7, mittel: 9, klein: 9, film: 1.15, leben: [2.2, 5.6], schwund: 1.0 },
+  duck: { gross: 2, mittel: 6, klein: 6, film: 0.65, leben: [0.9, 2.4], schwund: 0.7 },
   nippen: { gross: 0, mittel: 2, klein: 4, film: 0.35, leben: [0.5, 1.4], schwund: 0.5 },      // nur das Auge war kurz unter Wasser, ohne zu tauchen
   spritzer: { gross: 1, mittel: 4, klein: 6, film: 0, leben: [0.7, 2.0], schwund: 0.6 },       // Kabbelwelle ins Gesicht
-  r: { gross: [0.036, 0.062], mittel: [0.015, 0.028], klein: [0.005, 0.010] },                 // Halbmesser
+  r: { gross: [0.036, 0.062], mittel: [0.015, 0.028], klein: [0.007, 0.012] },                 // Halbmesser
   haftung: 0.034,        // größere Tropfen laufen, kleinere bleiben kleben
   zug: 9, schnell: 0.55, // Tempo je Übergröße, 1/s, und höchstens, Bildhöhen je s
   mitte: [0.27, 0.27],   // Halbachsen der Bildmitte (Anteil der Breite, der Höhe), die weitgehend frei bleibt
 };
-const PLATZ = 200, WELLE = [[0.13, 5.1], [0.08, 11.7], [0.045, 23.0]];      // Zipfel an der Kante des Films: Höhe und Zahl. Dieselben im Shader
+const PLATZ = 200, WELLE = [[0.13, 4.1], [0.08, 9.7], [0.03, 19.0]];      // Zipfel an der Kante des Films: Höhe und Zahl. Dieselben im Shader
 
 export class Naesse {
   constructor(zufall = Math.random) { this.z = zufall; this.neu(); }
@@ -56,8 +56,8 @@ export class Naesse {
   }
   inMitte(x, y) { return (x / (LINSE.mitte[0] * this.a)) ** 2 + ((y - 0.5) / LINSE.mitte[1]) ** 2 < 1; }
   neuer(x, y, r, leben, schwund, wartet = false) {
-    if (this.tropfen.length >= 60) return null; const z = this.z, d = { x, y, r, soll: r, v: 0, t: 0, k: 0, leben, schwund, wartet, samen: z() * 100, lang: 1 + 0.25 * z(), weg: 0, naechste: 0.03 + 0.05 * z(), spur: [], beulen: [] };
-    if (r > 0.012) for (let i = 0; i < (r > 0.03 ? 3 : 2); i++) { const w = z() * 6.283, e = 0.45 + 0.45 * z(); d.beulen.push([Math.cos(w) * e, Math.sin(w) * e, 0.45 + 0.35 * z()]); }      // unregelmäßiger Umriss
+    if (this.tropfen.length >= 60) return null; const z = this.z, d = { x, y, r, soll: r, v: 0, t: 0, k: 0, leben, schwund, wartet, samen: z() * 100, lang: 1 + 0.15 * z(), weg: 0, naechste: 0.03 + 0.05 * z(), spur: [], beulen: [] };
+    if (r > 0.012) for (let i = 0; i < (r > 0.03 ? 3 : 2); i++) { const w = z() * 6.283, e = 0.35 + 0.35 * z(); d.beulen.push([Math.cos(w) * e, Math.sin(w) * e, 0.55 + 0.35 * z()]); }      // unregelmäßiger Umriss
     this.tropfen.push(d); return d;
   }
 
@@ -71,7 +71,7 @@ export class Naesse {
       d.v += (ziel - d.v) * (1 - Math.exp(-dt / 0.12)); const s = d.v * dt, q = 0.35 * Math.sin(d.y * 19 + d.samen) + 0.2 * Math.sin(d.y * 47 + d.samen * 2); d.x += (unten[0] - unten[1] * q) * s; d.y += (unten[1] + unten[0] * q) * s;
       // Unterwegs lässt er eine nasse Spur und kleine Perlen zurück und wird dabei kleiner
       if (s > 0) { d.weg += s; const l = d.spur[0]; if (!l || Math.hypot(l[0] - d.x, l[1] - d.y) > 0.4 * d.r) { d.spur.unshift([d.x, d.y, d.r, 0]); if (d.spur.length > 7) d.spur.pop(); }
-        if (d.weg > d.naechste) { d.weg = 0; d.naechste = 0.04 + 0.07 * this.z(); const r = d.r * (0.12 + 0.13 * this.z()); if (this.neuer(d.x - unten[0] * d.r * 1.1 + (this.z() - 0.5) * 0.5 * d.r, d.y - unten[1] * d.r * 1.1, r, 0.5 + 1.1 * this.z(), 0.5)) d.soll = Math.cbrt(Math.max(1e-9, d.soll ** 3 - 6 * r ** 3)); } }
+        if (d.weg > d.naechste) { d.weg = 0; d.naechste = 0.04 + 0.07 * this.z(); const r = d.r * (0.12 + 0.13 * this.z()); if (this.neuer(d.x - unten[0] * d.r * 1.9 + (this.z() - 0.5) * 0.5 * d.r, d.y - unten[1] * d.r * 1.9, r, 0.5 + 1.1 * this.z(), 0.5)) d.soll = Math.cbrt(Math.max(1e-9, d.soll ** 3 - 6 * r ** 3)); } }
       for (const p of d.spur) p[3] += dt; while (d.spur.length && d.spur.at(-1)[3] > 0.9) d.spur.pop();
       if (d.t > d.leben + d.schwund || d.y < -1.6 * d.r || d.y > 1 + 2 * d.r || Math.abs(d.x) > this.a / 2 + 2 * d.r) T.splice(i, 1);
     }
@@ -87,8 +87,8 @@ export class Naesse {
   fuellen(aus) {
     let n = 0; const dazu = (x, y, r, k, rx, ry, lang, spur) => { if (n < PLATZ && k > 0.01) aus.set([x, y, r, k, rx, ry, lang, spur], n++ * 8); };
     for (const d of this.tropfen) {
-      if (d.k <= 0) continue; const fein = clamp(d.r / 0.011, 0.55, 1), R = d.r * 1.5, l = d.lang + Math.min(0.7, d.v * 2.2);      // Unscharfes: die ganz kleinen sind blass statt winzig und scharf
-      dazu(d.x, d.y, R * (2 - fein) ** 0.6, d.k * fein, 0, 1, l, 0); for (const [x, y, k] of d.beulen) dazu(d.x + x * d.r, d.y + y * d.r, R * k, d.k * 0.8, 0, 1, 1, 0);
+      if (d.k <= 0) continue; const fein = clamp(d.r / 0.016, 0.5, 1), R = d.r * 1.5, l = d.lang + Math.min(0.35, d.v * 1.3);      // Unscharfes: die ganz kleinen sind blass statt winzig und scharf
+      dazu(d.x, d.y, R * (2 - fein) ** 0.6, d.k * fein, 0, 1, l, 0); for (const [x, y, k] of d.beulen) dazu(d.x + x * d.r, d.y + y * d.r, R * k, d.k * 0.7, 0, 1, 1, 0.35);
       d.spur.forEach(([x, y, r, t], i) => { if (i) dazu(x, y, r * 1.5 * lerp(0.8, 0.35, i / 7), d.k * (1 - t / 0.9), 0, 1, 1.3, 1); });
     }
     return n;
@@ -97,7 +97,7 @@ export class Naesse {
 
 const DREIECK = () => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 const RAUSCHEN = `float h(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
-  float n(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }`;
+  float n(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*f*(f*(f*6.-15.)+10.); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }`;
 
 export class Linse {
   constructor(renderer, sonne) {
@@ -109,12 +109,11 @@ export class Linse {
       vertexShader: `varying vec2 vP; uniform float uA; void main(){ vP = vec2(position.x * .5 * uA, position.y * .5 + .5); gl_Position = vec4(position.xy, 0., 1.); }`,
       fragmentShader: `varying vec2 vP; uniform float uBasis, uFilm, uAlter, uT; uniform vec3 uPh; ${RAUSCHEN}
         // Dicke des Films: senkrechte Schlieren, die nach unten ziehen
-        float dick(vec2 p){ p.x += .05 * n(p * vec2(4., 3.) + uPh.xy); return n(vec2(p.x * 5. + uPh.x * 7., p.y * 1.7 + uT * 1.9)) * .62 + n(vec2(p.x * 13. + uPh.y * 5., p.y * 3.6 + uT * 3.4)) * .28 + n(vec2(p.x * 29., p.y * 9. + uT * 5.)) * .10; }
+        float dick(vec2 p){ p.x += .10 * n(p * vec2(3., 2.) + uPh.xy); return n(vec2(p.x * 3.7 + uPh.x * 7., p.y * 1.3 + uT * 1.6)) * .72 + n(vec2(p.x * 9. + uPh.y * 5., p.y * 2.6 + uT * 2.8)) * .28; }
         void main(){ if (uFilm <= 0.) { gl_FragColor = vec4(0.); return; }
-          float y = uBasis${WELLE.map(([hoch, zahl], i) => ` + ${hoch.toFixed(3)} * sin(vP.x * ${zahl.toFixed(2)} + uPh.${'xyz'[i]})`).join('')}, d = y - vP.y + (n(vP * vec2(17., 6.)) - .5) * .07;
-          float voll = smoothstep(0., .13, d), e = .006, m = dick(vP); vec2 g = vec2(dick(vP + vec2(e, 0.)) - m, dick(vP + vec2(0., e)) - m) / e;
-          float rand = voll * (1. - voll) * 4.;
-          gl_FragColor = vec4(voll * 1.5, (g * vec2(.105, .13) * mix(1., .45, uAlter) * voll + vec2(0., .55 * rand)), max(voll, .55 * smoothstep(-.30, 0., d))) * uFilm; }` }));
+          float y = uBasis${WELLE.map(([hoch, zahl], i) => ` + ${hoch.toFixed(3)} * sin(vP.x * ${zahl.toFixed(2)} + uPh.${'xyz'[i]})`).join('')}, d = y - vP.y + (n(vP * vec2(9., 3.) + uPh.yz) - .5) * .26;
+          float voll = smoothstep(0., .30, d), e = .01, m = dick(vP); vec2 g = vec2(dick(vP + vec2(e, 0.)) - m, dick(vP + vec2(0., e)) - m) / e;
+          gl_FragColor = vec4(voll * 1.5, (g * vec2(.12, .16) * mix(1., .5, uAlter) * voll), max(voll, .55 * smoothstep(-.30, 0., d))) * uFilm; }` }));
     const geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
     this.daten = new Float32Array(PLATZ * 8); this.puffer = new THREE.InstancedInterleavedBuffer(this.daten, 8).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('ort', new THREE.InterleavedBufferAttribute(this.puffer, 4, 0)); geo.setAttribute('form', new THREE.InterleavedBufferAttribute(this.puffer, 4, 4)); geo.instanceCount = 0;
@@ -126,17 +125,19 @@ export class Linse {
           vec2 p = vP + (vec2(n(vP * 21.), n(vP * 21. + 40.)) - .5) * min(.030, vO.z * .42) + (vec2(n(vP * 52. + 9.), n(vP * 52. + 70.)) - .5) * min(.010, vO.z * .2);
           vec2 q = (p - vO.xy) / vO.z; q.y /= q.y > 0. ? vF.z * vF.z : 1.;                        // oben läuft er spitz zu, unten ist er rund
           float d = dot(q, q); if (d > 1.) discard; float f = 1. - d;
-          gl_FragColor = vec4(f * f * mix(1., .22, vF.w), -4. * f * q * mix(1., .10, vF.w), f * vF.w) * vO.w; }` }));
+          gl_FragColor = vec4(f * f * mix(1., .05, step(.9, vF.w)), -4. * f * q * (1. - .93 * vF.w), f * step(.9, vF.w)) * vO.w; }` }));
     this.film.frustumCulled = this.tropfen.frustumCulled = false; this.tropfen.renderOrder = 1; this.innen = new THREE.Scene().add(this.film, this.tropfen);
-    this.glas = new THREE.Mesh(DREIECK(), new THREE.ShaderMaterial({ ...leer, transparent: true, uniforms: { tBild: { value: null }, tNass: { value: this.hoehen.texture }, uA: a, uHoch: { value: 900 }, uLicht: { value: new THREE.Vector2(0, 1) }, uFilm: { value: 0 } },
+    this.glas = new THREE.Mesh(DREIECK(), new THREE.ShaderMaterial({ ...leer, transparent: true, uniforms: { tBild: { value: null }, tNass: { value: this.hoehen.texture }, uA: a, uHoch: { value: 900 }, uLicht: { value: new THREE.Vector2(0, 1) }, uFilm: { value: 0 }, uDick: { value: 0 } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`,
-      fragmentShader: `varying vec2 vUv; uniform sampler2D tBild, tNass; uniform float uA, uHoch, uFilm; uniform vec2 uLicht;
-        void main(){ vec4 w = texture2D(tNass, vUv); float m = smoothstep(.20, .44, w.r), spur = min(w.a, 1.), deckt = max(m, .75 * smoothstep(.05, .7, spur)); if (deckt < .01) discard;
+      fragmentShader: `varying vec2 vUv; uniform sampler2D tBild, tNass; uniform float uA, uHoch, uFilm, uDick; uniform vec2 uLicht;
+        void main(){ vec4 w = texture2D(tNass, vUv); float m = smoothstep(.14, .52, w.r), spur = min(w.a, 1.), deckt = max(m, .75 * smoothstep(.05, .8, spur)); if (deckt < .01) discard;
           // Eine Linse aus Wasser stellt das Bild dahinter auf den Kopf: in der Mitte wenig, am Rand weit versetzt
-          vec2 s = w.gb, v = s * .30 / vec2(uA, 1.), uv = vUv + v; float steil = length(s), weich = mix(.0045, mix(.011, .0065, uFilm * spur), m), lod = max(0., log2(weich * uHoch) - .5), r = weich * .8;
+          vec2 s = w.gb, v = s * .30, uv = vUv + v / vec2(uA, 1.); float steil = length(s);
+          // Das Glas ist viel zu nah, um scharf zu sein. Was der Tropfen verkleinert, verschwimmt entsprechend stärker
+          vec2 e = vec2(1.5) / vec2(textureSize(tNass, 0)); float eng = clamp(length(vec2(length(texture2D(tNass, vUv + vec2(e.x, 0.)).gb - s), length(texture2D(tNass, vUv + vec2(0., e.y)).gb - s))) * .30 / e.y, 1., 26.), weich = mix(.004, .0075, m) * eng + .011 * uDick * spur, lod = max(0., log2(weich * uHoch) - .7), r = weich * .8;
           vec2 k = vec2(r / uA, r); vec3 c = (textureLod(tBild, uv + k * vec2(.9, .35), lod).rgb + textureLod(tBild, uv + k * vec2(-.35, .9), lod).rgb + textureLod(tBild, uv + k * vec2(-.9, -.35), lod).rgb + textureLod(tBild, uv + k * vec2(.35, -.9), lod).rgb) * .25;
           // Rand: Dem Licht zugewandt dunkel, gegenüber sammelt der Tropfen es ein und leuchtet
-          float ring = m * (1. - smoothstep(.36, .95, w.r)); vec2 aussen = -s / max(steil, 1e-3); float zu = dot(aussen, uLicht);
+          float ring = m * (1. - smoothstep(.30, 1.05, w.r)) * (1. - uFilm * smoothstep(0., .4, spur)); vec2 aussen = -s / max(steil, 1e-3); float zu = dot(aussen, uLicht);
           vec3 hell = textureLod(tBild, vec2(.5, .8), 7.).rgb * 1.15 + .05;
           c *= 1. - .42 * ring * smoothstep(-.1, 1., zu); c = mix(c, max(c, hell), ring * (.16 + .62 * smoothstep(.15, 1., -zu)));
           gl_FragColor = vec4(c, deckt); }` }));
@@ -159,7 +160,7 @@ export class Linse {
       this.bild?.dispose(); const t = this.bild = new THREE.FramebufferTexture(b, h); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; G.tBild.value = t;
       const hoch = Math.min(360, Math.round(h / 2)); this.hoehen.setSize(Math.round(hoch * b / h), hoch);
     }
-    F.uA.value = M.a; F.uBasis.value = M.basis; F.uFilm.value = G.uFilm.value = M.film; F.uAlter.value = clamp(M.filmT / M.filmD); F.uT.value = M.zeit % 500; F.uPh.value.fromArray(M.phase); G.uHoch.value = h;
+    F.uA.value = M.a; F.uBasis.value = M.basis; F.uFilm.value = G.uFilm.value = M.film * (1 - smooth(0.82, 1, M.filmT / M.filmD)); F.uAlter.value = clamp(M.filmT / M.filmD); G.uDick.value = G.uFilm.value * (1 - F.uAlter.value) ** 2; F.uT.value = M.zeit % 500; F.uPh.value.fromArray(M.phase); G.uHoch.value = h;
     const n = M.fuellen(this.daten); this.tropfen.geometry.instanceCount = n; this.tropfen.visible = n > 0; this.puffer.clearUpdateRanges(); this.puffer.addUpdateRange(0, n * 8); this.puffer.needsUpdate = n > 0;
     R.copyFramebufferToTexture(this.bild); R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(this.bild).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D);
     R.autoClear = false; R.setRenderTarget(this.hoehen); R.render(this.innen, this.kamera); R.setRenderTarget(null); R.render(this.aussen, this.kamera); R.autoClear = auto;
