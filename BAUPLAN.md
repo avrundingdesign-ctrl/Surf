@@ -19,6 +19,8 @@ Stand 25.12.2026, Teil A. **Es sind keine Mess- oder Kartendaten heruntergeladen
 | Gebäude und Vegetation im Ausschnitt 341400, 6294600 bis 342700, 6298600 (2963 Gebäude, 49 Flächen) | IGN, BD TOPO, Dienst `data.geopf.fr/wfs`, `BDTOPO_V3:batiment` und `zone_de_vegetation` | Licence Ouverte 2.0 ([data.gouv.fr](https://www.data.gouv.fr/datasets/bd-topo-r)) | geschätzt unter 10 MB | Umrisse, Höhen und Stockwerke der Häuser |
 | `Copernicus_DSM_COG_10_N43_00_W002_00_DEM.tif` | Copernicus GLO-30, [Adresse](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N43_00_W002_00_DEM/Copernicus_DSM_COG_10_N43_00_W002_00_DEM.tif) | wie bei Saint-Leu und Pipeline, mit Nennung | 32.420.100 Byte | Hinterland und Baskenland im Süden |
 
+MD5 von `0340_6300.7z`: `e1a244c7221cecd08a2e21476870421c`. Geladen am 25.12.2026, die nötigen Kacheln sind ausgepackt, das Archiv ist wieder gelöscht.
+
 Nennung: „Shom - IGN, 2025. https://doi.org/10.17183/LITTO3D_NAQ_2020_2022“.
 
 - **Kleiner geht das große Paket nicht.** Der Shom gibt nur 5-km-Pakete ab, Raster und Punkte zusammen. Ausgepackt werden nur die Kacheln am Strand, dann kann das Archiv weg. `tar` auf dem Mac liest `.7z` laut Versionsangabe, ausprobiert ist es nicht
