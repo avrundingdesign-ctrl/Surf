@@ -81,7 +81,7 @@ export function createWhitewater(d, wave, shared, tS) {
   for (let j = 0; j < ROWS - 1; j++) for (let i = 0; i < d.nv - 1; i++) { const a = j * d.nv + i, b = a + d.nv; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
   const uniforms = {
-    ...shared, uVor: { value: 0 }, tS, tC: { value: tC }, tD: { value: vol(d.D) }, tN: { value: vol(d.N) }, tFein: { value: relief() }, tNah: { value: blasen() }, uStart: { value: 0 },
+    ...shared, uVor: { value: 0 }, tS, tC: { value: tC }, tD: { value: vol(d.D) }, tN: { value: vol(d.N) }, tFein: { value: relief() }, uKante: { value: 0.02 }, tNah: { value: blasen() }, uStart: { value: 0 },
     uAuf: v4(({ A }) => [A.t0, A.dt, A.nt, A.ab]),                                  // Beginn, Schritt, Zahl der Bilder, erstes Bild im Stapel
     uKreis: v4(({ A, ende }) => [ende - 1.05, 0.7, 0.35, A.breite]),                // ab hier läuft das Weißwasser im Kreis: Beginn, Länge, Überblendung; dazu die Breite
     uTyp: v4(({ x, x0, q, beginn }) => [x, x0, q, beginn]),                         // Einschlag im Spiel, in der Aufnahme, Vergrößerung, Beginn
@@ -151,7 +151,7 @@ export function createWhitewater(d, wave, shared, tS) {
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; uniform sampler2D tFein, tNah; uniform highp float uXt; uniform vec3 uBoard, uBoardH;
+      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; uniform sampler2D tFein, tNah; uniform float uKante; uniform highp float uXt; uniform vec3 uBoard, uBoardH;
       ${SKY_GLSL} ${GEMEINSAM} ${SEC_GLSL}
       void lies(int k, float s, out vec4 D, out vec4 N){
         vec2 o = ort(k, s, vZ); vec3 q = zeit(k, o.x), a = vec3(vV, o.y, tw(k, q.x)); D = texture(tD, a); N = texture(tN, a);
@@ -226,7 +226,7 @@ export function createWhitewater(d, wave, shared, tS) {
         vec3 n0 = normalize(N.rgb * 2. - 1.), dPx = dFdx(vP), dPy = dFdy(vP), ng = cross(dPx, dPy); 
         float nah = naehe(dist); vec4 c = vec4(0.); if (nah < 1.) c = fern(V, dist, s, D, N, n0, ng);
         if (nah > 0.){ vec4 e = nahe(V, dist, s, D, N, normalize(mix(n0, vNn, .65)), dPx, dPy); c = vec4(c.a > 0. ? mix(c.rgb, e.rgb, nah) : e.rgb, mix(c.a, e.a, nah)); }
-        if (c.a < .02) discard;
+        if (c.a < uKante) discard;
         vec3 col = mix(c.rgb, haze(V), 1. - exp(-dist * .0013));
         gl_FragColor = vec4(col, c.a);
         #include <tonemapping_fragment>
@@ -241,6 +241,7 @@ export function createWhitewater(d, wave, shared, tS) {
   mesh.userData.update = (oz) => { const z = wave.zAt(-VOR); uniforms.uStart.value = Math.floor(z / DZ / 4) * DZ * 4 - oz; };
   // Gischt: lose Tropfen der Simulation, an derselben Stelle und mit derselben Geschwindigkeit wie dort
   let q0 = 5; const wurf = () => { q0 = (q0 * 1664525 + 1013904223) >>> 0; return q0 / 4294967296; };      // eigener Zufall für den Nebel, damit die übrige Gischt fällt wie bisher
+  mesh.onBeforeRender = (r) => { if (!r.getContext().getContextAttributes().antialias) uniforms.uKante.value = 0.5; mesh.onBeforeRender = () => {}; };      // ohne Kantenglättung gibt es keine halbe Deckung
   mesh.userData.mz = 0;                                                                          // Versatz des Musters am Riff, wie uOz im Shader
   // fein: Sprühnebel dicht über der Fläche, nur in der Nähe des Surfers
   mesh.userData.gischt = (spray, along, nah) => { along('gischt', 135, (z, s) => tropfen(spray, z, s, false)); nah?.((z, s) => tropfen(spray, z, s, true)); };

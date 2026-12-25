@@ -46,7 +46,7 @@ await chrome(async ({ ev, bild, seite, cmd }) => {
     for (const d of [1, 2, 4, 8, 12]) if (will('d' + d)) { await ev('frisch(6)'); await folge('d' + d, `nahe(${d})`); }
     if (will('tief')) { await ev('frisch(6)'); await folge('tief', `nahe(1.5,7,.45,.6)`); } if (will('tube')) { await ev('frisch(6)'); await folge('tube', `frei([2.2,1.3,-1],[2.6,1.2,9],75)`); }
     if (will('schulter')) { await ev(`frisch(4);S.run(1.1,()=>({steer:0,back:true,crouch:false}))`); await folge('schulter', '', `S.run(1/30,()=>({steer:0,back:true,crouch:false}))`); }
-    if (will('liegen')) {      // im Wasser liegen und aufs Meer schauen, bis die Walze da ist
+    if (will('liegen')) {      // im Wasser liegen und aufs Meer schauen, bis die Walze da ist. Ausgelöst wird nach der Entfernung des gezeichneten Schaums: Ändert sich seine Form, ist es ein anderer Augenblick
       await ev(`frisch(.1);S.restart('paddeln',2);window.L=S.lauf;window.still=()=>({a:false,d:false,sitz:false,tauch:false,auf:false});S.run(.5,P,null,still);{const p=L.paddler,z=S.wave.zBreak+9;p.setzen(z,0);p.setzen(z,(L.lineup.eAt(p.x+1,z)-L.lineup.eAt(p.x,z))*(24-p.x))}`);
       for (const x of [6, 4, 2.5, 1.2]) { await ev(`(()=>{for(let i=0;i<900;i++){S.run(1/60,P,null,still);const d=weit();if(d>0&&d<${x})break}S.run(1/60,P,null,still)})()`); await foto(`liegen_${x}`); }
     }
