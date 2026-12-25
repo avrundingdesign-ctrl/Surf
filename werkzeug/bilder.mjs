@@ -4,20 +4,21 @@
 //   tube      aus der Tube nach vorn und zurück
 //   paddel    ein Kreislauf im Wasser: warten, anpaddeln, aufstehen, Rückweg, Duckdive, dazu je ein Bild vor und nach dem Wechsel der Bezugswelle
 //   uebergang Stellen, an denen zwei Sektionen ineinander übergehen
-//   schaum    das Weißwasser aus der Nähe, je drei Bilder im Abstand von 1/30 s: d1, d2, d4, d8, d12 (so viele Meter davor), tief (Auge knapp über dem Wasser),
+//   schaum    das Weißwasser aus der Nähe, je drei Bilder im Abstand von 1/30 s und immer derselbe Moment: d1, d2, d4, d8, d12 (so viele Meter davor), tief (Auge knapp über dem Wasser),
 //             tube (aus der Tube nach hinten), schulter (Blick zurück beim Fahren), liegen (die Walze rollt auf einen zu)
 // Beispiel: node werkzeug/bilder.mjs welle bild "nur=weich" vorn,nah     (nur=hohl|steil|zu|weich hält eine Sektion fest)
 import { chrome, FREI, SPIEL } from './chrome.mjs';
 const [, , art = 'welle', ziel = 'bild', q = '', only = ''] = process.argv, AUS = `document.querySelectorAll('#hud,#tip,#end').forEach((e) => (e.style.display = 'none'));`;
 const SICHT = { vorn: [[17, 2.2, 6], [4, 1.2, 6]], schraeg: [[13, 2.0, -7], [3.5, 1.2, 6]], nah: [[9.5, 1.5, 1], [4.5, 1.3, 7]], oben: [[16, 9, 10], [3, 0.5, 10]], hinten: [[-7, 5, -4], [4, 1, 8]] };
 const TUBE = [[[2.2, 1.3, 3], [2.4, 1.2, -8]], [[2.2, 1.3, -1], [2.6, 1.2, 9]], [[9, 1.6, -2], [3.5, 1.2, 12]], [[16, 5, 26], [2, 1, 10]]];
-// Bei „schaum“ würfelt das Spiel immer gleich, damit sich zwei Läufe vergleichen lassen. nahe(d, dz, y) stellt die Kamera d Meter vor die Fläche, dz Meter hinter die Bruchstelle:
+// Bei „schaum“ würfelt das Spiel immer gleich und jede Ansicht beginnt neu, damit sich zwei Läufe Bild für Bild vergleichen lassen. nahe(d, dz, y) stellt die Kamera d Meter vor die Fläche, dz Meter hinter die Bruchstelle:
 // Dafür malt der Schaum einmal seine Entfernung statt seiner Farbe in ein kleines Bild
-const NAHE = `(()=>{let q=7;Math.random=()=>{q=(q+0x6D2B79F5)|0;let t=Math.imul(q^(q>>>15),1|q);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}})();
-window.WW=__szurf.scene.children.find((m)=>m.userData.gischt);window.weit=(()=>{const m=WW.material.clone(),K=__szurf.camera.constructor,R=__szurf.renderer;m.uniforms=WW.material.uniforms;m.alphaToCoverage=false;m.fragmentShader=m.fragmentShader.replace(/gl_FragColor = [\\s\\S]*$/,'gl_FragColor = vec4(floor(dist) / 255., fract(dist), 0., 1.); }');
+const FEST = `(()=>{let q=7;window.wuerfel=()=>{q=7};Math.random=()=>{q=(q+0x6D2B79F5)|0;let t=Math.imul(q^(q>>>15),1|q);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296};const r=requestAnimationFrame.bind(window);window.requestAnimationFrame=(f)=>f.name==='frame'?1:r(f)})();`;      // auch im Menü läuft nichts los, bevor es gebraucht wird
+const NAHE = `window.frisch=(sek)=>{wuerfel();S.spray.leeren();S.spray.carry={};S.spray.i=0;S.restart('ride',3);S.run(sek,P)};window.WW=__szurf.scene.children.find((m)=>m.userData.gischt);window.weit=(()=>{const m=WW.material.clone(),K=__szurf.camera.constructor,R=__szurf.renderer;m.uniforms=WW.material.uniforms;m.alphaToCoverage=false;m.fragmentShader=m.fragmentShader.replace(/gl_FragColor = [\\s\\S]*$/,'gl_FragColor = vec4(floor(dist) / 255., fract(dist), 0., 1.); }');
   return()=>{const alt=WW.material,g=R.getContext(),h=__szurf.scene.children.map((o)=>[o,o.visible]);for(const[o]of h)o.visible=o===WW;WW.material=m;const c=R.getClearColor({set(){return this},copy(){return this}});R.setClearColor(0,1);R.render(__szurf.scene,__szurf.camera);const p=new Uint8Array(4);g.readPixels(g.drawingBufferWidth>>1,g.drawingBufferHeight>>1,1,1,g.RGBA,g.UNSIGNED_BYTE,p);WW.material=alt;for(const[o,v]of h)o.visible=v;return p[0]+p[1]/255}})();
 window.nahe=(d,dz=5,y=1.25,hoch=.95)=>{const a=[15,y,dz-1],b=[4,hoch,dz];frei(a,b);const w=weit(),l=Math.hypot(b[0]-a[0],b[1]-a[1],1),k=(w-d)/l;frei(a.map((v,i)=>v+(b[i]-v)*k),b.map((v,i)=>v+(b[i]-a[i])*k),70);return+w.toFixed(2)};`;
-await chrome(async ({ ev, bild, seite }) => {
+await chrome(async ({ ev, bild, seite, cmd }) => {
+  if (art === 'schaum') await cmd('Page.addScriptToEvaluateOnNewDocument', { source: FEST });
   await seite(`${SPIEL}?fenster=1&skala=1&${q}`); await ev(FREI + AUS + `window.S=__szurf;window.P=(s)=>S.pilot.read(s,1/60);S.restart('ride',3);S.run(${art === 'fahrt' ? 3 : 6},P)`);
   const foto = async (n, gr = 0.5) => { await bild(`${ziel}_${n}.jpg`, gr); console.log(`${ziel}_${n}.jpg`); }, los = (n) => ev(`S.restart('ride',${n});S.run(2,P)`);
   if (art === 'welle') for (const [n, [a, b]] of Object.entries(SICHT)) { if (only && !only.split(',').includes(n)) continue; await ev(`frei(${JSON.stringify(a)},${JSON.stringify(b)})`); await foto(n); }
@@ -41,12 +42,12 @@ await chrome(async ({ ev, bild, seite }) => {
   }
   if (art === 'schaum') {
     const will = (n) => !only || only.split(',').includes(n), folge = async (n, stell, schritt = `S.run(1/30,P)`) => { for (let i = 0; i < 3; i++) { if (i) await ev(schritt); if (stell) await ev(stell); await foto(`${n}_${i}`); } };
-    await ev(NAHE + `S.spray.leeren();S.restart('ride',3);S.run(6,P)`);
-    for (const d of [1, 2, 4, 8, 12]) if (will('d' + d)) await folge('d' + d, `nahe(${d})`);
-    if (will('tief')) await folge('tief', `nahe(1.5,7,.45,.6)`); if (will('tube')) await folge('tube', `frei([2.2,1.3,-1],[2.6,1.2,9],75)`);
-    if (will('schulter')) { await ev(`S.restart('ride',3);S.run(4,P)`); await ev(`S.run(1.1,()=>({steer:0,back:true,crouch:false}))`); await folge('schulter', '', `S.run(1/30,()=>({steer:0,back:true,crouch:false}))`); }
+    await ev(NAHE);
+    for (const d of [1, 2, 4, 8, 12]) if (will('d' + d)) { await ev('frisch(6)'); await folge('d' + d, `nahe(${d})`); }
+    if (will('tief')) { await ev('frisch(6)'); await folge('tief', `nahe(1.5,7,.45,.6)`); } if (will('tube')) { await ev('frisch(6)'); await folge('tube', `frei([2.2,1.3,-1],[2.6,1.2,9],75)`); }
+    if (will('schulter')) { await ev(`frisch(4);S.run(1.1,()=>({steer:0,back:true,crouch:false}))`); await folge('schulter', '', `S.run(1/30,()=>({steer:0,back:true,crouch:false}))`); }
     if (will('liegen')) {      // im Wasser liegen und aufs Meer schauen, bis die Walze da ist
-      await ev(`S.restart('paddeln',2);window.L=S.lauf;window.still=()=>({a:false,d:false,sitz:false,tauch:false,auf:false});S.run(.5,P,null,still);{const p=L.paddler,z=S.wave.zBreak+9;p.setzen(z,0);p.setzen(z,(L.lineup.eAt(p.x+1,z)-L.lineup.eAt(p.x,z))*(24-p.x))}`);
+      await ev(`frisch(.1);S.restart('paddeln',2);window.L=S.lauf;window.still=()=>({a:false,d:false,sitz:false,tauch:false,auf:false});S.run(.5,P,null,still);{const p=L.paddler,z=S.wave.zBreak+9;p.setzen(z,0);p.setzen(z,(L.lineup.eAt(p.x+1,z)-L.lineup.eAt(p.x,z))*(24-p.x))}`);
       for (const x of [6, 4, 2.5, 1.2]) { await ev(`(()=>{for(let i=0;i<900;i++){S.run(1/60,P,null,still);const d=weit();if(d>0&&d<${x})break}S.run(1/60,P,null,still)})()`); await foto(`liegen_${x}`); }
     }
   }
