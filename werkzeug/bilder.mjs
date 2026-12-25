@@ -4,8 +4,8 @@
 //   tube      aus der Tube nach vorn und zurück
 //   paddel    ein Kreislauf im Wasser: warten, anpaddeln, aufstehen, Rückweg, Duckdive, dazu je ein Bild vor und nach dem Wechsel der Bezugswelle
 //   uebergang Stellen, an denen zwei Sektionen ineinander übergehen
-//   linse     Wasser auf der Linse: sturz, duck, kabbel und tube (Sturz in der Tube). Je ein Bild unter Wasser, dann so viele Sekunden nach dem Auftauchen, wie im Namen steht.
-//             Ansichten wählen aus, dazu "aus" für dieselben Bilder ohne Wasser und "folge" für zwölf Bilder im Abstand von 0,1 s, beginnend beim Auftauchen
+//   linse     Wasser auf der Linse: sturz, duck, kabbel. Je ein Bild unter Wasser, dann so viele Sekunden nach dem Auftauchen, wie im Namen steht.
+//             Ansichten wählen aus, dazu "aus" für dieselben Bilder ohne Wasser und "folge" für zwölf Bilder im Abstand von 0,1 s, beginnend beim Auftauchen. GROSS=1 davor: volle Größe
 // Beispiel: node werkzeug/bilder.mjs welle bild "nur=weich" vorn,nah     (nur=hohl|steil|zu|weich hält eine Sektion fest)
 import { chrome, FREI, SPIEL } from './chrome.mjs';
 const [, , art = 'welle', ziel = 'bild', q = '', only = ''] = process.argv, AUS = `document.querySelectorAll('#hud,#tip,#end').forEach((e) => (e.style.display = 'none'));`;
