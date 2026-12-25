@@ -180,7 +180,7 @@ export class Surfer {
     const grip = lerp(aMax * 1.25 + 4, Math.min(aMax * 1.25 + 4, holdAt(T, w) * T.slide), loose);   // abgerissen hält das Heck nur noch einen Rest
     this.side = clamp(-wr * Math.max(wf, 1) / T.sideL, -grip, grip);
     const n = Math.max(this.load, 0);
-    const slow = 1.6 * Math.exp(-((w / T.slowV) ** 2));                   // unter Gleittempo säuft das Board ab
+    const slow = (T.saeuft ?? 1.6) * Math.exp(-((w / T.slowV) ** 2));                   // unter Gleittempo säuft das Board ab
     let D = T.drag * dragRatio(T, w) * w * w * lerp(1, TUNE.crouchDrag, duck)
       + T.turnDrag * (this.side * this.side) / Math.max(w * w, 75) + slow
       + T.stall * this.weight * lerp((1 - 0.85 * Math.min(1, Math.abs(this.lean) * 1.6)) * smooth(4.5, 7.5, wn), TUNE.stall * lerp(smooth(...TUNE.stallW, wn), smooth(...TUNE.stallB, wn), (L.bremse ?? 0) * draussen * smooth(...TUNE.stallH, hf)), hart) * Math.max(lerp(1, smooth(1.0, -2.0, sn), this.dir > 0 ? 1 : 0), zuLang)      // im S-Turn bremst es kaum, beim Stallen auch mit A und D voll

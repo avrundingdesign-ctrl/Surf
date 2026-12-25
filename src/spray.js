@@ -105,14 +105,14 @@ export class Spray {
         this.add(q(0), q(1), q(2), vv(0), vv(1), vv(2), 0.03 + R() * 0.11, 0.55, 0.3 + R() * 0.5, 2.2);
       });
     }
-    const { p, v, a, k, out, look, ruht } = this, [mx, mz] = wi.stark || !wi.ruhig ? wi.mehr : [0, 0], zug = dt * 1.4;      // Wind nimmt die Tropfen mit, gerechnet als Unterschied zum gewohnten Wind
+    const { p, v, a, k, out, look, ruht } = this, [wx, wz] = wi.stark || !wi.ruhig ? wi.mehr : [0, 0], zug = dt * 1.4;      // Wind nimmt die Tropfen mit, gerechnet als Unterschied zum gewohnten Wind
     for (let i = 0; i < this.max; i++) {
       const i3 = i * 3, i4 = i * 4;
       if (a[i4 + 3] <= 0) { look[i3 + 1] = 0; continue; }
       a[i4 + 2] += dt; const t = a[i4 + 2] / a[i4 + 3];
       if (t >= 1) { a[i4 + 3] = 0; look[i3 + 1] = 0; continue; }
       const drag = Math.exp(-dt * 0.9);
-      v[i3] = ruht[i] + (v[i3] - ruht[i]) * drag + mx * zug; v[i3 + 1] = v[i3 + 1] * drag - WAVE.g * dt * 0.85; v[i3 + 2] = v[i3 + 2] * drag + mz * zug;
+      v[i3] = ruht[i] + (v[i3] - ruht[i]) * drag + wx * zug; v[i3 + 1] = v[i3 + 1] * drag - WAVE.g * dt * 0.85; v[i3 + 2] = v[i3 + 2] * drag + wz * zug;
       p[i3] += v[i3] * dt; p[i3 + 1] += v[i3 + 1] * dt; p[i3 + 2] += v[i3 + 2] * dt;
       out[i3] = p[i3]; out[i3 + 1] = p[i3 + 1]; out[i3 + 2] = p[i3 + 2] - oz;
       look[i3] = k[i3] * (1 + k[i3 + 2] * t); look[i3 + 1] = k[i3 + 1] * Math.min(1, t * 12) * (1 - t) ** 1.3;

@@ -6,15 +6,15 @@
 // Rechnung kennt keine Lippe. Die Form ist die der Übungswelle, im gleichen Verhältnis vergrößert.
 import { TYPES, TYPE, tempoZu } from './profile.js';
 
-// Vorn steil zum Hineinfallen, in der Mitte hohl, am Ende weich. Anteil der Strecke, ab dem die Art gilt
-const ARTEN = [[0, 'steil'], [0.30, 'hohl'], [0.72, 'steil']];
+// Vorn steil zum Hineinfallen. Danach hohl, wo sie schnell bricht (k klein): Dort holt die Lippe einen ein. Wo sie langsam bricht, liefe sie nie über einen hinweg
+const HOHL = 0.70;
 const MIN = 26;                                                    // kürzer darf eine Sektion nicht sein, sonst liegen zwei Übergänge ineinander, m
 
 export const WAENDE = [12, 15, 20];
 // Ergänzt je Swell die Sektionen. H ist hier die Wandhöhe selbst, nicht die Wellenhöhe wie an den Riffen
 export function sektionen(swell) {
-  const { laenge, hoehe_wand: H } = swell, n = Math.max(3, Math.min(5, Math.floor(laenge / Math.max(MIN, 7 * Math.sqrt(swell.wand))))), hoch = (z) => { const g = Math.min(Math.max(z / 10, 0), H.length - 1.001), i = Math.floor(g); return H[i] + (H[i + 1] - H[i]) * (g - i); };
-  return Array.from({ length: n }, (_, i) => { const von = Math.round(laenge * i / n), bis = i === n - 1 ? laenge : Math.round(laenge * (i + 1) / n), mitte = (i + 0.5) / n; return { art: ARTEN.findLast(([ab]) => mitte >= ab)[1], von, bis, H: Math.round(hoch(von * 0.7 + bis * 0.3) * 10) / 10, gross: true }; });
+  const { laenge, hoehe_wand: H, k, netz = 2 } = swell, mittelK = (von, bis) => { const t = k.slice(Math.round(von / netz), Math.round(bis / netz) + 1); return t.reduce((a, b) => a + b, 0) / t.length; }, n = Math.max(3, Math.min(5, Math.floor(laenge / Math.max(MIN, 7 * Math.sqrt(swell.wand))))), hoch = (z) => { const g = Math.min(Math.max(z / 10, 0), H.length - 1.001), i = Math.floor(g); return H[i] + (H[i + 1] - H[i]) * (g - i); };
+  return Array.from({ length: n }, (_, i) => { const von = Math.round(laenge * i / n), bis = i === n - 1 ? laenge : Math.round(laenge * (i + 1) / n); return { art: i && mittelK(von, bis) < HOHL && !(i === n - 1 && n > 4) ? 'hohl' : 'steil', von, bis, H: Math.round(hoch(von * 0.7 + bis * 0.3) * 10) / 10, gross: true }; });
 }
 export function vorbereiten(daten) { for (const s of daten.swells) s.teile = sektionen(s); return daten; }
 
@@ -26,3 +26,31 @@ export function grosserTyp(t) {
 export function grossesTempo(swell, typen) {
   const T = swell.teile, mittel = T.reduce((a, t, i) => a + typen[i].H * (t.bis - t.von), 0) / swell.laenge; return tempoZu((mittel + Math.max(...T.map((t) => t.H))) / 2);
 }
+
+// --- Küste ---
+// Jedes Bild kommt unter seinem Namen bei createNazareLand (nazareland.js) an. Ein neues braucht hier nur eine Zeile
+export const BILDER = {
+  fels: 'nazare-fels.webp',
+  fort: 'nazare-fort.webp',
+  boden: 'nazare-boden.webp',
+};
+// hole: Funktion (Dateiname) -> Promise<ArrayBuffer>, aus laden.js. Geladen wird erst, wenn der Spot gewählt ist
+export async function ladeKueste(hole, shared, aniso = 4) {
+  const [THREE, { createNazareLand, leseNazare }, bin, ...roh] = await Promise.all([import('three'), import('./nazareland.js'), hole('nazare-land.bin'), ...Object.values(BILDER).map((d) => hole(d))]);
+  const bilder = Object.fromEntries(await Promise.all(Object.keys(BILDER).map(async (name, i) => {
+    const b = await createImageBitmap(new Blob([roh[i]], { type: 'image/webp' }), { imageOrientation: 'flipY', colorSpaceConversion: 'none' }), t = new THREE.Texture(b);
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return [name, t];
+  })));
+  return createNazareLand(leseNazare(bin), bilder, shared);
+}
+
+// Lage der Küste zur Welle, wenn der Surfer bei z ist. Sie steht dort, wo die Rechnung den Bruch an dieser Stelle hat (ort), dazu kommt der Weg, den die
+// Welle bis dahin noch vor sich hat (s): Draußen am Seil ist die Klippe also weiter weg und kommt näher
+const RAD = Math.PI / 180;
+export function lage(wave, z) {
+  const S = wave.swell, zc = Math.min(0, Math.max(wave.ende, z)), w = (wave.lauf(zc) - 90) * RAD, [e, n] = wave.ort(zc), c = Math.cos(w), q = Math.sin(w), vor = -S.c * wave.sVon(zc, false) / 5.2;
+  return { w, c, q, x: vor - (e * c - n * q), z: zc + e * q + n * c };
+}
+export function stelleKueste(gruppe, wave, z, oz) { const l = lage(wave, z); gruppe.rotation.y = l.w; gruppe.position.set(l.x, -wave.swell.stand, l.z - oz); return l; }
+// Ein Punkt der Karte (Ost, Nord in m ab dem Leuchtturm, Höhe) im Bezugssystem der Welle
+export const vonKarte = (l, [e, n], h) => [l.x + e * l.c - n * l.q, h, l.z - e * l.q - n * l.c];

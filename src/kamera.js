@@ -23,6 +23,12 @@ export const KAMERAS = {
   augen: { name: 'Deine Augen' },
 };
 export const REIHE = ['regie', ...Object.keys(KAMERAS)];
+const SCHNITT = ['strand', 'verfolger', 'wasser', 'drohne'];
+// Nazaré: Statt vom Strand schaut man von der Klippe. bild(art, q) sagt, wo sie steht und wohin sie schaut. Sie steht fest an Land und wird darum nicht geglättet
+export function mitKlippe(bild) {
+  for (const [id, name] of [['klippe', 'Von der Klippe'], ['tele', 'Tele von der Klippe']]) KAMERAS[id] = { name, land: true, bild: ({ q }) => bild(id, q) };
+  REIHE.splice(REIHE.indexOf('strand'), 1, 'klippe', 'tele'); SCHNITT.splice(0, 4, 'klippe', 'verfolger', 'tele', 'wasser', 'drohne');
+}
 
 // Passt die Kamera 2,3 m hinter ihm noch in die Tube?
 function platz(g, W) { const z = g.z + 2.3, s = W.sAt(z), mx = W.mixAt(z), x = g.p[0] + 0.5, d = W.ceiling(x, s, mx); return d < 9 && d > g.p[1] + 1.4 && W.whiteAt(s, x, W.P.uFace, mx) < 0.3; }
@@ -38,7 +44,7 @@ export class Regie {
       if (e.type === 'tube' && e.dur > 0.9) fest.push({ von: e.bei - e.dur - 0.3, bis: e.bei + 0.4, kamera: 'nase' });
       if (e.type === 'air') fest.push({ von: e.bei - e.dur - 1.3, bis: e.bei + 0.9, kamera: 'wasser', langsam: [e.bei - e.dur - 0.05, e.bei + 0.1] });
     }
-    const plan = [], reihe = ['strand', 'verfolger', 'wasser', 'drohne'], dazu = (c) => { const v = plan.at(-1); if (v && (c.von - v.von < 1.6 || v.kamera === c.kamera)) { if (v.fest && !c.fest) return; if (c.fest || v.kamera === c.kamera) { Object.assign(v, { ...c, von: v.von }); } return; } plan.push(c); };
+    const plan = [], reihe = SCHNITT, dazu = (c) => { const v = plan.at(-1); if (v && (c.von - v.von < 1.6 || v.kamera === c.kamera)) { if (v.fest && !c.fest) return; if (c.fest || v.kamera === c.kamera) { Object.assign(v, { ...c, von: v.von }); } return; } plan.push(c); };
     let t = 0, n = 0; const fuelle = (bis) => { while (t < bis - 2.2) { const d = n ? 6 : 4.2; dazu({ von: t, kamera: reihe[n++ % reihe.length] }); t += bis - t < d + 2.2 ? bis - t : d; } };
     for (const f of fest.sort((a, b) => a.von - b.von)) { const von = Math.max(f.von, t); if (f.bis - von < 1.2) continue; fuelle(von); dazu({ von, kamera: f.kamera, langsam: f.langsam, fest: true }); t = f.bis; }
     fuelle(T); if (!plan.length) plan.push({ von: 0, kamera: 'wasser' }); plan[0].von = 0; return (this.plan = plan);
@@ -53,7 +59,7 @@ export class Regie {
     const l = Math.hypot(...g.v) || 1, r = g.v.map((x) => x / l), rohr = (g.inTube || (g.roof < 6 * wave.L && g.f.s > -2)) && platz(g, wave) ? 1 : 0, seite = rohr || g.air ? 0 : smooth(-8.5 * wave.Z, -4.5 * wave.Z, g.f.s), erst = !this.q;
     if (erst) { this.q = [...g.p]; this.qV = [0, 0, 0]; this.r = r; this.rohr = rohr; this.seite = seite; }
     else { const w = 11; for (let i = 0; i < 3; i++) { this.qV[i] += ((g.p[i] - this.q[i]) * w * w - 2 * w * (this.qV[i] - g.v[i])) * dt; this.q[i] += this.qV[i] * dt; } const k = 1 - Math.exp(-dt / 0.45); this.r = this.r.map((x, i) => x + (r[i] - x) * k); this.rohr += (rohr - this.rohr) * (1 - Math.exp(-dt / 0.35)); this.seite += (seite - this.seite) * (1 - Math.exp(-dt / 0.4)); }
-    const b = K.bild({ q: this.q, r: this.r, roh: g, rohr: this.rohr, seite: this.seite, L: wave.L }), k = erst ? 1 : 1 - Math.exp(-dt / (K.fest ? 0.05 : 0.16));
+    const b = K.bild({ q: this.q, r: this.r, roh: g, rohr: this.rohr, seite: this.seite, L: wave.L }), k = erst || K.land ? 1 : 1 - Math.exp(-dt / (K.fest ? 0.05 : 0.16));
     // geglättet wird der Abstand zum Surfer, nicht der Ort, sonst hinge die Kamera bei Tempo hinterher
     const rel = (a) => a.map((x, i) => x - this.q[i]), o = rel(b.ort), z = rel(b.ziel); if (k === 1) { this.o = o; this.z = z; this.fov = b.fov; } else { this.o = this.o.map((x, i) => x + (o[i] - x) * k); this.z = this.z.map((x, i) => x + (z[i] - x) * k); this.fov += (b.fov - this.fov) * k; }
     const ort = plus(this.q, this.o), ziel = plus(this.q, this.z); ort[1] = Math.max(ort[1], 0.55);

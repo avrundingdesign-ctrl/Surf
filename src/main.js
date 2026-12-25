@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Wave, SEC_N } from './wave.js';
-import { RIESIG, buildProfile, hoeher, massstab, readSim, tempoZu } from './profile.js';
+import { RIESIG, buildProfile, hoeher, readSim, tempoZu } from './profile.js';
 import { Surfer } from './surfer.js';
 import { Autopilot, PaddelPilot } from './autopilot.js';
 import { Ablauf } from './ablauf.js';
@@ -21,11 +21,12 @@ import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
 import { clamp, TYPES, WAVE } from './profile.js';
-import { ladeSpot, sonneZurWelle, spotHoehe, spotMenue, wellentempo } from './spot.js';
+import { ladeSpot, masse, sonneZurWelle, spotHoehe, spotMenue, wellentempo } from './spot.js';
 import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
 import { WindMenu, windWunsch } from './windmenu.js'; import { RiesenMenu } from './riesenmenu.js';
 import { ladeFigur } from './figur.js'; import { Eintauchen } from './eintauchen.js';
+import { Schlepp } from './schlepp.js'; import { NazareSpiel } from './nazarespiel.js';
 import { Linse } from './linse.js';
 import { Wertung, Rekorde, fahrt, liste, punkteVon, wort } from './wertung.js';
 import { Lernen } from './lernen.js';
@@ -57,11 +58,13 @@ const shared = {
   uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uUnter: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
   uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uBrett: { value: new THREE.Vector2(1, 1) },      // Länge und Breite des Bretts, gemessen am Shortboard
+  uMass: { value: new THREE.Vector4(wave.ml, wave.mz, wave.kanalBreit, spot?.gross ? 0.0004 : 0.0013) }, uAnfang: { value: 1e6 },      // Maßstab sehr großer Wellen (Nazaré): Längen, Zeiten, Breite des Kanals, dazu die Dichte des Dunstes
   uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, ...windUniforms(wave.wind),
 };
 const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
-const land = spot && createLand(spot.land, shared, spot.ort); if (land) scene.add(land);
+const gross = spot?.gross ? await NazareSpiel.lade(shared, scene, wave, Math.max(aniso, 4)) : null;      // sehr große Wellen: Jetski statt Paddeln, eigene Küste, Kamera auf der Klippe
+const land = spot?.land && createLand(spot.land, shared, spot.ort); if (land) scene.add(land);
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
 const rig = new Rig(camera, board); rig.maus = input.maus;
 // Der Körper des Surfers. ?figur=aus lässt ihn weg, ohne die Datei läuft das Spiel wie früher
@@ -82,8 +85,8 @@ const wind = wave.wind, formWert = () => `${wind.ablandig.toFixed(2)} ${wind.auf
 function neueForm() {
   if (formWert() === formNun) return; formNun = formWert(); const plus = riesig ? RIESIG : 0, typen = spot ? spot.typen(wind, plus) : TYPES.map((T) => wind.formen(plus ? hoeher(T) : T));
   WAVE.c = spot ? wellentempo(spot.swell, typen) : plus ? tempoZu(typen.reduce((a, T) => a + T.H, 0) / typen.length) : 8;      // zuerst das Tempo, die Tabelle rechnet damit
-  const P = buildProfile({ sim: plus ? null : sim, typen, L: plus ? massstab() : 1 });
-  wave.form(P); water.userData.tabelle(P); schaum?.userData.formen(typen); nachForm();
+  const P = buildProfile({ sim: plus ? null : sim, typen, ...masse(spot?.swell, plus) });
+  wave.form(P); shared.uMass.value.set(wave.ml, wave.mz, wave.kanalBreit, shared.uMass.value.w); water.userData.tabelle(P); schaum?.userData.formen(typen); nachForm();
 }
 function windNeu() { fuelleUniforms(shared, wind); clearTimeout(formT); formT = setTimeout(neueForm, 180); }
 const windmenu = new WindMenu(wind, { lauf: spot ? wave.lauf(wave.ende / 2) : null, wunsch: windWunsch(opt), onChange: windNeu }), windPlatz = () => ($('#spot') ? $('#spot').append(windmenu.el) : $('#boards').before(windmenu.el));
@@ -95,13 +98,14 @@ function zeigeRiesig() {
   const plus = riesen.an ? RIESIG : 0, hoch = spot ? spotHoehe(spot.swell, plus) : zahl(Math.max(...TYPES.map((T) => T.H)) + plus); if (spot) $('#spot .hoch').textContent = hoch;
   riesen.sage(t('bis {0} m', hoch) + (plus && spot ? t(', angepasst') : ''), riesen.an !== riesig ? spaeter : !riesig ? '' : spot ? t('{0} m höher als gerechnet. Wo sie bricht, bleibt wie beim gewählten Swell.', RIESIG) : t('Höher, schneller und länger. Eigene Rekorde.'));
 }
+if (gross) { riesen.an = false; riesen.el.hidden = true; }      // größer geht es dort nicht mehr. Die gemerkte Wahl für die anderen Wellen bleibt
 riesig = riesen.an; neueForm(); zeigeRiesig();
 
 // --- Ablauf ---
 // mode: menu, spiel, pause, film (Wiederholung). Was der Surfer gerade tut, steht in lauf.modus (paddeln, ride)
 const LAENGE = 260;                                             // Übungswelle, m
 let mode = 'menu', oz = 0, acc = 0, last = 0, hints = lager.getItem('szurf.hinweise') !== 'aus', external = null, forced = null, forcedW = null, landE = 0, secAt = null, teppich = 0;
-const DT = 1 / 240, lauf = new Ablauf(wave, surfer), inSee = () => lauf.modus === 'paddeln';
+const DT = 1 / 240, lauf = gross ? new Schlepp(wave, surfer) : new Ablauf(wave, surfer), inSee = () => lauf.modus === 'paddeln', wartet0 = () => lauf.modus !== 'ride';
 const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), HIER = spot ? opt.get('spot') : 'uebung', ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt', 'closeout'].some((k) => opt.has(k)), online = new Online(lager);
 const stufeId = () => STUFEN_IDS.find((i) => STUFEN[i] === surfer.stufe);
 // Die Schwierigkeit gilt ab dem nächsten Start im Line-up, denn die Welle selbst ändert sich mit. Das Startbild fährt immer leicht
@@ -115,14 +119,14 @@ function restart(m, seed = Math.floor(Math.random() * 1e6)) {
   const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; if (m === 'menu' || stufe !== surfer.stufe || riesen.an !== riesig) { wertung.neu(); wertung.lauf = null; } surfer.setStufe(stufe);
   if (riesen.an !== riesig) { riesig = riesen.an; clearTimeout(formT); neueForm(); zeigeRiesig(); }
   mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo, closeout: m === 'menu' ? null : closeoutFuer(stufe) }); wave.time = Math.random() * 40; secAt = null;
-  m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); linse.neu(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
+  m === 'paddeln' || (gross && m === 'menu') ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); linse.neu(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
   platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') zeigeRekord();
 }
 function stelleBrett(b) { board.set(b); shared.uBrett.value.set(b.length / BOARDS.shortboard.length, b.width / BOARDS.shortboard.width); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
 // Körper ein- und ausblenden: mit dem Knopf oder mit K, die Wahl bleibt gespeichert. Aus kostet er auch keine Rechenzeit
 function koerperAn(an) { figur.userData.zeigen(an); sun.shadow.intensity = an ? 1 : 0; renderer.shadowMap.autoUpdate = an; schalter('#koerper', t('Körper'), an); $('#koerper').hidden = false; lager.setItem('szurf.koerper', an ? 'an' : 'aus'); }
 if (figur) koerperAn(lager.getItem('szurf.koerper') !== 'aus');
-const boards = new BoardMenu($('#boards'), opt.get('brett'), frei, (b) => { lauf.setBoard(b); stelleBrett(b); if (mode === 'menu') restart('menu'); else zeigePause(); });
+const boards = new BoardMenu($('#boards'), gross ? 'tow' : opt.get('brett'), frei, (b) => { lauf.setBoard(b); stelleBrett(b); if (mode === 'menu') restart('menu'); else zeigePause(); });
 lauf.setBoard(boards.board); stelleBrett(boards.board);
 
 // --- Knöpfe und Tasten ---
@@ -168,7 +172,7 @@ Object.assign(input.on, {
   KeyR: () => (mode === 'spiel' || mode === 'pause') && !offen() && restart('paddeln'),
   KeyF: () => vollUm(), KeyL: () => tabelle(!$('#tabelle.on')),
   KeyP: () => offen() ? 0 : (film ? filmAus() : mode === 'spiel' ? pausiere() : weiter()),
-  KeyV: () => { if (offen()) return; if (film) return filmKamera(); if (mode === 'pause' || (mode === 'spiel' && inSee())) return filmAn(wertung.wellen.at(-1)); if (mode === 'spiel') { aussen = !aussen; live.neu(); melde(t(aussen ? 'Von außen' : 'Aus deinen Augen')); } },
+  KeyV: () => { if (offen()) return; if (film) return filmKamera(); if (mode === 'pause' || (mode === 'spiel' && wartet0())) return filmAn(wertung.wellen.at(-1)); if (mode === 'spiel') { if (gross && aussen && live.id === 'tele') { live.neu('verfolger'); melde(t('Von außen')); return; } aussen = !aussen; live.neu(gross ? 'tele' : undefined); melde(t(!aussen ? 'Aus deinen Augen' : gross ? 'Von der Klippe' : 'Von außen')); } },
   KeyH: () => { hinweise(!hints); melde(t(hints ? 'Hinweise an' : 'Hinweise aus')); },
   KeyK: () => { if (!figur) return; koerperAn(!figur.userData.an); melde(t(figur.userData.an ? 'Körper an' : 'Körper aus')); },
   KeyM: () => { if (sound.laut) { vorStumm = sound.laut; ton(0); } else ton(vorStumm); melde(t(sound.laut ? 'Ton an' : 'Ton aus')); },
@@ -205,7 +209,7 @@ function zeigePause() {
 
 // --- Online-Bestenliste ---
 // Beim Laden und in der Tabelle holen wir den Stand. Gibt es die Seite nicht (zu Hause), bleibt alles verborgen
-const ORTE = { uebung: 'Übungswelle', 'saint-leu': 'Saint-Leu', pipeline: 'Pipeline' }, elO = $('#karte .online'), meineLage = () => ({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), wind: wind.kmh, weht: wind.grad, riesig: riesig ? 1 : 0, stufe: stufeId(), brett: boards.id });
+const ORTE = { uebung: 'Übungswelle', 'saint-leu': 'Saint-Leu', pipeline: 'Pipeline', nazare: 'Nazaré' }, elO = $('#karte .online'), meineLage = () => ({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), wind: wind.kmh, weht: wind.grad, riesig: riesig ? 1 : 0, stufe: stufeId(), brett: boards.id });
 const FEHLER = { gesperrt: 'Dein Konto ist für die Bestenliste gesperrt.', 'name-ungueltig': 'Bitte 3 bis 20 Zeichen: Buchstaben, Zahlen, Leerzeichen, Punkt und Bindestrich.', 'name-vergeben': 'Den Namen hat schon jemand. Nimm einen anderen.', 'zu-oft': 'Zu viele Versuche. Warte kurz.' }, NICHT = 'Das konnte nicht gespeichert werden.';
 let letzteOnline = '';
 async function onlineAn() {
@@ -275,7 +279,7 @@ const richtung = new THREE.Vector3(), blick = () => { camera.getWorldDirection(r
 function advance(dt) {
   if (mode === 'pause') return; if (film) return filmen(dt);
   const selbst = mode === 'menu' || opt.has('auto'), taste = input.paddeln(), cmdW = forcedW ?? (selbst || forced ? () => pilotW.read(lauf.paddler, DT) : () => taste);
-  const cmd = inSee() ? null : forced ? forced(surfer) : selbst ? pilot.read(surfer, dt) : input.read(), vorher = lauf.modus;
+  const cmd = inSee() ? null : forced ? forced(surfer) : selbst ? (gross && lauf.vorschlag()) ?? pilot.read(surfer, dt) : input.read(), vorher = lauf.modus;
   acc = Math.min(acc + dt, 0.06);
   while (acc >= DT) { acc -= DT; lauf.step(DT, cmdW, () => (eingabe = cmd ?? input.read())); if (mode === 'spiel') verfolge(); }
   const see = inSee(), wer = lauf.wer; if (lauf.modus !== vorher) { pilot.reset(); pilotW.reset(); if (!see) trail.reset(); }
@@ -289,9 +293,10 @@ function advance(dt) {
 }
 // Der Stand des echten Spiels für darstellen()
 function echt(cmd = null, taste = {}) {
-  const see = inSee(); return { see, wer: lauf.wer, s: surfer, m: lauf.muster, eingabe: see ? taste : cmd ?? input.read(), kamera: aussen && !see && mode !== 'menu' && !external ? () => live.stelle(camera, surfer, wave, dtBild, oz) : null };
+  const see = inSee(), klippe = gross && !external && (mode === 'menu' || lauf.vonKlippe); if (klippe !== vonKlippe) { vonKlippe = klippe; live.neu(klippe ? (mode === 'menu' ? 'klippe' : 'tele') : gross ? 'tele' : undefined); }
+  return { see, wer: lauf.wer, s: surfer, m: lauf.muster, eingabe: see ? taste : cmd ?? input.read(), kamera: klippe || (aussen && !wartet0() && mode !== 'menu' && !external) ? () => live.stelle(camera, surfer, wave, dtBild, oz) : null };
 }
-let dtBild = 0, vonAussen = false;
+let dtBild = 0, vonAussen = false, vonKlippe = null;
 // Bringt alles, was man sieht, auf den Stand von Welle und Surfer. Das echte Spiel und die Wiederholung benutzen dieselbe Funktion
 //   see: im Wasser, wer: Surfer oder Paddler, s: der Surfer, m: Versatz des Musters [x, z], eingabe: Tasten, kamera: stellt die Kamera von außen, false = doch aus den eigenen Augen
 function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
@@ -300,18 +305,19 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   // Das Muster von Schaum und Riffeln klebt am Wasser, auch wenn die Bezugswelle wechselt oder der Weg gerafft wird
   const e = see ? lauf.paddler.e : wer.p[0]; landE = landE === null ? e : landE + (e - landE) * (1 - Math.exp(-dt / 1.5));
   if (see) rig.paddeln(dt, lauf.paddler, eingabe, oz, wave.time, m); else rig.update(dt, s, eingabe, oz, wave.time, external, m);
+  gross?.stelle(dt, { lauf, rig, wer, oz, film, spray });
   const draussen = !!kamera?.(); if (draussen || vonAussen) punkte(draussen ? camera.fov : 78); vonAussen = draussen;
   if (figur) { figur.userData.kopf(!!external || draussen); figur.userData.update(dt, see, s, lauf.paddler, rig, wave.time); const e = board.matrix.elements; sun.target.position.set(e[12], e[13] + 0.6, e[14]); sun.position.copy(SUN).multiplyScalar(5).add(sun.target.position); }
   nass.update(dt, figur && see && figur.visible ? figur.userData.koerper : null, rig, m, oz);
   spray.update(dt, wer, oz); trail.update(dt, wer, oz);
-  shared.uT.value = wave.time; shared.uXt.value = m[0]; shared.uOz.value = oz + m[1]; shared.uProg.value = wave.prog; shared.uEnde.value = Math.max(wave.ende, -1e6) - oz; shared.uCoastZ.value = wer.z; if (schaum) schaum.userData.mz = m[1];
+  shared.uT.value = wave.time; shared.uXt.value = m[0]; shared.uOz.value = oz + m[1]; shared.uProg.value = wave.prog; shared.uEnde.value = Math.max(wave.ende, -1e6) - oz; shared.uAnfang.value = Math.min(wave.anfang, 1e6) - oz; shared.uCoastZ.value = wer.z; if (schaum) schaum.userData.mz = m[1];
   if (land) stelleLand(land, spot.land, wave, wer.z, oz, wer.p[0] - landE);
   if (secAt !== oz) { secAt = oz; water.userData.sektionen(wave, oz); } water.userData.welle(wave.zu);
   shared.uBoard.value.set(wer.p[0], wer.p[1], wer.p[2] - oz); shared.uBoardH.value.fromArray(wer.h);
   water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.sAt(wer.z), wave.typeAt(wer.z));
   shared.uUnter.value = see ? rig.unter : 0;
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
-  water.material.uniforms.uGridZ.value = camera.position.z; schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : []);
+  water.material.uniforms.uGridZ.value = camera.position.z; schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : []); gross?.schnitt(!film && mode !== 'pause', lauf);
   $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : 0;
 }
 
@@ -323,12 +329,12 @@ let shown = 0, tipT = 0, meldeT = 0;                             // meldeT: so l
 function zeige(tip, dt, fertig = false) { if ((meldeT -= dt) > 0) return; tip = beschrifte(fertig ? tip : t(tip)); tipT = tip ? 0.5 : tipT - dt; if (tip && elT.innerHTML !== tip) elT.innerHTML = tip; elT.classList.toggle('on', tipT > 0); }
 function hud(cmd, dt) {
   if (mode !== 'spiel') return;
-  $('#hud').classList.toggle('see', inSee()); karteT -= dt; $('#karte').classList.toggle('on', karteT > 0 && inSee()); $('#stand').classList.toggle('on', karteT <= 0 && inSee()); if (inSee()) return hudSee(dt);
+  $('#hud').classList.toggle('see', inSee()); karteT -= dt; $('#karte').classList.toggle('on', karteT > 0 && wartet0()); $('#stand').classList.toggle('on', karteT <= 0 && wartet0()); if (inSee()) return hudSee(dt);
   // Tempo im Wasser, nicht über Grund: allein die Welle trägt einen mit 29 km/h, da sähe man vom Bremsen kaum etwas
-  const s = surfer; shown += (s.w * 3.6 - shown) * (1 - Math.exp(-dt * 8)); elS.textContent = Math.round(shown);
+  const s = surfer; shown += ((gross ? s.kmh : s.w * 3.6) - shown) * (1 - Math.exp(-dt * 8)); elS.textContent = Math.round(shown);
   elG.style.opacity = clamp(1.3 - s.pumpAge); if (s.pumpAge < 0.05) elG.textContent = `+${(s.lastPump * 3.6).toFixed(1)}`;
   const nah = s.f.s / wave.Z; elI.style.left = clamp((3 - nah) / 36) * 100 + '%';
-  let tip = '', fertig = false;
+  let tip = '', fertig = false; if (gross && wartet0()) { elN.textContent = ''; return zeige(gross.hinweis(lauf, hints), dt); }
   const next = wave.ahead(s.z), hier = wave.idAt(s.z), schluss = wave.machtZu(s.z), drin = schluss || hier === 'hohl' || hier === 'zu', id = schluss || (!drin && next?.closeout) ? 'closeout' : drin ? hier : next?.id, dist = drin ? 0 : next?.dist ?? 99;
   const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : id === 'closeout' ? 'Closeout' : '';
   elN.textContent = what && dist < (what === 'Closeout' ? 60 : 40) ? (dist < 1 ? t(what) : t('{0} in {1} m', t(what), Math.round(dist))) : ''; elN.classList.toggle('hot', !!what && dist < (what === 'Closeout' ? 20 : 9));

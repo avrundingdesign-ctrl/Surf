@@ -129,9 +129,16 @@ const WAHL = [['hoehe', 'Swell', (v) => komma(v) + ' m'], ['richtung', 'Richtung
 
 export async function ladeSpot(opt) {
   const ort = SPOTS[opt.get('spot')]; if (!ort) return null;
-  const roh = brauche, [daten, land, formen] = await Promise.all([roh(ort.datei + '.json').then((b) => JSON.parse(alsText(b))), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
+  const roh = brauche; if (ort.gross) return ladeGross(ort, opt);
+  const [daten, land, formen] = await Promise.all([roh(ort.datei + '.json').then((b) => JSON.parse(alsText(b))), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
   for (const [k] of WAHL) if (opt.has(k) && Number.isFinite(+opt.get(k))) wunsch[k] = +opt.get(k);
   const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind, plus) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind, plus, ort.closeout), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung, closeout: ort.closeout }) };
+}
+
+// Nazaré: keine Riffform, die Küste lädt main.js selbst (ladeKueste). ?wand=12|15|20 wählt die Welle
+async function ladeGross(ort, opt) {
+  const daten = vorbereiten(JSON.parse(alsText(await brauche(ort.datei + '.json')))), wunsch = opt.has('wand') && Number.isFinite(+opt.get('wand')) ? +opt.get('wand') : ort.vorgabe.wand, swell = daten.swells.reduce((a, b) => (Math.abs(b.wand - wunsch) < Math.abs(a.wand - wunsch) ? b : a));
+  return { ort, daten, swell, gross: true, typen: (wind) => typenFuer(swell, null, null, wind), wave: baueSpot(swell) };
 }
 
 // Richtung zur Sonne im Bezugssystem der Welle (x zum Strand, gefahren wird nach -z), aus ihrem Stand am Himmel und der Laufrichtung der Welle
@@ -145,6 +152,13 @@ export const spotHoehe = (swell, plus = 0) => komma(Math.max(...swell.teile.map(
 export function spotMenue({ ort, daten, swell, land }, vor) {
   const box = document.createElement('div'), zu = (k, v) => { const q = new URLSearchParams(location.search); for (const [n] of WAHL) q.set(n, n === k ? v : swell[n]); return '?' + q; };
   box.id = 'spot'; box.addEventListener('click', (e) => e.stopPropagation());
+  if (ort.gross) {                                                 // Nazaré: drei Wellen statt vier Reglern
+    const zuWand = (v) => { const q = new URLSearchParams(location.search); q.set('wand', v); return '?' + q; };
+    box.innerHTML = `<p><b>${t(ort.name)}.</b> ${t('{0} m {1}, die Wand ist bis {2} m hoch.', swell.laenge, t(ort.weg), `<span class="hoch">${spotHoehe(swell)}</span>`)}</p>`
+      + `<div><span>${t('Welle')}</span>${daten.swells.map((s) => `<a href="${zuWand(s.wand)}"${s === swell ? ' class="an"' : ''}>${komma(s.wand)} m</a>`).join('')}</div>`
+      + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
+    vor.before(box); return;
+  }
   box.innerHTML = `<p><b>${t(ort.name)}.</b> ${t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), `<span class="hoch">${spotHoehe(swell)}</span>`)}</p>`
     + WAHL.map(([k, name, wort]) => `<div><span>${t(name)}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ? t(ort.wort[k][v]) : wort(v)}</a>`).join('')}</div>`).join('')
     + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;

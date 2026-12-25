@@ -1,6 +1,6 @@
 // Auswahl im Startmenü. Bretter: Umriss maßstäblich, Maße und vier Eigenschaften aus den Fahrwerten. Darüber die Schwierigkeit.
 // Bringt sein CSS selbst mit, in index.html stehen nur <div id="stufen"> und <div id="boards">.
-import { BOARDS, BOARD_IDS, farbrand, rideValues, shape, traits } from './boards.js';
+import { BOARDS, BOARD_IDS, TOW, farbrand, rideValues, shape, traits } from './boards.js';
 import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { t } from './sprache.js';
 
@@ -46,6 +46,10 @@ export class BoardMenu {
     let saved = null; try { saved = localStorage.getItem('szurf.brett'); } catch { /* gesperrter Speicher: dann eben ohne */ }
     this.id = [wanted, saved, BOARD_IDS[0]].find((i) => BOARDS[i]);
     document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+    // Nazaré: Dort gibt es nur das Tow-Brett, statt der Karten steht eine Zeile. Die gemerkte Wahl für die anderen Wellen bleibt
+    if (wanted === 'tow') {
+      const b = this.nur = TOW; this.id = 'tow'; el.style.display = 'block'; el.style.maxWidth = '40em'; el.innerHTML = `<b style="display:inline">${t(b.name)}</b> <small style="display:inline;white-space:normal">${feet(b.length)}" × ${inch(b.width)} × ${inch(b.thick)}, ${b.mass} kg. ${t(b.text)}</small>`; el.addEventListener('click', (e) => e.stopPropagation()); return;
+    }
     const max = Math.max(...BOARD_IDS.map((i) => BOARDS[i].length));
     el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', t('Brett'));
     this.cards = BOARD_IDS.map((id, n) => {
@@ -63,7 +67,7 @@ export class BoardMenu {
     });
     this.show();
   }
-  get board() { return BOARDS[this.id]; }
+  get board() { return this.nur ?? BOARDS[this.id]; }
   pick(id) {
     if (id === this.id) return;
     this.id = id; try { localStorage.setItem('szurf.brett', id); } catch { /* siehe oben */ }
@@ -75,7 +79,7 @@ export class BoardMenu {
     this.info.innerHTML = `<p>${t(this.board.text)}</p>` + Object.entries(werte).map(([k, v]) => `<div>${t(k)}<i style="--v:${Math.round(v * 100)}%"></i></div>`).join('');
   }
   // Zeile für die Pause, el wird neu gefüllt
-  zeile(el) { el.replaceChildren(...BOARD_IDS.map((id) => { const c = document.createElement('button'); c.type = 'button'; c.textContent = t(BOARDS[id].name); c.setAttribute('aria-pressed', id === this.id); c.addEventListener('click', () => this.pick(id)); return c; })); }
+  zeile(el) { if (this.nur) { el.textContent = t(this.nur.name); return; } el.replaceChildren(...BOARD_IDS.map((id) => { const c = document.createElement('button'); c.type = 'button'; c.textContent = t(BOARDS[id].name); c.setAttribute('aria-pressed', id === this.id); c.addEventListener('click', () => this.pick(id)); return c; })); }
 }
 
 // Leicht, mittel, schwer. Pfeil hoch und runter wechselt, auch in der Pause
