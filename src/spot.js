@@ -27,9 +27,9 @@ const VOR = 40, STEP = 0.5;                                  // so weit reicht d
 export const SPOTS = {
   // Beachbreak. Der Sand liegt wie im September 2020 (Messflug 8. bis 23.9.2020), Sandbänke wandern. Licht wie Anfang Oktober um 17.30 Uhr.
   // bilder: Pflanzen und Häuser für kueste.js, blocks: Wohnblocks mit mehr als drei Stockwerken und flachem Dach. rinne: hinaus geht es durch die Rinne neben der Bank, einen Kanal gibt es nicht.
-  // closeout: Anteile von uns gesetzt, siehe closeoutFuer
+  // closeout: Anteile von uns gesetzt, siehe closeoutFuer. bank: weiter hinaus und länger als gemessen, siehe verlege
   hossegor: {
-    name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.42 },
+    name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.42 }, bank: { frei: 100, lang: 70, hoch: 0.85 },
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 270: 'West', 285: 'Westnordwest', 300: 'Nordwest' }, stand: { '-0.9': 'Ebbe', 0: 'mittel', 0.9: 'Flut' } },
     fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: wo und wie die Welle bricht. Angepasst: die Form der Lippe und wie oft es am Ende zumacht. Geschätzt: Pflanzen, Fassaden, Farben.',
   },
@@ -67,7 +67,7 @@ export class SpotWave extends Wave {
 
   reset({ swell = this.swell, seed = 1, eigen = this.eigen ?? null } = {}) {
     this.bahnen = null; this.zu = false; this.eigen = eigen;
-    this.swell = swell; this.netz = 2; this.ende = -swell.laenge; this.anfang = swell.teile[0].gross ? 22 * this.mz : Infinity;
+    this.swell = swell; this.netz = 2 * (swell.dehn ?? 1); this.ende = -swell.laenge; this.anfang = swell.teile[0].gross ? 22 * this.mz : Infinity;
     this.time = 0; this.prog = 0; this.S = []; this.K = []; this.A = []; this.B = []; this.M = []; this.at = 0; this.only = null; this.seed = seed;
     const n = swell.teile.length;
     // hinter dem Start ist die Welle schon gebrochen, hinter dem Ende liegt der Pass: tiefes Wasser, die Welle läuft als Schulter aus
@@ -104,7 +104,7 @@ export class SpotWave extends Wave {
 // Weiche Sektionen behalten die von Hand gebaute Form, dort wirft die Welle keine Lippe
 function mitForm(T, t, swell, formen, passung, wind) {
   if (!formen?.length || t.art === 'weich') return T;
-  const o = swell.ort[Math.min(Math.round((t.von + t.bis) / 20), swell.ort.length - 1)], fern = (f) => Math.hypot(f.ort[0] - o[0], f.ort[1] - o[1]) / 100 + 2 * Math.abs(Math.log(T.H / f.H)), f = formen.reduce((a, b) => (fern(b) < fern(a) ? b : a));
+  const wo = swell.gemessen ?? swell.ort, o = wo[Math.min(Math.round((t.von + t.bis) / 20 / (swell.dehn ?? 1)), wo.length - 1)], fern = (f) => Math.hypot(f.ort[0] - o[0], f.ort[1] - o[1]) / 100 + 2 * Math.abs(Math.log(T.H / f.H)), f = formen.reduce((a, b) => (fern(b) < fern(a) ? b : a));
   const q = T.H / f.H, mitWind = (p) => (wind ? wind.passen(p) : p), P = mitWind({ ...passung, ...(T.H < 2.3 ? KLEIN : {}) }), e = f.s.at(-1) * Math.sqrt(q) * P.dehn, n = { ...T, sim: f, ...P, hollow: 0, bore: [e - 1.8, e + 4.5] }; n.jetV = Math.max(0.5, (f.wurf * q * mitWind(passung).weit - 0.55 * (T.H / 3)) / fallTime(T)); return n;
 }
 
@@ -112,7 +112,7 @@ function mitForm(T, t, swell, formen, passung, wind) {
 // der Bruch der nächsten Bank entgegen (schluss in hossegor.json), macht sie öfter zu, als wenn sie in die Rinne ausläuft. Über alle Swells gut jede zweite Welle, auf „leicht“ etwa jede dritte.
 // Der Closeout nimmt das letzte Stück der gerechneten Linken, verlängert wird sie nicht. anteil: feste Vorgabe aus der Adresse
 export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = null) {
-  return c ? { anteil: anteil ?? (swell.schluss === 'rinne' ? c.rinne : c.zu) * (leicht ? c.leicht : 1), laenge: clamp(swell.laenge * c.teil, 12, 40), k: 0.08 } : null;
+  return c ? { anteil: anteil ?? (swell.schluss === 'rinne' ? c.rinne : c.zu) * (leicht ? c.leicht : 1), laenge: clamp(swell.laenge * c.teil, 12, 50), k: 0.08 } : null;
 }
 
 // Alle Sektionstypen dieses Swells, dazu die auslaufende Schulter im Pass
@@ -133,6 +133,17 @@ export const masse = (swell, plus) => { const gross = !!swell?.teile[0].gross; r
 // Tabelle und Welle für einen Swell. Stellt dabei das Wellentempo des Spiels um
 export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus, opt.closeout); WAVE.c = wellentempo(swell, typen); return Object.assign(new SpotWave(buildProfile({ ...opt, typen, ...masse(swell, opt.plus) }), swell, opt.closeout), { rinne: !!opt.rinne }); }
 
+// Die Bank liegt weiter draußen (Wunsch des Nutzers, 25.12.2026: „Closeouts geschehen meistens auf dem Meer“, man soll nicht am Ende jeder Welle auf dem Strand landen).
+// Angepasst: Im September 2020 brachen die meisten Linken 10 bis 60 m vor dem Sand und waren 25 bis 50 m lang. Hier endet jede mindestens `frei` Meter davor, ist lang + die halbe
+// gerechnete Länge lang und behält bis zum Ende mindestens den Anteil `hoch` ihrer größten Höhe, weil sie nicht mehr ins Flache läuft. Form, Richtung und Tempo des Bruchs bleiben gerechnet
+export function verlege(daten, { bank } = {}) {
+  if (!bank) return daten;
+  return { ...daten, swells: daten.swells.map((s) => {
+    const laenge = 2 * Math.round((bank.lang + s.laenge / 2) / 2), dehn = laenge / s.laenge, [e, n] = s.ort.at(-1), sand = s.strand.at(-1), raus = Math.max(0, bank.frei - sand), H = bank.hoch * Math.max(...s.teile.map((t) => t.H));
+    return { ...s, laenge, dehn, gemessen: s.ort, dauer: s.dauer * dehn, ort: s.ort.map(([x, y]) => [e + (x - e) * dehn - raus, n + (y - n) * dehn]), strand: s.strand.map((d) => sand + (d - sand) * dehn + raus), teile: s.teile.map((t) => ({ ...t, von: t.von * dehn, bis: t.bis * dehn, H: Math.max(t.H, H) })) };
+  }) };
+}
+
 // Den Swell aus der Liste, der den Wünschen am nächsten kommt
 export function waehlen(daten, { hoehe = 1.8, periode = 16, richtung = 215, stand = 0.1 } = {}) {
   const fern = (s) => Math.abs(s.hoehe - hoehe) * 4 + Math.abs(s.periode - periode) * 0.5 + Math.abs(s.richtung - richtung) * 0.2 + Math.abs(s.stand - stand) * 3;
@@ -145,7 +156,7 @@ const WAHL = [['hoehe', 'Swell', (v) => komma(v) + ' m'], ['richtung', 'Richtung
 export async function ladeSpot(opt) {
   const ort = SPOTS[opt.get('spot')]; if (!ort) return null;
   const roh = brauche; if (ort.gross) return ladeGross(ort, opt);
-  const [daten, land, formen] = await Promise.all([roh(ort.datei + '.json').then((b) => JSON.parse(alsText(b))), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
+  const [daten, land, formen] = await Promise.all([roh(ort.datei + '.json').then((b) => verlege(JSON.parse(alsText(b)), ort)), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
   for (const [k] of WAHL) if (opt.has(k) && Number.isFinite(+opt.get(k))) wunsch[k] = +opt.get(k);
   const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind, plus) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind, plus, ort.closeout), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung, closeout: closeoutFuer(ort, swell), rinne: ort.rinne }) };
 }

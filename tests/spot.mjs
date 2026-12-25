@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'; import { execFile } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { availableParallelism } from 'node:os';
 import { TYPES, WAVE, leseFormen } from '../src/profile.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot } from '../src/autopilot.js';
 import { Group, Vector3 } from 'three'; import { leseLand, stelleLand } from '../src/land.js';
-import { SPOTS, baueSpot, closeoutFuer, sektionstyp, typenFuer, waehlen, wellentempo } from '../src/spot.js';
+import { SPOTS, baueSpot, closeoutFuer, sektionstyp, typenFuer, verlege, waehlen, wellentempo } from '../src/spot.js';
 
 // Was je Spot zu erwarten ist. stellen: Orte auf der Fahrt für die Karte, klein: so weit muss man auf kleinen Swells kommen, in m oder als Anteil der Strecke
 const ERWARTET = {
@@ -14,7 +14,7 @@ const ERWARTET = {
 };
 const ARG = process.argv.slice(2), ORT = ARG.find((a) => a in SPOTS) ?? 'saint-leu', NR = ARG.find((a) => /^\d+$/.test(a)), S = SPOTS[ORT], W = ERWARTET[ORT];
 
-const D = JSON.parse(readFileSync(new URL(`../public/${S.datei}.json`, import.meta.url), 'utf8')), DT = 1 / 240, datei = (n) => { const b = readFileSync(new URL('../public/' + n, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, formen = leseFormen(datei(S.datei + '-formen.bin')), LINIE = { tube: false, air: false, cutback: false };
+const D = verlege(JSON.parse(readFileSync(new URL(`../public/${S.datei}.json`, import.meta.url), 'utf8')), S), DT = 1 / 240, datei = (n) => { const b = readFileSync(new URL('../public/' + n, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, formen = leseFormen(datei(S.datei + '-formen.bin')), LINIE = { tube: false, air: false, cutback: false };
 const name = (s) => `${s.hoehe} m ${s.periode} s ${s.richtung}° ${s.stand > 0 ? '+' : ''}${s.stand}`;
 
 function fahrt(w, pilot) {
@@ -49,7 +49,7 @@ check('Aus West bricht sie schneller als aus Süd', west.length >= 9 && west.eve
 if (W.strand) {      // Wie oft es zumacht, haben wir gesetzt (closeoutFuer). Dass es dabei bleibt, prüft closeout.mjs
   const auf = (l) => l.reduce((a, s) => a + closeoutFuer(S, s).anteil / l.length, 0), gegen = D.swells.filter((s) => s.schluss === 'gegen'), rinne = D.swells.filter((s) => s.schluss === 'rinne');
   check('Kommt der nächste Bruch entgegen, macht sie öfter zu', gegen.length + rinne.length === D.swells.length && auf(gegen) > auf(rinne) + 0.15 && Math.abs(auf(D.swells) - 0.6) < 0.05, `${(100 * auf(gegen)).toFixed(0)} % auf ${gegen.length} Swells, sonst ${(100 * auf(rinne)).toFixed(0)} %, im Mittel ${(100 * auf(D.swells)).toFixed(0)} %`);
-  check('Der Sand liegt gleich dahinter', D.swells.every((s) => s.strand.every((d) => d >= 5)) && D.swells.filter((s) => Math.min(...s.strand) < 60).length > 20, `${Math.min(...D.swells.flatMap((s) => s.strand))} bis ${Math.max(...D.swells.map((s) => Math.min(...s.strand)))} m`);
+  check('Alles passiert auf dem Meer, auch das Ende', D.swells.every((s) => s.strand.every((d) => d >= 99 && d < 420)), `${Math.min(...D.swells.flatMap((s) => s.strand))} bis ${Math.max(...D.swells.map((s) => Math.min(...s.strand)))} m`);
 }
 if (ORT === 'pipeline') { const d = W.richtungen.map((q) => schnitt(q, (s) => s.dauer)); check('Aus Nordwest ist die Linke kürzer als aus West', d[0] > d[1] + 1 && d[1] > d[2] + 1, `im Mittel ${d.map((x) => x.toFixed(1)).join(' / ')} s aus West, Westnordwest, Nordwest. In echt läuft dann die Rechte`); }
 const plan = (s) => s.teile.map((t) => t.art + t.bis + (ORT === 'saint-leu' ? '' : ` ${t.H} m`)).join(ORT === 'saint-leu' ? ' ' : ', '); check('Jeder Swell hat eigene Sektionen', new Set(D.swells.map(plan)).size === D.swells.length, plan(g[1]));

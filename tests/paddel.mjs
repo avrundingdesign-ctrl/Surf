@@ -10,7 +10,7 @@ import { Ablauf } from '../src/ablauf.js';
 import { Autopilot, PaddelPilot } from '../src/autopilot.js';
 import { BOARDS } from '../src/boards.js';
 import { STUFEN } from '../src/stufen.js';
-import { SPOTS, baueSpot, waehlen } from '../src/spot.js';
+import { SPOTS, baueSpot, verlege, waehlen } from '../src/spot.js';
 
 const ARG = process.argv.slice(2), ORT = ARG.find((a) => a in SPOTS) ?? 'saint-leu', S = SPOTS[ORT], leu = ORT === 'saint-leu', teil = ARG.find((a) => a !== 'alle' && !(a in SPOTS)), an = (t) => (!teil || teil === t) && (leu || !['grund', 'runde'].includes(t)), liste = ARG.includes('alle');
 const DT = 1 / 240, P = buildProfile(), NICHTS = { a: false, d: false, sitz: false, tauch: false, auf: false };
@@ -96,7 +96,7 @@ check('Übungswelle: zwei Wellen mit Rückweg dazwischen', ueb.every((r) => r.we
 check('Übungswelle: keine Sprünge, keine ungültigen Werte', ueb.every((r) => r.gueltig && r.sprung < 0.3 && r.satz < 0.4), `höchstens ${max(ueb).sprung.toFixed(2)} m, ${max(ueb).wo}, beim Aufsetzen ${Math.max(...ueb.map((r) => r.satz)).toFixed(2)} m`);
 }
 
-const daten = JSON.parse(readFileSync(new URL(`../public/${S.datei}.json`, import.meta.url))), fb = readFileSync(new URL(`../public/${S.datei}-formen.bin`, import.meta.url)), formen = leseFormen(fb.buffer.slice(fb.byteOffset, fb.byteOffset + fb.length));
+const daten = verlege(JSON.parse(readFileSync(new URL(`../public/${S.datei}.json`, import.meta.url))), S), fb = readFileSync(new URL(`../public/${S.datei}-formen.bin`, import.meta.url)), formen = leseFormen(fb.buffer.slice(fb.byteOffset, fb.byteOffset + fb.length));
 
 // --- Wer wild auf den Tasten herumdrückt, hebt an Stellen ab, die der Autopilot nie erreicht: unter der Lippe, auf der Rückseite, oben im Schaum.
 // Früher sprang das Brett von dort bis zu 8,6 m weit ins Wellental oder auf die Wand. Es muss dort aufkommen, wo es ist ---
