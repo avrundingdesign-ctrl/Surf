@@ -5,7 +5,7 @@ Teil A, Stand 25.12.2026. Es ist nichts heruntergeladen, kein Konto angelegt und
 ## Das Wichtigste
 
 1. **Die Linke passt.** Sie führt vom Felsen weg nach Norden, das Spiel muss nicht gespiegelt werden. Eine Quelle widerspricht, siehe Abschnitt 2.
-2. **Die Welle trägt schon heute bis 20 m**, wenn man sie nur vergrößert: Der Autopilot fährt sie ohne Absturz und ohne ungültige Werte. Kaputt sind zwei Kameras, der Kanal, der Rand des Wassers, Weißwasser, Gischt, Line-up und die Sichtprüfung der Küste (Abschnitt 3).
+2. **Die Welle trägt schon heute bis 20 m**, wenn man sie nur vergrößert: Der Autopilot kommt in 15 von 16 Fahrten 45 s durch, ohne Sprünge und ohne ungültige Werte. Kaputt sind zwei Kameras, der Kanal, der Rand des Wassers, Weißwasser, Gischt, Line-up und die Sichtprüfung der Küste (Abschnitt 3).
 3. **Größte Unsicherheit ist der Meeresboden zwischen etwa 10 und 50 m Tiefe.** Dort bricht die Welle, und ob der feine Datensatz so weit hinausreicht, sieht man erst in der Datei.
 4. Ohne Konto sind es rund 195 MB Downloads. Davon sind 158 MB das Landmodell, das sich durch wenige Kacheln mit DGT-Konto ersetzen ließe.
 
@@ -72,7 +72,7 @@ Gerechnet mit den echten Klassen des Spiels, alle Sektionen im gleichen Verhält
 
 Zum Vergleich: [Porsche](https://newsroom.porsche.com/en/2024/scene-passion/porsche-sebastian-steudtner-big-wave-arena-nazare-portugal-christophorus-410-35991.html) nennt für Nazaré „up to 80 km/h“. `c` passt auch zur Einzelwelle in 15 bis 26 m Tiefe (16 bis 21 m/s).
 
-**Seitliches Brechen:** Es bleibt heute bei jeder Größe gleich schnell (`WAVE.peel` 5,2). Streng im Maßstab wäre es 2,2- bis 2,6-mal so schnell, dann sind Autopilot-Fahrten nach 5 bis 21 s vorbei. Mit 1,5-mal hält er meist 20 bis 45 s. Vorschlag: aus dem gerechneten Swell nehmen und so begrenzen, dass über Grund rund 80 km/h herauskommen. Das ist dann **angepasst**.
+**Seitliches Brechen:** Es bleibt heute bei jeder Größe gleich schnell (`WAVE.peel` 5,2). Streng im Maßstab wäre es 2,2- bis 2,6-mal so schnell, dann sind Autopilot-Fahrten nach 5 bis 21 s vorbei. Mit 1,5-mal hält er 18 bis 45 s. Vorschlag: aus dem gerechneten Swell nehmen und so begrenzen, dass über Grund rund 80 km/h herauskommen. Das ist dann **angepasst**.
 
 | Was bricht | Warum | Abhilfe | Aufwand |
 |---|---|---|---|
