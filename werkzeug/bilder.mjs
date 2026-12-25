@@ -4,10 +4,12 @@
 //   tube      aus der Tube nach vorn und zurück
 //   paddel    ein Kreislauf im Wasser: warten, anpaddeln, aufstehen, Rückweg, Duckdive, dazu je ein Bild vor und nach dem Wechsel der Bezugswelle
 //   uebergang Stellen, an denen zwei Sektionen ineinander übergehen
+//   kueste    Blick zum Land am echten Spot, z. B. bilder.mjs kueste bild "spot=pipeline": strand, entlang, nah, totale, augen, lineup. Mit "folge" als Ansicht sechs Bilder kurz nacheinander beim Vorbeifahren
 // Beispiel: node werkzeug/bilder.mjs welle bild "nur=weich" vorn,nah     (nur=hohl|steil|zu|weich hält eine Sektion fest)
 import { chrome, FREI, SPIEL } from './chrome.mjs';
 const [, , art = 'welle', ziel = 'bild', q = '', only = ''] = process.argv, AUS = `document.querySelectorAll('#hud,#tip,#end').forEach((e) => (e.style.display = 'none'));`;
 const SICHT = { vorn: [[17, 2.2, 6], [4, 1.2, 6]], schraeg: [[13, 2.0, -7], [3.5, 1.2, 6]], nah: [[9.5, 1.5, 1], [4.5, 1.3, 7]], oben: [[16, 9, 10], [3, 0.5, 10]], hinten: [[-7, 5, -4], [4, 1, 8]] };
+const KUESTE = { strand: [[10, 3, -10], [90, 9, 60], 35], entlang: [[12, 6, -10], [120, 8, -40], 50], nah: [[30, 2, -20], [130, 6, -60], 28], totale: [[-14, 9, 25], [120, 14, -50], 72] };
 const TUBE = [[[2.2, 1.3, 3], [2.4, 1.2, -8]], [[2.2, 1.3, -1], [2.6, 1.2, 9]], [[9, 1.6, -2], [3.5, 1.2, 12]], [[16, 5, 26], [2, 1, 10]]];
 await chrome(async ({ ev, bild, seite }) => {
   await seite(`${SPIEL}?fenster=1&skala=1&${q}`); await ev(FREI + AUS + `window.S=__szurf;window.P=(s)=>S.pilot.read(s,1/60);S.restart('ride',3);S.run(${art === 'fahrt' ? 3 : 6},P)`);
@@ -30,6 +32,12 @@ await chrome(async ({ ev, bild, seite }) => {
       if (raus && see && s.x < -21 && !da.has('a_vor_wechsel')) { let q = s; while (!q.neu && q.modus === 'paddeln') { if (q.x < -24.8) await einmal('a_vor_wechsel', true, q); q = await lauf(1 / 60); } await einmal('b_nach_wechsel', true, q); }
     }
     const w = `(p)=>({a:false,d:false,sitz:false,tauch:false,auf:false})`; await ev(`S.restart('paddeln',2)`); await lauf(1, w); await ev(`S.input.keys.add('KeyW')`); await lauf(0.2, w);
+  }
+  if (art === 'kueste') {
+    const will = (n) => !only || only.split(',').includes(n); await ev(`S.restart('ride',3);S.run(3,P)`); if (will('augen')) await foto('augen', 0.75);
+    for (const [n, [a, b, f]] of Object.entries(KUESTE)) if (will(n)) { await ev(`frei(${JSON.stringify(a)},${JSON.stringify(b)},${f})`); await foto(n, 0.75); }
+    if (only === 'folge') for (let i = 0; i < 6; i++) { await ev(`S.run(.1,P);frei([12,2,-10],[120,8,-20],40)`); await foto('folge' + i, 0.5); }
+    if (will('lineup')) { await ev(`S.restart('paddeln',2);S.run(1.5,P,null,(p)=>({a:false,d:false,sitz:false,tauch:false,auf:false}));(()=>{const c=S.camera,p=c.position.clone();c.position.y=Math.max(p.y,1.2);c.up.set(0,1,0);c.fov=60;c.lookAt(p.x+100,8,p.z-10);c.updateProjectionMatrix();c.updateMatrixWorld();S.renderer.render(S.scene,c)})()`); await foto('lineup', 0.75); }
   }
   if (art === 'uebergang') for (let i = 0, n = 0, alt = null; i < 400 && n < 6; i++) {
     const r = JSON.parse(await ev(`(()=>{S.run(.12,P);if(S.surfer.status!=='ride'){S.restart('ride',5+${i});S.run(1,P)}const w=S.wave;for(let d=3;d<9;d+=.4){const m=w.mixAt(w.zBreak+d);if(m.a!==m.b&&m.m>.4&&m.m<.6)return JSON.stringify({d,a:m.a,b:m.b})}return 'null'})()`));
