@@ -6,7 +6,7 @@ Teil A, Stand 25.12.2026. Es ist nichts heruntergeladen, kein Konto angelegt und
 
 1. **Die Linke passt.** Sie führt vom Felsen weg nach Norden, das Spiel muss nicht gespiegelt werden. Eine Quelle widerspricht, siehe Abschnitt 2.
 2. **Die Welle trägt schon heute bis 20 m**, wenn man sie nur vergrößert: Der Autopilot kommt in 15 von 16 Fahrten 45 s durch, ohne Sprünge und ohne ungültige Werte. Kaputt sind zwei Kameras, der Kanal, der Rand des Wassers, Weißwasser, Gischt, Line-up und die Sichtprüfung der Küste (Abschnitt 3).
-3. **Größte Unsicherheit ist der Meeresboden zwischen etwa 10 und 50 m Tiefe.** Dort bricht die Welle, und ob der feine Datensatz so weit hinausreicht, sieht man erst in der Datei.
+3. **Der Meeresboden vor dem Leuchtturm ist bis in den Canyon vermessen**, aber aus zwei Dateien: Der Laserscan endet schon bei 7 bis 11 m Tiefe, das Fächerlot schließt dort an. Weiter als 450 m nördlich des Turms bleibt zwischen 8 und 40 m nur ein 115-m-Raster.
 4. Ohne Konto sind es rund 195 MB Downloads. Davon sind 158 MB das Landmodell, das sich durch wenige Kacheln mit DGT-Konto ersetzen ließe.
 
 ## 1. Daten
@@ -16,14 +16,26 @@ Größen kommen aus reinen Kopfabfragen an die Server, geladen wurde nichts.
 | Nr. | Datei | Quelle | Lizenz | Größe | Wofür | Anmeldung |
 |---|---|---|---|---|---|---|
 | 1 | [`590_HR_Lidar_Centro.emo.zip`](https://downloads.emodnet-bathymetry.eu/high_resolution/590_HR_Lidar_Centro.emo.zip) | Instituto Hidrográfico, APA, IGP über EMODnet, [Datenblatt](https://sextant.ifremer.fr/geonetwork/srv/api/records/SDN_CPRD_590_HR_Lidar_Centro) | CC BY 4.0, „nicht für die Navigation“ | 22,9 MB | Sandbank und Strand, Raster rund 11 x 14 m, Laserscan 2011 | nein |
-| 2 | Ausschnitt aus dem [EMODnet-DTM](https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCapabilities) (Schicht `emodnet__mean`), 39,45 bis 39,75° N, 9,45 bis 9,05° W | EMODnet Bathymetry | Dienst nennt „keine Einschränkung“, CC BY 4.0 noch nachzulesen | rund 0,4 MB (gerechnet: 384 x 288 Punkte) | Canyon und tiefes Wasser, Raster rund 115 m | nein |
-| 3 | [`590_HR_Nazare.emo.zip`](https://downloads.emodnet-bathymetry.eu/high_resolution/590_HR_Nazare.emo.zip) | Instituto Hidrográfico über EMODnet | CC BY 4.0 | 1,8 MB | Canyonkopf und Bucht südlich der Landspitze, rund 22 x 29 m, Fächerlot 2011. Praia do Norte liegt NICHT darin | nein |
+| 2 | Ausschnitt aus dem [EMODnet-DTM](https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCapabilities) (Schicht `emodnet__mean`), 39,45 bis 39,75° N, 9,45 bis 9,05° W | EMODnet Bathymetry | CC BY 4.0 ([Katalog](https://emodnet.ec.europa.eu/geonetwork/srv/api/records/cf51df64-56f9-4a99-b1aa-36b8d7b743a1), nachgelesen) | rund 0,4 MB (gerechnet: 384 x 288 Punkte) | Canyon und tiefes Wasser, Raster rund 115 m | nein |
+| 3 | [`590_HR_Nazare.emo.zip`](https://downloads.emodnet-bathymetry.eu/high_resolution/590_HR_Nazare.emo.zip) | Instituto Hidrográfico über EMODnet | CC BY 4.0 | 1,8 MB | Canyonkopf und Bucht südlich der Landspitze, rund 22 x 29 m, Fächerlot 2011, reicht bis 450 m nördlich des Leuchtturms | nein |
 | 4a | [`mdt_2014_dados.zip`](https://gis.ciimar.up.pt/gisData/geral/costa/mdt_2014_dados.zip) | Kopie der Universität Porto (CIIMAR) vom 2-m-Küstenmodell 2014/2015 der DGT | DGT: CC BY 4.0. Inhalt der Kopie nicht geprüft | 157,8 MB (ganze Küste) | Klippe, Sítio, Dünen | nein |
 | 4b | statt 4a: 6 bis 8 Kacheln Gelände- und Oberflächenmodell 2024, 50 cm oder 2 m, aus dem [Datenzentrum der DGT](https://cdd.dgterritorio.gov.pt) | DGT | CC BY laut [dados.gov.pt](https://dados.gov.pt) und [lidar.pt](https://lidar.pt/) | je Kachel höchstens 1 MB (2 m) oder 16 MB (50 cm), gerechnet für 1 km Kantenlänge | dasselbe, zehn Jahre neuer, mit Häusern | **ja**, kostenloses [Konto mit E-Mail](https://www.generic-mapping-tools.org/GMTjl_doc/tutorials/dgt_lidar/tut_dgt_lidar_pt.html) |
-| 5 | [`Copernicus_DSM_COG_10_N39_00_W010_00_DEM.tif`](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N39_00_W010_00_DEM/Copernicus_DSM_COG_10_N39_00_W010_00_DEM.tif) | Copernicus GLO-30 | frei mit Nennung | 9,9 MB | ferne Hügel | nein |
+| 5 | [`Copernicus_DSM_COG_10_N39_00_W010_00_DEM.tif`](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N39_00_W010_00_DEM/Copernicus_DSM_COG_10_N39_00_W010_00_DEM.tif) | Copernicus GLO-30 | frei, auch Bearbeiten und Weitergeben, mit fester Nennung ([Lizenz](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf), nachgelesen) | 9,9 MB | ferne Hügel | nein |
 | 6 | Umrisse von Häusern, Wegen, Fort, etwa 3 x 5 km über die Overpass-Abfrage | OpenStreetMap | ODbL | 1 bis 3 MB (geschätzt) | Ort auf dem Sítio | nein |
 
 Nur wenn Nr. 1 vor dem Praia do Norte zu früh aufhört: „LIDAR DSM Nazaré“, 25 m, 39,49 bis 39,75° N und 9,21 bis 9,00° W, CC BY 4.0, [Datenblatt](https://emodnet.ec.europa.eu/geonetwork/srv/api/records/219da730-8d84-4d60-9f2e-fd722b3158d7). Der Server mit der Datei zeigt gerade ein falsches Zertifikat, darum ist die Größe unbekannt. So nicht laden.
+
+**Pflichttexte Copernicus** (gehören zu den Quellen des Spiels): „produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved“ und „The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30“.
+
+### Was die Dateien wirklich hergeben (geladen am 25.12.2026)
+
+| Tiefe | bis 450 m nördlich des Leuchtturms, mit Canyonkopf | weiter nördlich |
+|---|---|---|
+| 0 bis 11 m | Laser, 11 x 14 m | Laser, 11 x 14 m (Rand bei 7 bis 11 m Tiefe) |
+| 11 bis 40 m | **Fächerlot, 22 x 29 m** | nur EMODnet-DTM, 115 m |
+| tiefer | Fächerlot, sonst DTM | DTM |
+
+Der Laserscan allein reicht also nicht. Das Fächerlot (Nr. 3) reicht aber viel weiter, als sein Datenblatt angibt, und deckt die Stelle vor dem Leuchtturm ab, an der die großen Wellen brechen. Beide passen im Median auf 0,0 m zusammen. Nördlich davon ist der Hang im groben Raster glatt und flach.
 
 Verworfen: EMODnet-Kachel F6 (156,5 MB, der Ausschnitt Nr. 2 reicht), Gebäudekarte der DGT (751 MB, ganz Portugal), OSM-Auszug Portugal (432 MB), Küstenmodelle direkt von der DGT (nur per Kontaktformular, eventuell mit Kosten). Eine Vermessung des Praia do Norte mit Jetski oder Schnorchel habe ich nicht gefunden.
 
