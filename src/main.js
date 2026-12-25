@@ -26,6 +26,7 @@ import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
 import { WindMenu, windWunsch } from './windmenu.js'; import { RiesenMenu } from './riesenmenu.js';
 import { ladeFigur } from './figur.js'; import { Eintauchen } from './eintauchen.js';
+import { Linse } from './linse.js';
 import { Wertung, Rekorde, fahrt, liste, punkteVon, wort } from './wertung.js';
 import { Lernen } from './lernen.js';
 import { Aufnahme, Abspieler } from './aufnahme.js';
@@ -68,7 +69,7 @@ const figur = await ladeFigur(shared, await pakete.figur); if (figur) {
   // Schatten nur für Figur und Brett: ein kleines Bild, das mitfährt
   if (opt.get('schatten') !== 'aus') { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const c = sun.shadow.camera; c.left = c.bottom = -1.5; c.right = c.top = 1.5; c.near = 0.5; c.far = 9; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.006; sun.shadow.radius = 2.5; }
 }
-const nass = new Eintauchen(spray, shared.uHand.value);
+const nass = new Eintauchen(spray, shared.uHand.value), linse = new Linse(renderer, SUN);
 const wwDaten = await ladeWeisswasser(await pakete.schaum), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
 await atmen();
@@ -111,7 +112,7 @@ function restart(m, seed = Math.floor(Math.random() * 1e6)) {
   const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; if (m === 'menu' || stufe !== surfer.stufe || riesen.an !== riesig) { wertung.neu(); wertung.lauf = null; } surfer.setStufe(stufe);
   if (riesen.an !== riesig) { riesig = riesen.an; clearTimeout(formT); neueForm(); zeigeRiesig(); }
   mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo }); wave.time = Math.random() * 40; secAt = null;
-  m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
+  m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); linse.neu(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
   platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') zeigeRekord();
 }
 function stelleBrett(b) { board.set(b); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
@@ -280,7 +281,7 @@ function advance(dt) {
   const rest = water.material.uniforms.uRest; rest.value *= Math.exp(-dt / 2.5); if (lauf.sprung) rest.value = Math.max(rest.value, teppich); teppich = see ? lauf.paddler.teppich() : 0;
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
   darstellen(dt, echt(cmd, cmdW === forcedW || selbst || forced ? {} : taste));
-  hud(cmd, dt);
+  linse.update(dt, see ? lauf.paddler : null, rig, camera); hud(cmd, dt);
   sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel');
 }
 // Der Stand des echten Spiels für darstellen()
@@ -387,9 +388,11 @@ addEventListener('beforeunload', (e) => { if (mode === 'spiel' && !opt.has('fens
 // (Energiesparmodus, 30-Hz-Anzeige), bleibt das Bild scharf.
 // Die Grafikkarte misst selbst, wie lange sie an einem Bild arbeitet (load.gpu). Nur wo der Browser das nicht kann, wird geraten.
 const gl = renderer.getContext(), uhr = gl.getExtension('EXT_disjoint_timer_query_webgl2'); let frage = null;
+// Wasser auf der Linse gibt es nur aus den eigenen Augen, nicht von außen, in der Wiederholung oder im Menü
+const linseDrauf = () => { if (!film && mode !== 'menu' && !external && !vonAussen) linse.zeichne(); };
 function zeichne() {
   const neu = uhr && !frage; if (neu) { frage = gl.createQuery(); gl.beginQuery(uhr.TIME_ELAPSED_EXT, frage); }
-  renderer.render(scene, camera);
+  renderer.render(scene, camera); linseDrauf();
   if (neu) gl.endQuery(uhr.TIME_ELAPSED_EXT);
   else if (frage && gl.getQueryParameter(frage, gl.QUERY_RESULT_AVAILABLE)) { const t = gl.getQueryParameter(frage, gl.QUERY_RESULT) / 1e6; if (t > 0 && !gl.getParameter(uhr.GPU_DISJOINT_EXT)) load.gpu = load.gpu ? load.gpu + (t - load.gpu) * 0.15 : t; gl.deleteQuery(frage); frage = null; }
 }
@@ -424,9 +427,9 @@ function frame(now) {
 }
 // Zugriff für Tests: Zeit von Hand weiterdrehen und Einzelbilder ansehen
 window.__szurf = {
-  manual: false, shared, figur, wertung, rekorde, online, regie, abspieler, sound, filmAn, filmAus, filmZu, wind: windmenu, riesen, get riesig() { return riesig; }, neueForm, pilot, pilotW, lauf, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, get film() { return film; }, set aussen(an) { aussen = an; live.neu(); }, input,
+  manual: false, shared, figur, wertung, rekorde, online, regie, abspieler, sound, filmAn, filmAus, filmZu, wind: windmenu, riesen, get riesig() { return riesig; }, neueForm, pilot, pilotW, lauf, linse, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, get film() { return film; }, set aussen(an) { aussen = an; live.neu(); }, input,
   // cmdW: Eingabe im Wasser, ohne Angabe paddelt der Autopilot
-  run(sec, cmd, ext, cmdW) { this.manual = true; forcedW = cmdW || null; forced = typeof cmd === 'function' ? cmd : cmd ? () => ({ steer: 0, back: false, crouch: false, ...cmd }) : null; external = ext || null; for (let t = 0; t < sec; t += 1 / 60) advance(1 / 60); renderer.render(scene, camera); const s = surfer; return { status: s.status, reason: s.reason, s: +s.f.s.toFixed(1), y: +s.p[1].toFixed(2), w: +s.w.toFixed(1), kmh: +s.kmh.toFixed(0), cut: s.cutbacks }; },
+  run(sec, cmd, ext, cmdW) { this.manual = true; forcedW = cmdW || null; forced = typeof cmd === 'function' ? cmd : cmd ? () => ({ steer: 0, back: false, crouch: false, ...cmd }) : null; external = ext || null; for (let t = 0; t < sec; t += 1 / 60) advance(1 / 60); renderer.render(scene, camera); linseDrauf(); const s = surfer; return { status: s.status, reason: s.reason, s: +s.f.s.toFixed(1), y: +s.p[1].toFixed(2), w: +s.w.toFixed(1), kmh: +s.kmh.toFixed(0), cut: s.cutbacks }; },
   play() { this.manual = false; forced = forcedW = null; external = null; last = performance.now(); naechstes(); },
 };
 restart('menu'); last = performance.now(); naechstes(); onlineAn(); if (gast) filmAn({ ...gast.fahrt, note: gast.note, tube: Math.max(0, ...gast.fahrt.manoever.map((m) => (m.art === 'tube' ? m.dur : 0))), auf: Object.assign(gast.auf, { wave, brett: boards.board }) });
