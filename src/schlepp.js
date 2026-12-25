@@ -11,7 +11,8 @@ import { clamp, lerp, smooth } from './profile.js';
 export const ZUG = {
   dauer: 10,            // so lange hängt man am Seil, bis der beste Moment kommt, s
   gut: [-13, -7],       // hier trägt die Welle und bricht noch nicht. s im Maß der Übungswelle, wie überall unten
-  ab: -3.6,             // spätestens hier muss der Jetski selbst weg, das Seil ist dann lose
+  frueh: [6.5, -19],    // Wer vor „gut“ loslässt, kommt nicht ins Gleiten: so stark bremst das Wasser dann höchstens (m/s²) und ab hier ganz [angepasst]
+  ab: -3.0,             // spätestens hier muss der Jetski selbst weg, das Seil ist dann lose
   seil: 11,             // m
   winkel: [0.10, 0.75], // so weit fährt der Jetski erst geradeaus zum Strand und am Ende schräg die Welle entlang, rad
   quer: 3.7,            // so schnell geht es am Ende die Welle entlang, m/s im Maß der Übungswelle
@@ -78,6 +79,8 @@ export class Schlepp {
     const w = this.wave, s = this.surfer, m = w.mz; w.step(dt); w.muster = this.muster; this.muster[0] += WAVE.c * dt; this.t += dt;
     if (this.modus === 'ziehen') return this.ziehen(dt, fahren());
     if (this.modus === 'szene') return this.szene(dt);
+    // Zu früh losgelassen: Die Wand ist noch zu flach für dieses Tempo, das Brett säuft ab, bis sie unter einem steil wird. Meist ist sie vorher durch
+    s.traege = this.moment === 'frueh' ? ZUG.frueh[0] * smooth(ZUG.gut[0], ZUG.frueh[1], this.los) * smooth(-10.5, -14, this.sn) : 0;
     this.popT = Math.max(0, this.popT - dt); s.step(dt, fahren());
     // Die Abfahrt zählt, sobald man unten ist: Höhe, Dauer, größtes Tempo über Grund und wie nah man an der Lippe losgelassen hat
     const ab = this.ab; if (ab && s.status === 'ride') { ab.oben = Math.max(ab.oben, s.p[1]); ab.kmh = Math.max(ab.kmh, s.kmh); if (s.p[1] > ab.oben - 0.6) ab.t = s.time; if (s.hf < 0.22 && ab.oben - s.p[1] > 0.4 * w.swell.wand) { this.ab = null; this.unten = s.time; s.event = { t: s.time, type: 'abfahrt', hoch: ab.oben - s.p[1], dur: s.time - ab.t, kmh: ab.kmh, wand: w.swell.wand, tief: smooth(-15, -5, this.los) }; } }
@@ -107,7 +110,7 @@ export class Schlepp {
   }
 
   fertig(grund, sturz) {
-    const s = this.surfer; if (this.moment === 'frueh' && s.time < 9 && /^(Hinten|Zu langsam|Zu weit vor)/.test(grund)) grund = 'Zu früh losgelassen, die Welle war noch nicht steil genug'; else if (this.moment === 'spaet' && sturz && s.time < 5) grund = 'Zu spät losgelassen, die Lippe war schon da';
+    const s = this.surfer; if (this.moment === 'frueh' && s.time < (this.los < -15 ? 14 : 6) && /^(Hinten|Zu langsam|Zu weit vor|Die Welle ist|Vom Weiß)/.test(grund)) grund = 'Zu früh losgelassen, die Welle war noch nicht steil genug'; else if (this.moment === 'spaet' && sturz && s.time < 5) grund = 'Zu spät losgelassen, die Lippe war schon da';
     this.meldung = { grund, sturz, t: this.wave.time }; this.sturz = sturz; this.modus = 'szene'; this.t = 0; this.dauer = ZUG.augen[+!!sturz] + ZUG.tele[+!!sturz] + ZUG.holen; this.geholt = false; const g = this.gleit = { x: s.p[0], z: s.p[2], y: s.p[1], vx: s.v[0], vz: s.v[2] }; s.status = sturz ? 'wipeout' : 'ride'; s.air = false; this.alt = [...s.p]; if (g.x < -4) g.hinten = true;
   }
   // Szene: Nach dem Sturz drückt es einen unter Wasser und der Jetski kommt über die Schulter. Sonst gleitet man aus, er legt sich daneben und beide fahren hinaus

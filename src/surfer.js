@@ -66,7 +66,7 @@ export class Surfer {
     this.nb = [...f.n]; this.spin = 0; this.yawV = 0; this.hold = 0; this.commit = 0; this.want = 0; this.late = 0; this.grace = 0; this.apex = 0;
     this.tube = 0; this.tubeOut = 0; this.roof = Infinity; this.headHit = 0; this.inTube = false;
     this.airs = 0; this.tubeBest = 0; this.airBest = 0; this.event = null; this.hf = 0.6; this.climb = 0;
-    this.skid = 0; this.skidT = 0; this.skidMax = 0; this.slides = 0; this.tap = 0; this.arm = 0; this.cock = 0; this.push = 0; this.over = 0; this.rest = null; this.ruhe = 0; this.schwer = 0; this.netto = 0; this.naeher = 0; this.haltT = 0; this.gebremst = 9; this.lahmT = 0; this.hintenT = 0;
+    this.skid = 0; this.skidT = 0; this.skidMax = 0; this.slides = 0; this.tap = 0; this.arm = 0; this.cock = 0; this.push = 0; this.over = 0; this.rest = null; this.ruhe = 0; this.schwer = 0; this.netto = 0; this.naeher = 0; this.haltT = 0; this.gebremst = 9; this.lahmT = 0; this.hintenT = 0; this.traege = 0;      // traege: Bremse von außen, m/s² (Nazaré, wenn das Brett noch nicht gleitet). Sonst 0
     this.oben = null; this.nachT = 0;
   }
 
@@ -181,7 +181,7 @@ export class Surfer {
     this.side = clamp(-wr * Math.max(wf, 1) / T.sideL, -grip, grip);
     const n = Math.max(this.load, 0);
     const slow = (T.saeuft ?? 1.6) * Math.exp(-((w / T.slowV) ** 2));                   // unter Gleittempo säuft das Board ab
-    let D = T.drag * dragRatio(T, w) * w * w * lerp(1, TUNE.crouchDrag, duck)
+    let D = this.traege + T.drag * dragRatio(T, w) * w * w * lerp(1, TUNE.crouchDrag, duck)
       + T.turnDrag * (this.side * this.side) / Math.max(w * w, 75) + slow
       + T.stall * this.weight * lerp((1 - 0.85 * Math.min(1, Math.abs(this.lean) * 1.6)) * smooth(4.5, 7.5, wn), TUNE.stall * lerp(smooth(...TUNE.stallW, wn), smooth(...TUNE.stallB, wn), (L.bremse ?? 0) * draussen * smooth(...TUNE.stallH, hf)), hart) * Math.max(lerp(1, smooth(1.0, -2.0, sn), this.dir > 0 ? 1 : 0), zuLang)      // im S-Turn bremst es kaum, beim Stallen auch mit A und D voll
       + TUNE.flach * unten * (input.steer * this.dir < -0.05 ? 1 - Math.min(1, Math.abs(this.lean) * 1.6) : 1) * smooth(3, 5, wn)      // wer zurück in die Wand dreht, nimmt die Fahrt mit
