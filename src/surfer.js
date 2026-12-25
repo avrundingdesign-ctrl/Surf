@@ -28,9 +28,9 @@ export const TUNE = {
   oben: [4, 6.5],      // [Gefühl] ohne Fahrt hilft auch oben an der Kante niemand, m/s
   lahm: 5.5, lahmT: 0.35, hinten: 1.6,    // langsamer als das vor der Lippe: getroffen, m/s und s. So lange hinter dem Kamm: hinten herunter, s
   neben: 0.5, daneben: 1.5, // [m] so weit neben dem Board darf die Fläche liegen, ohne dass noch einmal gesucht wird, und so weit gleitet das Board beim Aufsetzen höchstens hin. Liegt das Wasser weiter weg, ist es ein Sturz
-  // Closeout [Gefühl]: s, in dem ein Turn oben als Schlag auf die fallende Lippe zählt, m, sein Mindestdruck, m/s², und so lange nach dem Kippen zählt der Druck noch, s. So lange kommt man danach mit der Lippe herunter, dann ist die Welle fertig, s
-  schlag: [-5, 0.8], schlagDruck: 8, schlagT: 0.4, nachSchlag: 1.3,
-  vorn: [4.6, 8.5], nase: 0.3,     // vorn raus: Fällt die Lippe, ist man so weit vor dem Kamm, m, und die Nase zeigt so weit zum Strand. Ab dem zweiten Wert ist man auch vorher schon draußen
+  // Closeout [Gefühl]: s, in dem ein Turn oben als Schlag auf die fallende Lippe zählt, m, sein Mindestdruck, m/s², und so lange nach dem Kippen zählt der Druck noch, s. Wer erst ab dem dritten Wert herunterkommt, war zu spät. So lange kommt man danach mit der Lippe herunter, dann ist die Welle fertig, s
+  schlag: [-5, 0.8, 3.5], schlagDruck: 8, schlagT: 0.4, nachSchlag: 1.3,
+  vorn: [3.8, 8.5], nase: 0.3,     // vorn raus: Fällt die Lippe, ist man so weit vor dem Kamm, m, und die Nase zeigt so weit zum Strand. Sie schlägt 2,7 m davor ein, dazu kommt ein halbes Brett. Ab dem zweiten Wert ist man auch vorher schon draußen
   stand: 1.42, crouch: 0.84, // Augenhöhe über dem Board, m
 };
 
@@ -307,7 +307,7 @@ export class Surfer {
     if (this.hf > 0.6) { if (s > TUNE.schlag[0] && s < TUNE.schlag[1] && (this.oben || this.climb > 0.8)) this.oben = { druck: Math.max(this.oben?.druck ?? 0, druck), s, ab: 0 }; }
     else if (this.oben) {
       const o = this.oben; o.druck = Math.max(o.druck, druck); o.ab += dt;
-      if (o.druck >= TUNE.schlagDruck && this.climb < -0.5) { this.oben = null; this.nachT = this.grace = TUNE.nachSchlag * Z; this.event = { type: 'closeout', t: this.time, druck: o.druck, spaet: smooth(TUNE.schlag[0], -1, o.s) }; return; }
+      if (o.druck >= TUNE.schlagDruck && this.climb < -0.5 && s < TUNE.schlag[2]) { this.oben = null; this.nachT = this.grace = TUNE.nachSchlag * Z; this.event = { type: 'closeout', t: this.time, druck: o.druck, spaet: smooth(TUNE.schlag[0], -1, o.s) }; return; }
       if (o.ab > TUNE.schlagT) this.oben = null;
     }
     if (this.h[0] > TUNE.nase && s < 3 && f.x > TUNE.vorn[s > -0.5 ? 0 : 1] * L) this.fall('Rechtzeitig vorn raus', true);
