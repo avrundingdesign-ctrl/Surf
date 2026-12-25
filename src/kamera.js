@@ -1,6 +1,6 @@
 // Kameras von außen, für die Wiederholung und für die Außenansicht beim Fahren (Taste V). Nur Bild, die Fahrt weiß nichts davon.
 // Alles im Bezugssystem der Welle: x zum Strand, y nach oben, gefahren wird nach -z. Die Kameras laufen also mit der Welle mit.
-import { clamp, lerp, smooth } from './profile.js';
+import { WAVE, clamp, lerp, smooth } from './profile.js';
 
 const G = Math.PI / 180, plus = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 // L: Längenmaßstab der Welle, im Riesenswell gehen die Kameras weiter weg, sonst stünden sie im Wasser. q: geglätteter Ort des Surfers, r: geglättete Fahrtrichtung, roh: das Brett, wie es gerade liegt, rohr: 0 bis 1, in der Tube und hinter ihm ist Platz für die Kamera,
@@ -13,8 +13,8 @@ export const KAMERAS = {
   verfolger: { name: 'Hinterher', bild: ({ q, r, rohr, seite }) => ({ ort: [q[0] - r[0] * 1.6 * (1 - seite) + lerp(lerp(2.1, 6.2, seite), 0.5, rohr), Math.max(q[1] - r[1] * 1.4 * (1 - seite) + lerp(1.95, 1.0, rohr), 0.9), q[2] + lerp(lerp(3.9, -2.2, seite), 2.3, rohr)], ziel: [q[0] + r[0] * 2.2 * (1 - seite), q[1] + r[1] * 1.6 * (1 - seite) + 0.75, q[2] - lerp(2.6, 0.9, seite)], fov: lerp(68, 84, rohr) }) },
   // auf der Nase des Bretts, Blick zurück auf ihn und in die Tube. heb: Beim Bremsen kommt die Nase hoch (rig.js)
   nase: { name: 'Auf der Nase', fest: true, bild: ({ roh: g }) => { const v = g.board.length * 0.60, heb = v * (0.05 + 0.14 * g.weight + 0.11 * g.stall); return { ort: plus(plus(g.p, g.h, v), g.nb, 0.60 + heb), ziel: plus(plus(g.p, g.h, -0.5), g.nb, 0.80), oben: g.nb, fov: 92 }; } },
-  // Teleobjektiv vom Strand
-  strand: { name: 'Vom Strand', bild: ({ q, L }) => ({ ort: [58, 4.2, q[2] - 16], ziel: [q[0] + 1, q[1] * 0.6 + 0.9, q[2] + 1], fov: 11 * Math.sqrt(L) }) },
+  // Teleobjektiv vom Strand. hoch: so hoch steht die Kamera, wenn dort schon Sand liegt
+  strand: { name: 'Vom Strand', bild: ({ q, L, hoch = 4.2 }) => ({ ort: [58, hoch, q[2] - 16], ziel: [q[0] + 1, q[1] * 0.6 + 0.9, q[2] + 1], fov: 11 * Math.sqrt(L) }) },
   // Drohne vor der Welle, schräg von oben
   drohne: { name: 'Von oben', bild: ({ q, r, L }) => ({ ort: [q[0] + 10.5 * L, 6.2 * L, q[2] - 9 * L - 2 * r[2]], ziel: [q[0] + 0.5, q[1] * 0.7 + 0.4, q[2] + 0.6], fov: 44 - 9 * (L - 1) }) },
   // so, wie man selbst gefahren ist (rig.js stellt die Kamera)
@@ -24,6 +24,9 @@ export const REIHE = ['regie', ...Object.keys(KAMERAS)];
 
 // Passt die Kamera 2,3 m hinter ihm noch in die Tube?
 function platz(g, W) { const z = g.z + 2.3, s = W.sAt(z), mx = W.mixAt(z), x = g.p[0] + 0.5, d = W.ceiling(x, s, mx); return d < 9 && d > g.p[1] + 1.4 && W.whiteAt(s, x, W.P.uFace, mx) < 0.3; }
+
+// Am Beachbreak liegt der Sand gleich hinter der Welle und steigt an: so hoch muss die Strandkamera, damit sie nicht darin steckt. Rund 11 cm je Meter, aus der Karte von Hossegor
+function amStrand(W, z) { return Math.max(4.2, 1.7 + 0.11 * (58 - Math.max(5, W.strand(z) - W.sAt(z) * WAVE.c / WAVE.peel))); }
 
 export class Regie {
   constructor() { this.neu('regie'); }
@@ -51,7 +54,7 @@ export class Regie {
     const l = Math.hypot(...g.v) || 1, r = g.v.map((x) => x / l), rohr = (g.inTube || (g.roof < 6 * wave.L && g.f.s > -2)) && platz(g, wave) ? 1 : 0, seite = rohr || g.air ? 0 : smooth(-8.5 * wave.Z, -4.5 * wave.Z, g.f.s), erst = !this.q;
     if (erst) { this.q = [...g.p]; this.qV = [0, 0, 0]; this.r = r; this.rohr = rohr; this.seite = seite; }
     else { const w = 11; for (let i = 0; i < 3; i++) { this.qV[i] += ((g.p[i] - this.q[i]) * w * w - 2 * w * (this.qV[i] - g.v[i])) * dt; this.q[i] += this.qV[i] * dt; } const k = 1 - Math.exp(-dt / 0.45); this.r = this.r.map((x, i) => x + (r[i] - x) * k); this.rohr += (rohr - this.rohr) * (1 - Math.exp(-dt / 0.35)); this.seite += (seite - this.seite) * (1 - Math.exp(-dt / 0.4)); }
-    const b = K.bild({ q: this.q, r: this.r, roh: g, rohr: this.rohr, seite: this.seite, L: wave.L }), k = erst ? 1 : 1 - Math.exp(-dt / (K.fest ? 0.05 : 0.16));
+    const b = K.bild({ q: this.q, r: this.r, roh: g, rohr: this.rohr, seite: this.seite, L: wave.L, hoch: wave.rinne ? amStrand(wave, this.q[2] - 16) : undefined }), k = erst ? 1 : 1 - Math.exp(-dt / (K.fest ? 0.05 : 0.16));
     // geglättet wird der Abstand zum Surfer, nicht der Ort, sonst hinge die Kamera bei Tempo hinterher
     const rel = (a) => a.map((x, i) => x - this.q[i]), o = rel(b.ort), z = rel(b.ziel); if (k === 1) { this.o = o; this.z = z; this.fov = b.fov; } else { this.o = this.o.map((x, i) => x + (o[i] - x) * k); this.z = this.z.map((x, i) => x + (z[i] - x) * k); this.fov += (b.fov - this.fov) * k; }
     const ort = plus(this.q, this.o), ziel = plus(this.q, this.z); ort[1] = Math.max(ort[1], 0.55);

@@ -23,3 +23,16 @@ def geotiff(pfad, fenster=None):
         a[y:y + k, x:x + k] = np.ascontiguousarray(q.transpose(0, 2, 1)).view('>f4')[..., 0][:h - y, :b - x]
     if 42113 in t: leer = float(t[42113].split(b'\0')[0]); a[a <= leer * 0.999 if leer < 0 else a == leer] = np.nan
     return a, lo, la, sx, sy
+
+
+def streifen(pfad):
+    """Ungepacktes GeoTIFF in Metern, wie es der Dienst des IGN liefert. Raster [Zeile von Nord, Spalte von West], Ost und Nord der Nordwestecke, Schritt."""
+    d = open(pfad, 'rb').read(); assert d[:4] == b'II*\0', pfad; off, = struct.unpack('<I', d[4:8]); n, = struct.unpack('<H', d[off:off + 2]); t = {}
+    for i in range(n):
+        tag, typ, c = struct.unpack('<HHI', d[off + 2 + i * 12:off + 10 + i * 12]); g, z = {2: (1, 's'), 3: (2, 'H'), 4: (4, 'I'), 12: (8, 'd')}.get(typ, (0, '')); o = off + 10 + i * 12
+        if not g: continue
+        if g * c > 4: o, = struct.unpack('<I', d[o:o + 4])
+        t[tag] = d[o:o + c] if typ == 2 else struct.unpack('<' + z * c, d[o:o + g * c])
+    assert t[258][0] == 32 and t[259][0] == 1 and t[339][0] == 3 and t[277][0] == 1, pfad; a = np.frombuffer(b''.join(d[o:o + l] for o, l in zip(t[273], t[279])), '<f4').reshape(t[257][0], t[256][0]).copy()
+    if 42113 in t: a[a == np.float32(t[42113].split(b'\0')[0])] = np.nan
+    a[a < -9000] = np.nan; s = t[33550][0]; return a, t[33922][3] - t[33922][0] * s, t[33922][4] + t[33922][1] * s, s

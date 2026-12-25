@@ -14,7 +14,7 @@ from ablauf import *
 
 from spots import DATEN, SPOT
 ZIEL = os.path.join(DATEN, 'formen')
-STELLEN = SPOT['stellen']                                     # Meter entlang der Riffkante, wie in sektionen.py
+STELLEN = SPOT['stellen']                                     # Meter entlang der Riffkante, wie in sektionen.py. Hossegor: Anteil der besten Linken des Swells
 SWELLS = SPOT['groessen']
 
 
@@ -28,7 +28,7 @@ class Schnitt:
 def querschnitt(stelle, swell):
     """Boden in Laufrichtung durch die Bruchstelle, dazu Wellenhöhe weiter draußen und Herkunft der Punkte."""
     import saintleu, sektionen as K
-    d = saintleu.laden(os.path.join(DATEN, 'swell', saintleu.name(SWELLS[swell]) + '.npz')); r = K.ablesen(d, K.kante()); i = round(STELLEN[stelle] / K.SCHRITT); B, Hb = r['ort'][i], float(r['H'][i])
+    d = saintleu.laden(os.path.join(DATEN, 'swell', saintleu.name(SWELLS[swell]) + '.npz')); r, i = K.stelle(d, STELLEN[stelle]); B, Hb = r['ort'][i], float(r['H'][i])
     f0 = np.array([d['E'][1, 0] - d['E'][0, 0], d['N'][1, 0] - d['N'][0, 0]]) / d['dx']; q0 = np.array([d['E'][0, 1] - d['E'][0, 0], d['N'][0, 1] - d['N'][0, 0]]) / d['dx']; o = np.array([d['E'][0, 0], d['N'][0, 0]])
     def hol(a, p): u = (p - o) @ f0 / d['dx']; v = (p - o) @ q0 / d['dx']; i, j = np.clip(u, 0, a.shape[0] - 1.01).astype(int), np.clip(v, 0, a.shape[1] - 1.01).astype(int); u, v = u - i, v - j; return (a[i, j] * (1 - v) + a[i, j + 1] * v) * (1 - u) + (a[i + 1, j] * (1 - v) + a[i + 1, j + 1] * v) * u
     z = np.exp(1j * 2 * math.pi / d['T'] * d['zeit']); gx, gy = np.gradient(z, d['dx']); kx, ky = (np.conj(z) * gx).imag, (np.conj(z) * gy).imag                     # Laufrichtung: Phase wächst
@@ -101,5 +101,5 @@ def rechne(stelle, swell, n, grob=24, vor=2.6, nach=1.2):
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf8'); n = int(sys.argv[1]) if len(sys.argv) > 1 else 48; nur = sys.argv[2:]; t0 = time.time()
     with ProcessPoolExecutor(4) as ex:
-        for j in as_completed([ex.submit(rechne, a, b, n) for b in ('mittel', 'gross', 'klein') for a in STELLEN if not nur or f'{a}_{b}' in nur]):
+        for j in as_completed([ex.submit(rechne, a, b, n) for b in ('mittel', 'gross', 'klein', 'riesig') if b in SWELLS for a in STELLEN if not nur or f'{a}_{b}' in nur]):
             name, q, hit = j.result(); print(f"{(time.time() - t0) / 60:.1f} min  {name:14s} h0 {q['h0']:.1f} m, Welle {q['H0']:.1f} m (bricht mit {q['Hb']:.1f}), Boden gemessen/interpoliert/geschätzt {q['herkunft']}, grob {q['grob']:.0f} s, ganz {q['sekunden']:.0f} s, Einschlag {hit}", flush=True)

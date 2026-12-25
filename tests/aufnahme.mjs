@@ -1,5 +1,5 @@
 // Wiederholung: Zeigt sie genau die gefahrene Welle, und geht es danach im echten Spiel weiter, als wäre nichts gewesen?
-//   node tests/aufnahme.mjs [pipeline]
+//   node tests/aufnahme.mjs [pipeline|hossegor]     am Beachbreak macht jede Welle zu
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { Wave } from '../src/wave.js';
@@ -8,7 +8,7 @@ import { Surfer } from '../src/surfer.js';
 import { Ablauf } from '../src/ablauf.js';
 import { Autopilot, PaddelPilot } from '../src/autopilot.js';
 import { STUFEN } from '../src/stufen.js';
-import { baueSpot, waehlen, SPOTS } from '../src/spot.js';
+import { baueSpot, closeoutFuer, waehlen, SPOTS } from '../src/spot.js';
 import { Rig } from '../src/rig.js';
 import { Aufnahme, Abspieler, TAKT } from '../src/aufnahme.js';
 import { Regie, KAMERAS } from '../src/kamera.js';
@@ -17,7 +17,7 @@ const NICHTS = { a: false, d: false, sitz: false, tauch: false, auf: false }, DT
 let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };
 const P = spot ? null : buildProfile(), welt = (seed) => {
   if (!spot) return new Wave(P, { seed, laenge: 260, tempo: STUFEN.mittel.tempo });
-  const daten = JSON.parse(lies(spot.datei + '.json')), roh = lies(spot.datei + '-formen.bin'); return baueSpot(waehlen(daten, spot.vorgabe), { formen: leseFormen(roh.buffer.slice(roh.byteOffset, roh.byteOffset + roh.byteLength)), passung: spot.passung });
+  const daten = JSON.parse(lies(spot.datei + '.json')), roh = lies(spot.datei + '-formen.bin'); const swell = waehlen(daten, spot.vorgabe); return baueSpot(swell, { rinne: spot.rinne, closeout: closeoutFuer(spot, swell, false, 1), formen: leseFormen(roh.buffer.slice(roh.byteOffset, roh.byteOffset + roh.byteLength)), passung: spot.passung });
 };
 const brett = () => new THREE.Object3D(), rigNeu = () => new Rig(new THREE.PerspectiveCamera(78, 1.6, 0.08, 4000), brett());
 
