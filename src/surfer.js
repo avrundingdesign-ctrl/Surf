@@ -316,13 +316,13 @@ export class Surfer {
     if (this.h[0] > TUNE.nase && s < 3 && f.x > TUNE.vorn[s > -0.5 ? 0 : 1] * L) this.fall('Rechtzeitig vorn raus', true);
   }
 
-  // Der Weg auf die Lippe: vorn um die Spitze herum. Fällt sie schon, ist da kein Platz mehr, dann bricht das Board durch sie hindurch
+  // Der Weg auf die Lippe, nur von der Wand aus: vorn um die Spitze herum, je weiter sie vorsteht, desto länger. Fällt sie schon, ist da kein Platz mehr, dann bricht das Board durch sie hindurch
   // Sonst bliebe es innen unter der Lippe hängen, und der Fahrer ragte oben heraus
   hinauf() {
-    const W = this.wave, { L, Z } = W, s = this.f.s / Z; if (!(s > TUNE.lippe[0] && s < TUNE.lippe[1] && this.z > W.ende + 4)) return false;
-    const frueh = smooth(-2.4, -3.6, s); let e = TUNE.lippeE * Math.sqrt(L);
+    const W = this.wave, { L, Z } = W, s = this.f.s / Z; if (!(s > TUNE.lippe[0] && s < TUNE.lippe[1] && this.u <= W.P.uCrest && this.z > W.ende + 4)) return false;
+    const frueh = smooth(-2.8, -4, s), vor = W.lippe(this.z, 0.1).spitze[0] - this.p[0]; let e = TUNE.lippeE * Math.sqrt(L);
     if (frueh < 1) { let bd = Infinity, best = e; for (let q = e; q < 4 * L; q += 0.1) { const f = W.frame(W.lippe(this.z, q).u, this.z), d = Math.hypot(f.x - this.p[0], f.y - this.p[1]); if (d < bd) { bd = d; best = q; } } e = lerp(best, e, frueh); }
-    const A = W.frame(this.u, this.z); this.auf = { t: 0, u: this.u, weg: [this.p[0] - A.x, this.p[1] - A.y], n: [...this.nb], e, frueh, druck: 0, ab: 0, v: [...this.v] };
+    const A = W.frame(this.u, this.z); this.auf = { t: 0, u: this.u, weg: [this.p[0] - A.x, this.p[1] - A.y], n: [...this.nb], e, frueh, dauer: TUNE.lippeT * Math.sqrt(L) * lerp(1, clamp(vor / (0.75 * L), 1, 1.5), frueh), druck: 0, ab: 0, v: [...this.v] };
     this.air = false; this.rest = this.oben = null; this.skid = this.skidT = this.skidMax = this.push = 0; this.hold = this.commit = this.want = this.late = 0; return true;
   }
 
@@ -338,7 +338,7 @@ export class Surfer {
     a.e += (0.8 * TUNE.lippeE * Math.sqrt(L) - a.e) * (1 - Math.exp(-dt / 0.3));
     // Drei Orte: unten an der Wand, wo es losging, oben auf der Lippe und unten vor ihr
     const wo = W.lippe(this.z, a.e), B = W.frame(wo.u, this.z), A = W.frame(a.u, this.z), vorn = W.davor(this.z, wo.spitze[0] + 0.45 * L), F = W.frame(vorn, this.z), crest = W.crestY(B.s, B.mx); A.x += a.weg[0]; A.y += a.weg[1];
-    const k = smooth(0, TUNE.lippeT * Math.sqrt(L), a.t), [tx, ty] = wo.spitze, c = [lerp((A.x + B.x) / 2, 2 * tx + 0.4 - (A.x + B.x) / 2, a.frueh), lerp((A.y + B.y) / 2, 2 * ty + 0.1 - (A.y + B.y) / 2, a.frueh)];
+    const k = smooth(0, a.dauer, a.t), [tx, ty] = wo.spitze, c = [lerp((A.x + B.x) / 2, 2 * tx + 0.4 - (A.x + B.x) / 2, a.frueh), lerp((A.y + B.y) / 2, 2 * ty + 0.1 - (A.y + B.y) / 2, a.frueh)];
     const bogen = (i, p, q) => (1 - k) ** 2 * p + 2 * k * (1 - k) * c[i] + k * k * q; let x = bogen(0, A.x, B.x), y = bogen(1, A.y, B.y), n = norm(add(A.n.map((v, i) => lerp(a.n[i], v, k) * (1 - k)), B.n, k));
     if (!a.T && k === 1 && (B.y - F.y < 0.45 * crest || B.s > 0.3 * Z)) a.T = Math.max(0.18, Math.sqrt(2 * Math.max(0, B.y - F.y) / G));
     if (a.T) { a.ab += dt; const q = Math.min(1, a.ab / a.T); x = lerp(x, F.x, q * q); y = lerp(y, F.y, q * q); n = norm(add(n.map((v) => v * (1 - smooth(0, 1, q))), F.n, smooth(0, 1, q))); }
@@ -357,7 +357,7 @@ export class Surfer {
     if (this.nachT) this.nachT = this.grace = TUNE.nachSchlag * Z;
     if (!a.T || a.ab < a.T) return;
     // Aufsetzen
-    this.auf = null; this.impact = Math.min(4, -this.v[1]); this.legV -= this.impact * 0.35; this.load = G + this.impact * 3; this.foamT = 0;
+    this.auf = null; this.impact = clamp(-this.v[1], 0, 4); this.legV -= this.impact * 0.35; this.load = G + this.impact * 3; this.foamT = 0;
     if (zum < TUNE.nase) return this.fall('Mit der Lippe über die Kante');
     const weg = add(this.p, [f.x, f.y, this.z], -1); this.rest = len(weg) > 0.01 ? weg : null; const raus = [1.5, 0, this.v[2]]; this.v = add(raus, f.n, dot(f.pt, f.n) - dot(raus, f.n));
     if (!this.nachT) this.oben = { druck: a.druck, s: B.s / Z, ab: 0 };

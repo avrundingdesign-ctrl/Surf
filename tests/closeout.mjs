@@ -58,7 +58,7 @@ if (an('form')) {
 function fahre(seed, st, schluss, eingabe) {
   const w = welle(seed, st); w.waehle(true); const s = new Surfer(w, undefined, STUFEN[st]), a = new Autopilot({ ...RUHIG, schluss }), W = new Wertung(); W.beginn(s); let i, n = 0, da = null; const lippe = { zeit: 0, tief: 0, hoch: 0 };
   while (s.time < 90 && s.status === 'ride' && s.z > w.ende - 17) { if (n++ % 4 === 0) { if (da === null && w.machtZu(s.z)) da = s.time; i = da !== null && eingabe ? { steer: 0, back: false, crouch: false, ...eingabe(s) } : a.read(s, 1 / 60); } w.step(DT); s.step(DT, i); W.step(s);
-    if (s.auf && s.auf.t > 0.32 && !s.auf.T) { const q = w.ueberall(...s.p); lippe.zeit += DT; lippe[q.nass ? 'tief' : 'hoch'] = Math.max(lippe[q.nass ? 'tief' : 'hoch'], q.weit); if (s.u < P.uTip) lippe.tief = 9; } }
+    if (s.auf && s.auf.t > s.auf.dauer + 0.02 && !s.auf.T) { const q = w.ueberall(...s.p); lippe.zeit += DT; lippe[q.nass ? 'tief' : 'hoch'] = Math.max(lippe[q.nass ? 'tief' : 'hoch'], q.weit); if (s.u < P.uTip) lippe.tief = 9; } }
   const grund = s.status === 'ride' ? 'Kanal' : s.reason; return { da, lippe, grund, sturz: s.status !== 'ride' && !s.sanft, seit: s.time - da, note: W.ende(s, { grund, sturz: s.status !== 'ride' && !s.sanft }) };
 }
 if (an('fahrt')) for (const st of ['mittel', 'schwer']) {
