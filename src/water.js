@@ -36,7 +36,7 @@ export const WAVE_GLSL = /* glsl */`
 #define SECN ${SEC_N}.
 #define SECZ ${SEC_Z}.
 uniform highp sampler2D tA; uniform highp sampler2D tB; uniform highp sampler2D tS; uniform highp vec4 uTab;
-uniform highp float uOz, uProg, uXt, uVor, uEnde; uniform float uT, uWeiss, uSee, uNah; uniform vec3 uBoard;      // uVor: um so viel liegt diese Welle neben der Bezugswelle
+uniform highp float uOz, uProg, uXt, uVor, uEnde, uAnfang; uniform highp vec4 uMass; uniform float uT, uWeiss, uSee, uNah; uniform vec3 uBoard;      // uVor: um so viel liegt diese Welle neben der Bezugswelle
 ${WIND_GLSL}
 ${CHOP_GLSL}
 ${FORM_GLSL}
@@ -50,7 +50,7 @@ float noise3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
 void sec(float z, out float s, out ivec2 ty, out float m){
   float g = clamp((SECZ - z) / .5, 0., SECN - 2.); int i = int(g); float t = g - float(i);
   vec4 p = texelFetch(tS, ivec2(i,0), 0), q = texelFetch(tS, ivec2(i+1,0), 0);
-  s = mix(p.x, q.x, t) + uProg; if (z < uEnde) s = min(s, mix(60., ${KANAL}., smoothstep(0., ${KANAL_BREIT}., uEnde - z))); ty = ivec2(p.yz + .5); m = p.y == q.y && p.z == q.z ? mix(p.w, q.w, t) : p.w;
+  s = mix(p.x, q.x, t) + uProg; if (z > uAnfang) s = min(s, mix(60., ${KANAL}., smoothstep(0., uMass.z, z - uAnfang)) * uMass.y - max(0., z - uAnfang - .6 * uMass.z) * .9 / uMass.y); else if (z < uEnde) s = min(s, mix(60., ${KANAL}., smoothstep(0., uMass.z, uEnde - z)) * uMass.y); ty = ivec2(p.yz + .5); m = p.y == q.y && p.z == q.z ? mix(p.w, q.w, t) : p.w;
 }
 void tab(int i, float s, int ty, out vec4 a, out vec4 b){
   float g = clamp((s - uTab.z) / uTab.w, 0., uTab.y - 1.001); int j = int(g); float t = g - float(j); j += ty * int(uTab.y);
@@ -70,10 +70,10 @@ vec3 heben(vec4 a, vec4 b, float z, float s){
   d *= form(a.x + uVor, z);
   float ws = uWb.x > 0. ? windform(a, b, z, s) : 0.;
   if (ws > 0.) d += ws * ((w < 1. ? windhoehe(vec2(a.z + uVor + uXt, z + uOz)) * (1. - w) : 0.) + (w > 0. ? windhoehe(vec2(a.x + uVor + uXt, z + uOz)) * w : 0.));
-  float tief = uWeiss * b.w * smoothstep(-.5, 2., s) * (1. - smoothstep(26., 44., s)) * smoothstep(-5., -1., a.x); p.y *= 1. - mix(.74, .97, smoothstep(.5, 2.5, a.x)) * tief;      // liegt das 3D-Weißwasser darüber, macht die alte Walze Platz, vorn ganz: dort ist die Simulation flacher
+  float sn = s / uMass.y, xn = a.x / uMass.x, tief = uWeiss * b.w * smoothstep(-.5, 2., sn) * (1. - smoothstep(26., 44., sn)) * smoothstep(-5., -1., xn); p.y *= 1. - mix(.74, .97, smoothstep(.5, 2.5, xn)) * tief;      // liegt das 3D-Weißwasser darüber, macht die alte Walze Platz, vorn ganz: dort ist die Simulation flacher
   if (b.w > .02){
-    vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9, (z + uOz) * .75); float r = distance(vec2(a.x + uVor, z), uBoard.xz);
-    d += b.w * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42) * (1. - .8 * tief) * (1. - uSee * max(1. - smoothstep(1., 3.5, r), smoothstep(8., 18., -a.x)));      // direkt am Brett ruhig: die Physik kennt das Brodeln nicht, es schwappte sonst darüber. Hinter der Welle beruhigt es sich
+    vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9 * uMass.y, (z + uOz) * .75) / uMass.x; float r = distance(vec2(a.x + uVor, z), uBoard.xz);
+    d += b.w * uMass.x * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42 + (uMass.x > 1. ? (noise3(q * 7.1 + 2.) - .5) * .20 : 0.)) * (1. - .8 * tief) * (1. - uSee * max(1. - smoothstep(1., 3.5, r), smoothstep(8., 18., -a.x)));      // direkt am Brett ruhig: die Physik kennt das Brodeln nicht, es schwappte sonst darüber. Hinter der Welle beruhigt es sich
   }
   p.xy += n * d; p.x += uVor; return p;
 }
@@ -86,8 +86,9 @@ export function createWater(profile, shared, step = 2) {
   const mk = (d, w = nu, h = ns * nt) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
   const us = []; for (let i = 0; i < nu; i += step) us.push(i); if (us.at(-1) !== nu - 1) us.push(nu - 1);
   const fwd = [], back = [];
-  for (let z = 0, d = 0.13; z < 900; z += d, d *= 1.0235) fwd.push(-z);
-  for (let z = 0.13, d = 0.13; z < 220; z += d, d *= 1.0235) back.push(z);
+  const [weit, hinten] = profile.gross > 1 ? [2600, 1500] : [900, 220];                 // von einer 20 m hohen Welle sieht man weiter
+  for (let z = 0, d = 0.13; z < weit; z += d, d *= 1.0235) fwd.push(-z);
+  for (let z = 0.13, d = 0.13; z < hinten; z += d, d *= 1.0235) back.push(z);
   const zs = [...fwd.reverse(), ...back], pos = new Float32Array(us.length * zs.length * 3), idx = [];
   zs.forEach((z, j) => us.forEach((u, i) => { const o = (j * us.length + i) * 3; pos[o] = u; pos[o + 2] = z; }));
   // Vorn beginnend zeichnen: verdecktes Wasser wird dann gar nicht erst gefärbt. Spart ein Drittel der Zeit, am Bild ändert es nichts
@@ -132,7 +133,7 @@ export function createWater(profile, shared, step = 2) {
       #endif`,
     fragmentShader: /* glsl */`
       varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec3 vM; varying float vH, vK, vF, vW, vWs; varying highp float vU; uniform highp vec3 uLoch;
-      uniform sampler2D tRip; uniform vec3 uBoard; uniform vec3 uBoardH; uniform float uSpray, uSee, uNah;
+      uniform sampler2D tRip; uniform vec3 uBoard; uniform vec3 uBoardH; uniform float uSpray, uSee, uNah; uniform highp vec4 uMass;
       ${SKY_GLSL}
       uniform float uWeiss, uRand, uRest; uniform vec4 uHand[8];                                 // Wo eine Hand durchs Wasser ging: x, z, Alter in s, Stärke
       vec2 rip(vec2 m){ return texture2D(tRip, m).rg * 2. - 1.; }
@@ -149,7 +150,7 @@ export function createWater(profile, shared, step = 2) {
         vec3 N = normalize(vN), Tu = normalize(vTu), Tz = normalize(cross(Tu, N));
         if (Tz.z < 0.) Tz = -Tz;
         if (dot(N, V) > 0. && !gl_FrontFacing) N = -N;
-        float s = vA.w, face = smoothstep(.15, 1.1, vH) * smoothstep(-40., -8., s);
+        float s = vA.w / uMass.y, hoch = vH / uMass.x, face = smoothstep(.15, 1.1, hoch) * smoothstep(-40., -8., s);      // s und Höhe im Maß der Übungswelle
 
         // Kleine Wellen, auf der Wand in Strömungsrichtung gestreckt
         // Am Kamm wechselt das Muster (siehe ruecken). Genau dort ist es ganz ausgeblendet, das Wasser zieht glatt über die Kante
@@ -183,13 +184,13 @@ export function createWater(profile, shared, step = 2) {
         float fine = texture2D(tFoam, m / 19.7 + .7 + uT * vec2(.0016,-.0011)).b;
         float patches = (smoothstep(.50, .72, big * .55 + fine * .45) * .40 + smoothstep(.58, .74, fine) * .12) * da;
         float streak = smoothstep(.50, .78, texture2D(tFoam, m * vec2(.022,.17) + .13).b * .65 + texture2D(tFoam, m * vec2(.05,.47)).b * .35) * face * .46 * da;
-        float weiss = vA.x * (1. - .46 * uWeiss * smoothstep(-2.5, .5, s) * smoothstep(1., .35, vH) * smoothstep(0., 1.2, vP.x));      // vor dem 3D-Weißwasser nur noch Schaumspitze statt glatter Decke
+        float weiss = vA.x * (1. - .46 * uWeiss * smoothstep(-2.5, .5, s) * smoothstep(1., .35, hoch) * smoothstep(0., 1.2, vP.x));      // vor dem 3D-Weißwasser nur noch Schaumspitze statt glatter Decke
         weiss = max(weiss, uRest * exp(-dist * .03));                                              // Schaumteppich der Welle, die gerade durch ist
         float cov = max(weiss, max(patches * (1. - face * .45), streak));
         if (uWa.x > 0. && uWa.y < 8.){
           // Schaumkronen: Wo ein Kamm zu hoch wird, bricht er. Der Schaum bleibt hinter ihm liegen und zerfällt
-          float kp = length(uWi[1].yz), hoch = ws.x / uWa.x, hang = dot(ws.yz, wd) / (kp * uWa.x), k = hoch + .45 * clamp(hang, -1.2, 1.) + (mid - .5) * 2.6 + (fine - .5) * 2.2;
-          float krone = smoothstep(uWa.y + .55, uWa.y + 1.45, k), rest = smoothstep(uWa.y - .2, uWa.y + 1.7, hoch * .5 + 1.1 * clamp(hang, 0., 1.6) + (big - .48) * 6. + (fine - .5) * 3.);
+          float kp = length(uWi[1].yz), kamm = ws.x / uWa.x, hang = dot(ws.yz, wd) / (kp * uWa.x), k = kamm + .45 * clamp(hang, -1.2, 1.) + (mid - .5) * 2.6 + (fine - .5) * 2.2;
+          float krone = smoothstep(uWa.y + .55, uWa.y + 1.45, k), rest = smoothstep(uWa.y - .2, uWa.y + 1.7, kamm * .5 + 1.1 * clamp(hang, 0., 1.6) + (big - .48) * 6. + (fine - .5) * 3.);
           cov = max(cov, max(krone * mix(.52, .88, smoothstep(.2, -.5, hang)), rest * .42) * da * mix(1., .35, face));
           // Ab Windstärke 6 zieht der Wind den Schaum zu langen Streifen aus
           vec2 mz = mw + vec2(0., (big - .48) * 9. + (mid - .5) * 1.5); float zeile = texture2D(tFoam, mz * vec2(.011,.083) + .47).b * .55 + texture2D(tFoam, mz * vec2(.041,.29) + .2).a * .45; cov = max(cov, smoothstep(.55, .74, zeile) * .44 * smoothstep(1.85, 1.6, uWa.y) * (1. - face) * da);
@@ -221,7 +222,7 @@ export function createWater(profile, shared, step = 2) {
         float up = clamp(N.y * .5 + .5, 0., 1.);
         vec3 body = mix(vec3(.003,.030,.040), vec3(.010,.092,.105), up * .75 + .25 * big);
         float str = mix(.49, texture2D(tFoam, m * vec2(.035,.33) + .6).a, da);                              // Schlieren im hochgezogenen Wasser
-        body += vec3(.010,.105,.100) * face * (.25 + .5 * mid + .75 * str) * mix(.45, 1.25, smoothstep(.2, 2.9, vH)) + glow * .62;
+        body += vec3(.010,.105,.100) * face * (.25 + .5 * mid + .75 * str) * mix(.45, 1.25, smoothstep(.2, 2.9, hoch)) + glow * .62;
         body = mix(body, vec3(.12,.36,.35), clamp(cov * .55, 0., .5) * (1. - vA.x));             // Luftblasen unter der Oberfläche
         vec3 col = mix(body, refl, F);
         vec3 H = normalize(uSun - V); float nh = max(dot(n, H), 0.);
@@ -237,7 +238,7 @@ export function createWater(profile, shared, step = 2) {
         col = mix(col, fc, foam * .94);
 
         // Von unten gesehen verliert sich die Oberfläche nach ein paar Metern im trüben Wasser
-        col = uSee > 0. && !gl_FrontFacing ? mix(col, wassertiefe(V), uSee * (1. - exp(-dist * .11))) : mix(col, haze(V), 1. - exp(-dist * .0013));
+        col = uSee > 0. && !gl_FrontFacing ? mix(col, wassertiefe(V), uSee * (1. - exp(-dist * .11))) : mix(col, haze(V), 1. - exp(-dist * uMass.w));
         gl_FragColor = vec4(col, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

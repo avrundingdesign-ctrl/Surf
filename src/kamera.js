@@ -2,13 +2,15 @@
 // Alles im Bezugssystem der Welle: x zum Strand, y nach oben, gefahren wird nach -z. Die Kameras laufen also mit der Welle mit.
 import { clamp, lerp, smooth } from './profile.js';
 
+// Öffnung der Kameras, die mit der Welle weiter weg gehen. Die erste Hälfte ist der Riesenswell, ab dort (Nazaré) bleibt es bei einem kleinen Tele
+const enger = (fov, L) => Math.max(fov - 9 * (L - 1), 24);
 const G = Math.PI / 180, plus = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 // L: Längenmaßstab der Welle, im Riesenswell gehen die Kameras weiter weg, sonst stünden sie im Wasser. q: geglätteter Ort des Surfers, r: geglättete Fahrtrichtung, roh: das Brett, wie es gerade liegt, rohr: 0 bis 1, in der Tube und hinter ihm ist Platz für die Kamera,
 // seite: 0 bis 1, die Lippe schlägt gleich zwischen Kamera und Surfer ein
 // Rückgabe: ort, ziel, fov in Grad. fest: hängt am Brett und wird kaum geglättet
 export const KAMERAS = {
   // Fotograf im Wasser, auf der Schulter vor der Welle
-  wasser: { name: 'Aus dem Wasser', bild: ({ q, r, L }) => ({ ort: [Math.max(q[0] + 6.5 * L, 7.5 * L), 1.15 * L + 0.15 * q[1], q[2] - 8 * L - 1.5 * r[2]], ziel: [q[0], q[1] * 0.85 + 0.75, q[2]], fov: 40 - 9 * (L - 1) }) },
+  wasser: { name: 'Aus dem Wasser', bild: ({ q, r, L }) => ({ ort: [Math.max(q[0] + 6.5 * L, 7.5 * L), 1.15 * L + 0.15 * q[1], q[2] - 8 * L - 1.5 * r[2]], ziel: [q[0], q[1] * 0.85 + 0.75, q[2]], fov: enger(40, L) }) },
   // schräg hinter ihm, so sieht man die Welle, die kommt. In einer langen Tube folgt sie hinein. Bricht es dicht hinter ihm, weicht sie zur Seite aus, sonst verdeckt ihn die Lippe
   verfolger: { name: 'Hinterher', bild: ({ q, r, rohr, seite }) => ({ ort: [q[0] - r[0] * 1.6 * (1 - seite) + lerp(lerp(2.1, 6.2, seite), 0.5, rohr), Math.max(q[1] - r[1] * 1.4 * (1 - seite) + lerp(1.95, 1.0, rohr), 0.9), q[2] + lerp(lerp(3.9, -2.2, seite), 2.3, rohr)], ziel: [q[0] + r[0] * 2.2 * (1 - seite), q[1] + r[1] * 1.6 * (1 - seite) + 0.75, q[2] - lerp(2.6, 0.9, seite)], fov: lerp(68, 84, rohr) }) },
   // auf der Nase des Bretts, Blick zurück auf ihn und in die Tube. heb: Beim Bremsen kommt die Nase hoch (rig.js)
@@ -16,7 +18,7 @@ export const KAMERAS = {
   // Teleobjektiv vom Strand
   strand: { name: 'Vom Strand', bild: ({ q, L }) => ({ ort: [58, 4.2, q[2] - 16], ziel: [q[0] + 1, q[1] * 0.6 + 0.9, q[2] + 1], fov: 11 * Math.sqrt(L) }) },
   // Drohne vor der Welle, schräg von oben
-  drohne: { name: 'Von oben', bild: ({ q, r, L }) => ({ ort: [q[0] + 10.5 * L, 6.2 * L, q[2] - 9 * L - 2 * r[2]], ziel: [q[0] + 0.5, q[1] * 0.7 + 0.4, q[2] + 0.6], fov: 44 - 9 * (L - 1) }) },
+  drohne: { name: 'Von oben', bild: ({ q, r, L }) => ({ ort: [q[0] + 10.5 * L, 6.2 * L, q[2] - 9 * L - 2 * r[2]], ziel: [q[0] + 0.5, q[1] * 0.7 + 0.4, q[2] + 0.6], fov: enger(44, L) }) },
   // so, wie man selbst gefahren ist (rig.js stellt die Kamera)
   augen: { name: 'Deine Augen' },
 };

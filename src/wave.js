@@ -20,6 +20,10 @@ export class Wave {
   // Maßstab für alles, was in Metern oder Sekunden an der Größe der Welle hängt: Längen L, Zeiten und s mit der Wurzel. Beides 1 außer im Riesenswell
   get L() { return this.P.L; }
   get Z() { return Math.sqrt(this.P.L); }
+  // Dasselbe für alles, was erst bei sehr großen Wellen mitwächst (Nazaré): Fahrhilfen, Kanal, Aussehen. Überall sonst 1, auch im Riesenswell
+  get ml() { return this.P.gross; }
+  get mz() { return Math.sqrt(this.P.gross); }
+  get kanalBreit() { return KANAL_BREIT * this.P.gross ** 0.75; }
 
   // only: nur ein Typ (für Tests), seed: andere Reihenfolge, laenge: danach läuft die Welle im Kanal als Schulter aus (ohne Angabe endlos)
   // tempo: Faktor auf k je Typ, z. B. { steil: 0.8 } bricht schneller (stufen.js). WAVE.peel bleibt, daran hängen Lippenform, Weißwasser und Saint-Leu
@@ -91,7 +95,9 @@ export class Wave {
   }
 
   // Im Kanal ist das Wasser tief: dort steilt die Welle höchstens bis KANAL auf und bricht nie. Der Shader rechnet dasselbe (sec in water.js)
-  sAt(z) { const s = this.sVon(z, this.zu); return z < this.ende ? Math.min(s, lerp(60, KANAL, smooth(0, KANAL_BREIT, this.ende - z))) : s; }
+  sAt(z) { const s = this.sVon(z, this.zu); const m = this.mz, r = z - this.anfang; if (r > 0) return Math.min(s, lerp(60 * m, KANAL * m, smooth(0, this.kanalBreit, r)) - Math.max(0, r - 0.6 * this.kanalBreit) * 0.9 / m); return z < this.ende ? Math.min(s, lerp(60 * m, KANAL * m, smooth(0, this.kanalBreit, this.ende - z))) : s; }
+  // anfang: Eine einzelne Spitze bricht nach beiden Seiten. Ab hier läuft sie auch auf der Seite hinter dem Start als Schulter aus. Ohne Angabe ist dort alles schon gebrochen
+  anfang = Infinity;
   // Die Bruchlinie des Riffs. Sie ist für alle Wellen gleich, auch wenn die gerade zumacht: daran misst der Paddler, wo er ist
   sRoh(z) { return this.sVon(z, false); }
   // Dasselbe für eine Welle, die zumacht oder nicht, ohne den Kanal

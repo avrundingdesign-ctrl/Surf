@@ -4,10 +4,12 @@ import { WAVE, dot } from './wave.js';
 import { smooth } from './profile.js';
 import { SUN } from './sky.js';
 
-const MAX = 6400, R = Math.random;
+const VIELE = 6400, GROSS = 9000, R = Math.random;       // so viele Tropfen gleichzeitig, das zweite auf sehr großen Wellen
 
 export class Spray {
   constructor(wave) {
+    // Auf der großen Welle fällt dasselbe Wasser weiter und länger: Tempo und Lebensdauer mit mz, Größe der Wolken mit wolke. Je Meter Welle sind es weniger, dafür größere
+    const MAX = this.max = wave.ml > 1 ? GROSS : VIELE; this.wolke = wave.ml ** 0.62; this.lang = wave.ml ** 0.75;
     this.wave = wave; this.n = 0; this.carry = {};
     this.p = new Float32Array(MAX * 3); this.v = new Float32Array(MAX * 3); this.a = new Float32Array(MAX * 4); // Größe, Alpha, Alter, Leben
     this.k = new Float32Array(MAX * 3); // Grundgröße, Grundalpha, Wachstum
@@ -46,29 +48,29 @@ export class Spray {
   }
 
   add(x, y, z, vx, vy, vz, size, alpha, life, grow = 1, ruht = 0, art = 0) {
-    const i = this.i; this.ruht[i] = ruht; this.i = (i + 1) % MAX;
+    const i = this.i; this.ruht[i] = ruht; this.i = (i + 1) % this.max;
     this.p[i * 3] = x; this.p[i * 3 + 1] = y; this.p[i * 3 + 2] = z; this.v[i * 3] = vx; this.v[i * 3 + 1] = vy; this.v[i * 3 + 2] = vz;
     this.a[i * 4 + 2] = 0; this.a[i * 4 + 3] = life; this.k[i * 3] = size; this.k[i * 3 + 1] = alpha; this.k[i * 3 + 2] = grow; this.look[i * 3 + 2] = art === true ? 2 : art || R();
   }
 
   // die Bezugswelle hat gewechselt: alles, was in der Luft ist, bleibt über Grund, wo es war
-  schieben(dx) { for (let i = 0; i < MAX; i++) this.p[i * 3] += dx; }
+  schieben(dx) { for (let i = 0; i < this.max; i++) this.p[i * 3] += dx; }
 
-  leeren() { for (let i = 0; i < MAX; i++) this.a[i * 4 + 3] = 0; }
+  leeren() { for (let i = 0; i < this.max; i++) this.a[i * 4 + 3] = 0; }
 
   rate(key, perSec, dt, fn) { let c = (this.carry[key] || 0) + perSec * dt; while (c >= 1) { c--; fn(); } this.carry[key] = c; }
 
   update(dt, surfer, oz) {
-    const w = this.wave, P = w.P, o = [0, 0], zb = w.zBreak, at = (u, z, s) => w.profile(u, s, w.mixAt(z), o);
+    const w = this.wave, { mz, ml } = w, G = this.wolke, P = w.P, o = [0, 0], zb = w.zBreak, at = (u, z, s) => w.profile(u, s, w.mixAt(z), o);
     // Überall gleich dicht pro Meter Welle: bricht eine Sektion auf voller Länge, spritzt es auch auf voller Länge
-    const along = (key, perM, fn) => this.rate(key, perM * 62, dt, () => { const z = zb - 26 + R() * 62; fn(z, w.sAt(z)); });
+    const along = (key, perM, fn) => this.rate(key, perM * 62, dt, () => { const z = zb - 26 * this.lang + R() * 62 * this.lang; fn(z, w.sAt(z)); });
     // Wind reißt feine Gischt von der Kante
     // Ablandig weht sie als Fahne über den Rücken der Welle und regnet dahinter herunter, auflandig bleibt sie an der Lippe
     const wi = w.wind, ab = smooth(3.5, 10.5, -wi.auf) * wi.boe, auf = wi.auflandig, U = wi.U;
-    along('lip', 13 - 5 * auf, (z, s) => { if (s < -10 || s > 1) return; at(P.uTip - 6 + R() * 12, z, s); this.add(o[0], o[1] + 0.05, z, -2.5 - R() * 3 + auf * 5, 1.2 + R() * 2.2, (R() - 0.5), 0.10 + R() * 0.16, 0.20, 0.7 + R() * 0.7, 3); });
+    along('lip', 13 - 5 * auf, (z, s) => { if (s < -10 * mz || s > mz) return; at(P.uTip - 6 + R() * 12, z, s); this.add(o[0], o[1] + 0.05, z, (-2.5 - R() * 3) * mz + auf * 5, (1.2 + R() * 2.2) * mz, (R() - 0.5) * mz, (0.10 + R() * 0.16) * G, 0.20, (0.7 + R() * 0.7) * mz, 3); });
     // Die Fahne: dicht an der Kante, wo die Lippe gerade wirft, und schubweise mit den Böen
-    if (ab > 0.02) along('fahne', 150 * ab, (z, s) => { const d = smooth(-17, -5, s) * smooth(2.5, -0.5, s) * (0.55 + 0.45 * Math.sin(z * 0.9 + w.time * 1.7) * Math.sin(z * 0.37 - w.time * 0.8)); if (R() > d) return; at(P.uTip - 12 + R() * 14, z, s); const k = R(); this.add(o[0], o[1] + 0.06, z, -4 - k * 4 - U * 0.3, 1.6 + R() * 3.4, (R() - 0.5) * 1.4, 0.16 + k * 0.34, 0.50, 0.8 + R() * 1.3, 4.2); });
-    if (ab > 0.05) along('regen', 22 * ab, (z, s) => { if (s < -14 || s > 0.5) return; at(P.uTip - 4 + R() * 8, z, s); this.add(o[0], o[1] + 0.08, z, -3 - R() * 3 - U * 0.3, 1.8 + R() * 3.2, (R() - 0.5) * 1.5, 0.015 + R() * 0.03, 0.75, 1.5 + R() * 0.8, 0.3); });
+    if (ab > 0.02) along('fahne', 150 * ab, (z, s) => { s /= mz; const d = smooth(-17, -5, s) * smooth(2.5, -0.5, s) * (0.55 + 0.45 * Math.sin(z * 0.9 + w.time * 1.7) * Math.sin(z * 0.37 - w.time * 0.8)); if (R() > d) return; at(P.uTip - 12 + R() * 14, z, s * mz); const k = R(); this.add(o[0], o[1] + 0.06, z, (-4 - k * 4) * mz - U * 0.3, (1.6 + R() * 3.4) * mz, (R() - 0.5) * 1.4 * mz, (0.16 + k * 0.34) * G, 0.50, (0.8 + R() * 1.3) * mz, 4.2); });
+    if (ab > 0.05) along('regen', 22 * ab, (z, s) => { if (s < -14 * mz || s > 0.5 * mz) return; at(P.uTip - 4 + R() * 8, z, s); this.add(o[0], o[1] + 0.08, z, -3 - R() * 3 - U * 0.3, 1.8 + R() * 3.2, (R() - 0.5) * 1.5, 0.015 + R() * 0.03, 0.75, 1.5 + R() * 0.8, 0.3); });
     // Von brechenden Kämmen der Windsee reißt der Wind Tropfen ab
     if (wi.stark > 0.5 && wi.form > 0.5 && wi.schwelle < 2.4) this.rate('kamm', 1500 * smooth(2.4, 1.6, wi.schwelle), dt, () => {
       const r = 3 + 42 * R(), q = R() * 6.283, x = surfer.p[0] + r * Math.cos(q), z = surfer.p[2] + r * Math.sin(q); if (x > -10 && x < 16) return; const X = x + w.muster[0], Z = z + w.muster[1], k = wi.kamm(X, Z); if (k < 0.05) return;
@@ -86,13 +88,13 @@ export class Spray {
     }
     // Board
     if (surfer.status === 'ride' && !surfer.air) {
-      const s = surfer, side = Math.abs(s.side), dir = Math.sign(s.side) || 1, f = s.f, power = Math.max(0, side + 9 * s.skid - 5.5) * Math.min(1.4, s.w / 8);
+      const s = surfer, side = Math.abs(s.side), dir = Math.sign(s.side) || 1, f = s.f, power = Math.max(0, side + 9 * s.skid - 5.5) * Math.min(1.4, s.w / 8) * mz;
       const emit = (n, str) => this.rate('b' + n, str, dt, () => {
         const l = 0.09 - 0.46 * s.board.length + R() * 0.7, e = s.board.width / 2 - 0.025, k = R();
-        const out = 0.8 + side * 0.20 * (0.4 + k), up = 0.7 + side * 0.13 * (0.3 + R());
+        const out = (0.8 + side * 0.20 * (0.4 + k)) * mz, up = (0.7 + side * 0.13 * (0.3 + R())) * mz;
         const q = (c) => s.p[c] + s.h[c] * l - s.right[c] * dir * e + f.n[c] * 0.04;
         const vv = (c) => s.v[c] * 0.55 + f.up[c] * f.q * 0.35 - s.right[c] * dir * out + f.n[c] * up + (R() - 0.5) * 1.1;
-        this.add(q(0), q(1), q(2), vv(0), vv(1), vv(2), 0.035 + R() * 0.13, 0.62, 0.35 + R() * 0.65, 2.4);
+        this.add(q(0), q(1), q(2), vv(0), vv(1), vv(2), (0.035 + R() * 0.13) * mz, 0.62, (0.35 + R() * 0.65) * mz, 2.4);
       });
       emit(1, 40 + power * 85);
       // Strg + S: Das eingesunkene Heck schiebt Wasser zu beiden Seiten weg und wirft es nach hinten hoch
@@ -104,7 +106,7 @@ export class Spray {
       });
     }
     const { p, v, a, k, out, look, ruht } = this, [mx, mz] = wi.stark || !wi.ruhig ? wi.mehr : [0, 0], zug = dt * 1.4;      // Wind nimmt die Tropfen mit, gerechnet als Unterschied zum gewohnten Wind
-    for (let i = 0; i < MAX; i++) {
+    for (let i = 0; i < this.max; i++) {
       const i3 = i * 3, i4 = i * 4;
       if (a[i4 + 3] <= 0) { look[i3 + 1] = 0; continue; }
       a[i4 + 2] += dt; const t = a[i4 + 2] / a[i4 + 3];
