@@ -341,9 +341,14 @@ def beiwerk(steine, zaun):
 
 
 def strandnetz(g, karte):
-    """Der Strand nördlich der Landspitze als feines Netz entlang der Wasserlinie: 3 bis 7 m statt 22 m, sonst ist die Wasserkante gezackt. Höhe aus dem Laser, geglättet; die flachen Mulden darauf sind geschätzt."""
-    ys = np.arange(396, 4700, 9.0); xs = np.arange(-420, 1500, 3.0); X, Y = np.meshgrid(xs, ys); z = gaussian_filter(g.roh(X, Y), (1.3, 3.0)); x0 = np.array([xs[max(0, np.nonzero(q > -1.6)[0][0])] if (q > -1.6).any() else np.nan for q in z]); x0 = gaussian_filter(np.where(np.isnan(x0), np.nanmin(x0), x0), 1.5)
-    ab = np.r_[0, np.cumsum(np.linspace(3, 7, 26))]; E = x0[:, None] + ab; N = np.repeat(ys[:, None], len(ab), 1); H = map_coordinates(z, [(N - ys[0]) / 9.0, (E - xs[0]) / 3.0], order=1, mode='nearest'); w = glatt(1.5, 3.2, H); H = H + w * (0.16 * wolke(E, N, 26, 301) + 0.10 * wolke(E, N, 9, 302)); rand = np.minimum(np.r_[1:len(ab) + 1][::-1] - 1, 4) / 4; H = H - 1.1 * (1 - rand) - 1.4 * (np.arange(len(ys))[:, None] < 1)
+    """Der Strand ab der Landspitze nach Norden als feines Netz entlang der Wasserlinie: 3 bis 7 m statt 22 m, sonst ist die Wasserkante gezackt. Höhe aus dem Laser, geglättet; die flachen Mulden darauf sind geschätzt."""
+    ys = np.arange(216, 4700, 9.0); xs = np.arange(-420, 1500, 3.0); X, Y = np.meshgrid(xs, ys); z = gaussian_filter(g.roh(X, Y), (1.3, 3.0)); 
+    def kante(q):                                                       # vom trockenen Sand aus Richtung Meer, sonst gälte eine Sandbank weit draußen als Strand
+        l = np.nonzero((q > 1.2) & (xs > -200))[0]
+        if not len(l): return np.nan
+        w = np.nonzero(q[:l[0]] < -1.6)[0]; return max(xs[w[-1]] if len(w) else -1e9, xs[l[0]] - 75)
+    x0 = np.array([kante(q) for q in z]); x0 = gaussian_filter(np.where(np.isnan(x0), np.nanmin(x0), x0), 1.5)
+    ab = np.r_[0, np.cumsum(np.linspace(3, 7, 26))]; E = x0[:, None] + ab; N = np.repeat(ys[:, None], len(ab), 1); H = map_coordinates(z, [(N - ys[0]) / 9.0, (E - xs[0]) / 3.0], order=1, mode='nearest'); w = glatt(1.5, 3.2, H); H = H + w * (0.16 * wolke(E, N, 26, 301) + 0.10 * wolke(E, N, 9, 302)); rand = np.minimum(np.r_[1:len(ab) + 1][::-1] - 1, 4) / 4; H = H - 1.1 * (1 - rand) - 1.4 * (np.arange(len(ys))[:, None] < 1); H = H - 4 * glatt(4.2, 5.6, H) * (N < FELD[3] + 4)      # Auf der Landspitze trägt es nur den nassen Sand, höher übernimmt der Fels
     i = np.arange(E.size).reshape(E.shape); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); K = KARTE; f = np.stack([map_coordinates(karte[..., c], [(N - K['y0']) / K['d'] - .5, (E - K['x0']) / K['d'] - .5], order=1, mode='nearest') for c in range(3)], -1); return E, N, H, f, t, x0, ys, ab[-1]
 
 
@@ -381,7 +386,7 @@ def packen():
     for n, guete in (('fels', 80), ('fort', 88)):
         q = np.load(os.path.join(ZIEL, n + '.npz')); T[n] = dict(p=suedlich(q['p']), uv=q['uv'], t=q['t']); b = np.load(os.path.join(ZIEL, n + '.npy')).astype(float); Image.fromarray((np.clip(srgb(b / 1.5), 0, 1) * 255 + .5).astype(np.uint8)[::-1]).save(os.path.join(oeff, f'nazare-{n}.webp'), quality=guete, method=6)
     T['haus'] = haeuser(d['haus'], d['karte_z'], o['schattig']); E, N, H, f, t, *lage = strandnetz(g, o['karte']); L = gelaende_grob(d, lage); k = len(L['p']); T['land'] = dict(p=np.r_[L['p'], np.c_[E.ravel(), H.ravel(), -N.ravel()]], farbe=np.r_[L['farbe'], np.c_[np.clip(srgb(f.reshape(-1, 3) / 1.5), 0, 1), np.ones(E.size)]], t=np.r_[L['t'], t + k])
-    l = o['leute']; T['leute'] = dict(p=suedlich(l), bytes=np.c_[l[:, 3], l[:, 4] * 128, l[:, 5] * 255, o['leute_licht'] * 255]); T['beiwerk'] = beiwerk(o['steine'], o['zaun']); stehen = o['pflanzen'][:, 3] != 7; q = o['pflanzen'][stehen]; m = tafeln['pflanzen'];      # Die Mittagsblume liegt als Matte im Felsbild, als aufrechte Karte sähe sie von oben wie ein schwebender Teller aus
+    l = o['leute']; T['leute'] = dict(p=suedlich(l), bytes=np.c_[l[:, 3], l[:, 4] * 128, l[:, 5] * 255, o['leute_licht'] * 255]); T['beiwerk'] = beiwerk(o['steine'], o['zaun']); stehen = o['pflanzen'][:, 3] != 7; q = o['pflanzen'][stehen]; q[q[:, 3] == 3, 2] -= 0.16 * q[q[:, 3] == 3, 4]; m = tafeln['pflanzen'];      # Die Mittagsblume liegt als Matte im Felsbild, als aufrechte Karte sähe sie von oben wie ein schwebender Teller aus
     a = q[:, 3].astype(int); kh, kb = (np.array([x[k] for x in m]) for k in ('hoehe', 'breite'))
     T['pflanzen'] = dict(p=suedlich(q), bytes=np.c_[a * 2 + (np.random.default_rng(1).random(len(q)) < .5), q[:, 4] / kh[a] * 100, q[:, 5] / kb[a] * 100, q[:, 6] * 255, o['pflanzen_licht'][stehen] * 255, np.zeros((len(q), 2))])
     Image.open(os.path.join(ZIEL, 'karte.png')).save(os.path.join(oeff, 'nazare-boden.webp'), quality=82, method=6); schreibe(os.path.join(oeff, 'nazare-land.bin'), T, karte=[KARTE[k] for k in ('x0', 'y0', 'x1', 'y1')], sonne=SONNE, feld=FELD, tafeln=tafeln); summe = 0

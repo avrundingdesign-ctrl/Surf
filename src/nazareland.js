@@ -101,6 +101,7 @@ export const BILDER = { fels: 'nazare-fels.webp', fort: 'nazare-fort.webp', bode
 export function createNazareLand(daten, bilder, shared) {
   const g = new THREE.Group(), v3 = (a) => new THREE.Vector3(...a), T = daten.teile, sh = Math.sin(daten.sonne[0] * RAD), sc = Math.cos(daten.sonne[0] * RAD), sonne = [Math.sin(daten.sonne[1] * RAD) * sc, sh, -Math.cos(daten.sonne[1] * RAD) * sc], uSonne = { value: new THREE.Vector2(sonne[0], sonne[2]).normalize() }, uKante = { value: 0.06 };
   const grau = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; })(), korn = {}; for (const n of ['erde', 'stein', 'sand']) { const t = bilder[n] ?? grau; if (bilder[n]) { t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; } korn['t' + n[0].toUpperCase() + n.slice(1)] = { value: t }; }
+  const uKarte = { value: new THREE.Vector4(...daten.karte) };      // Ausschnitt des Bilds nazare-boden: Ost, Nord der Ecken
   const form = (t) => { const q = new THREE.BufferGeometry(); for (const [k, e] of Object.entries(t)) if (k !== 't') q.setAttribute(k, new THREE.BufferAttribute(e.a, e.k, k === 'farbe')); if (t.t) q.setIndex(new THREE.BufferAttribute(t.t.a, 1)); return q; };
   const stoff = (t, vert, frag, mehr = {}, art = {}) => new THREE.ShaderMaterial({ uniforms: { ...shared, ...(t ? { uAb: { value: v3(t.p.ab) }, uSk: { value: v3(t.p.skala) } } : {}), ...mehr }, vertexShader: vert, fragmentShader: frag, ...art });
   const dazu = (name, geo, m, folge = 0) => { const o = new THREE.Mesh(geo, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.name = name; o.renderOrder = folge; g.add(o); return o; };
@@ -109,30 +110,35 @@ export function createNazareLand(daten, bilder, shared) {
       float k = 2. * mix(texture2D(tStein, vec2(vL.x, vL.y) / 4.).g, texture2D(tStein, vec2(vL.z, vL.y) / 4.).g, smoothstep(.35, .65, s)), gr = 2. * mix(texture2D(tStein, vec2(vL.x, vL.y) / 17.).g, texture2D(tStein, vec2(vL.z, vL.y) / 17.).g, smoothstep(.35, .65, s));
       float weit = exp(-dist / 260.); return mix(mix(vec3(1.), vec3(k), .55) * mix(1., gr, .22), mix(vec3(1.), e, .35 + .55 * weit), oben); }`;
 
-  // Fels: ein Bild mit fertigem Licht, darüber die Körnung. Das Bild hat nah am Fort alle 10 bis 15 cm einen Punkt, die Körnung alle 5 mm
-  const gF = form(fels); gF.setAttribute('richtung', richtungen(fels));
-  dazu('fels', gF, stoff(fels, `${KOPF} uniform vec4 uU; attribute vec4 richtung; varying vec2 vU; varying vec3 vN; void main(){ vU = uv * uU.xy + uU.zw; vN = richtung.xyz; ${WO} }`,
-    `varying vec2 vU; varying vec3 vN; uniform sampler2D tBild; ${LOS} ${NAH} void main(){ ${BLICK} vec3 c = texture2D(tBild, vU).rgb * 1.5; if (dist < 900.) c *= mix(vec3(1.), fels(normalize(vN), dist), exp(-dist / 420.)); ${ENDE} }`, { ...uv(fels), ...korn, tBild: { value: bilder.fels } }));
-  dazu('fort', form(fort), stoff(fort, `${KOPF} uniform vec4 uU; varying vec2 vU; void main(){ vU = uv * uU.xy + uU.zw; ${WO} }`,
-    `varying vec2 vU; uniform sampler2D tBild, tStein; ${LOS} void main(){ ${BLICK} vec3 c = texture2D(tBild, vU).rgb * 1.5; c *= mix(1., 2. * texture2D(tStein, vec2(vL.x + vL.z * .7, vL.y + .5 * vL.z) / 2.6).g, .28 * exp(-dist / 60.) * step(c.r, c.g * 2.5)); ${ENDE} }`, { ...uv(fort), ...korn, tBild: { value: bilder.fort } }));
-  if (beiwerk) dazu('beiwerk', form(beiwerk), stoff(beiwerk, `${KOPF} attribute vec4 farbe; varying vec3 vC; void main(){ vC = pow(farbe.rgb, vec3(2.2)) * 1.5; ${WO} }`,
-    `varying vec3 vC; uniform sampler2D tStein; ${LOS} void main(){ ${BLICK} vec3 c = vC * mix(1., 2. * texture2D(tStein, vec2(vL.x + .6 * vL.z, vL.y + .4 * vL.z) / 2.2).g, .5); ${ENDE} }`, korn));
-
-  // Strand, Dünen und Hinterland: nah die Karte von oben, außerhalb die Farbe der Punkte. Dazu Körnung, Fußspuren, nasser Sand und der Schaum der auslaufenden Wellen
-  const [x0, y0, x1, y1] = daten.karte;
-  dazu('land', form(land), stoff(land, `${KOPF} attribute vec4 farbe; varying vec3 vC; void main(){ vC = pow(farbe.rgb, vec3(2.2)) * 1.5; ${WO} }`,
-    `varying vec3 vC; uniform sampler2D tBild, tSand, tErde; uniform vec4 uKarte; ${LOS} void main(){ ${BLICK} vec2 q = vec2(vL.x, -vL.z), e = (q - uKarte.xy) / (uKarte.zw - uKarte.xy), r = min(e, 1. - e) * (uKarte.zw - uKarte.xy); vec3 V = D / dist;
-      float in_ = smoothstep(0., 90., min(r.x, r.y)); vec3 c = mix(vC, texture2D(tBild, clamp(e, 0., 1.)).rgb * 1.5, in_); float h = vW.y, sandig = smoothstep(1.16, 1.25, c.r / max(c.g, .001)) * smoothstep(12., 8.5, vL.y), n1 = texture2D(tFoam, q / 97.).b - .5, n2 = texture2D(tFoam, q / 31. + .4).b - .5;
-      float a = texture2D(tFoam, vL.xz * .031).a, b = texture2D(tFoam, vL.xz * .23).a; c *= mix(1. + (a - .5) * .9 * exp(-dist / 2500.) + (b - .5) * .55 * exp(-dist / 700.), 1., sandig);
+  // Strand aus der Nähe, für das Gelände und für den Sand vor dem Fels gleich, sonst sieht man die Naht
+  const STRAND = `uniform sampler2D tSand; vec3 strand(vec3 c, vec2 q, float h, float dist, vec3 V, float sandig, float n1, float n2){
       // Sand: Körner und Fußspuren, dazu Mulden in zwei Größen und Reifenspuren entlang des Strands. Zum Wasser hin glatt gespült
       float trocken = smoothstep(2.2, 3.6, h + 1.4 * n1), fein = 2. * texture2D(tSand, q / 6.).g, mittel = 2. * texture2D(tSand, q / 24.).r, grob = 2. * texture2D(tSand, q / 97. + vec2(.2, .7)).r, reifen = 2. * texture2D(tSand, vec2(q.x + 26. * texture2D(tFoam, vec2(.31, q.y / 1900.)).b - q.y * .09, q.y) / 24.).b;
-      c *= mix(1., mix(1. + .18 * (fein - 1.), fein, trocken) * (1. + (.75 * (mittel - 1.) + .40 * (grob - 1.)) * mix(.12, 1., trocken)) * mix(1., reifen, .75 * smoothstep(3.0, 3.9, h) * smoothstep(5.6, 4.8, h)), sandig * exp(-dist / 1500.)); if (sandig < .99 && dist < 300.) c *= mix(vec3(1.), 2. * texture2D(tErde, q / 5.).rgb, (1. - sandig) * .8 * exp(-dist / 90.));
+      c *= mix(1., mix(1. + .18 * (fein - 1.), fein, trocken) * (1. + (.75 * (mittel - 1.) + .40 * (grob - 1.)) * mix(.12, 1., trocken)) * mix(1., reifen, .75 * smoothstep(3.0, 3.9, h) * smoothstep(5.6, 4.8, h)), sandig * exp(-dist / 1500.));
       // Spülsaum: Wellen laufen langsam die Schräge hinauf und wieder ab, der Sand darunter ist dunkel und spiegelt den Himmel
       float m1 = texture2D(tFoam, vec2(.21, q.y / 173.)).b - .5, m2 = texture2D(tFoam, vec2(.63, q.y / 47.)).b - .5, takt = uT * .34 + 5. * m1 + q.y * .0035, lauf = 1.05 + 1.3 * m1 + .5 * m2 + .12 * n2 + .75 * sin(takt) + .22 * sin(uT * .81 + q.y * .021), rueck = max(cos(takt), 0.), kante = lauf - h;
       float nass = smoothstep(2.6, 1.7, h + 1.5 * n1 + .5 * n2) * sandig; c *= mix(vec3(1.), vec3(.46, .43, .42), nass); vec3 R = reflect(V, vec3((fein - 1.) * .05, 1., (mittel - 1.) * .05)); R.y = abs(R.y); float fr = .03 + .97 * pow(1. - clamp(-V.y, 0., 1.), 5.); c = mix(c, haze(normalize(R)), fr * smoothstep(2.1, .9, h + 1.3 * n1) * .75 * sandig);
       float netz = texture2D(tFoam, q / 9. + vec2(uT * .012, 0.)).r, blasen = texture2D(tFoam, q / 2.3).r, saum = smoothstep(0., .03, kante) * (smoothstep(.16, .02, kante) * (.75 + .5 * blasen) + smoothstep(.38, .75, netz + .16 * smoothstep(.7, .0, kante) + .10 * n2) * (.45 + .6 * blasen)), alt = smoothstep(.035, 0., abs(h - 2.15 - 1.1 * m1 - .2 * m2 - .12 * n2)) * .22 * smoothstep(.4, .7, blasen);
-      c = mix(c, vec3(.80, .83, .84) * (.62 + .5 * uSun.y), clamp(max(saum, alt), 0., 1.) * smoothstep(5., 3.5, h) * smoothstep(-900., -700., vL.x)); ${ENDE} }`,
-    { ...korn, tBild: { value: bilder.boden }, uKarte: { value: new THREE.Vector4(x0, y0, x1, y1) } }), 0.3);
+      c = mix(c, vec3(.80, .83, .84) * (.62 + .5 * uSun.y), clamp(max(saum, alt), 0., 1.) * smoothstep(5., 3.5, h) * smoothstep(-900., -700., q.x)); return c; }`;
+
+  // Fels: ein Bild mit fertigem Licht, darüber die Körnung. Das Bild hat nah am Fort alle 10 bis 15 cm einen Punkt, die Körnung alle 5 mm
+  const gF = form(fels); gF.setAttribute('richtung', richtungen(fels));
+  dazu('fels', gF, stoff(fels, `${KOPF} uniform vec4 uU; attribute vec4 richtung; varying vec2 vU; varying vec3 vN; void main(){ vU = uv * uU.xy + uU.zw; vN = richtung.xyz; ${WO} }`,
+    `varying vec2 vU; varying vec3 vN; uniform sampler2D tBild, tKarte; uniform vec4 uKarte; ${LOS} ${NAH} ${STRAND} void main(){ ${BLICK} vec3 c = texture2D(tBild, vU).rgb * 1.5, n = normalize(vN); vec2 q = vec2(vL.x, -vL.z);
+      float sandig = max(smoothstep(60., 110., q.x) * smoothstep(95., 150., q.y), smoothstep(150., 190., q.y)) * smoothstep(8., 6.6, vL.y) * smoothstep(.72, .9, n.y); if (dist < 900.) c *= mix(vec3(1.), fels(n, dist), exp(-dist / 420.) * (1. - sandig));
+      if (sandig > .01) { c = mix(c, texture2D(tKarte, (q - uKarte.xy) / (uKarte.zw - uKarte.xy)).rgb * 1.5, sandig * smoothstep(290., 380., q.y)); c = strand(c, q, vW.y, dist, D / dist, sandig, texture2D(tFoam, q / 97.).b - .5, texture2D(tFoam, q / 31. + .4).b - .5); } ${ENDE} }`, { ...uv(fels), ...korn, tBild: { value: bilder.fels }, tKarte: { value: bilder.boden }, uKarte }));
+  dazu('fort', form(fort), stoff(fort, `${KOPF} uniform vec4 uU; varying vec2 vU; void main(){ vU = uv * uU.xy + uU.zw; ${WO} }`,
+    `varying vec2 vU; uniform sampler2D tBild, tStein; ${LOS} void main(){ ${BLICK} vec3 c = texture2D(tBild, vU).rgb * 1.5; c *= mix(1., 2. * texture2D(tStein, vec2(vL.x + vL.z * .7, vL.y + .5 * vL.z) / 2.6).g, .28 * exp(-dist / 60.) * step(c.r, c.g * 2.5) * step(vL.x, 43.)); ${ENDE} }`, { ...uv(fort), ...korn, tBild: { value: bilder.fort } }));
+  if (beiwerk) dazu('beiwerk', form(beiwerk), stoff(beiwerk, `${KOPF} attribute vec4 farbe; varying vec3 vC; void main(){ vC = pow(farbe.rgb, vec3(2.2)) * 1.5; ${WO} }`,
+    `varying vec3 vC; uniform sampler2D tStein; ${LOS} void main(){ ${BLICK} vec3 c = vC * mix(1., 2. * texture2D(tStein, vec2(vL.x + .6 * vL.z, vL.y + .4 * vL.z) / 2.2).g, .5); ${ENDE} }`, korn));
+
+  // Strand, Dünen und Hinterland: nah die Karte von oben, außerhalb die Farbe der Punkte. Dazu Körnung, Fußspuren, nasser Sand und der Schaum der auslaufenden Wellen
+  dazu('land', form(land), stoff(land, `${KOPF} attribute vec4 farbe; varying vec3 vC; void main(){ vC = pow(farbe.rgb, vec3(2.2)) * 1.5; ${WO} }`,
+    `varying vec3 vC; uniform sampler2D tBild, tErde; uniform vec4 uKarte; ${LOS} ${STRAND} void main(){ ${BLICK} vec2 q = vec2(vL.x, -vL.z), e = (q - uKarte.xy) / (uKarte.zw - uKarte.xy), r = min(e, 1. - e) * (uKarte.zw - uKarte.xy); vec3 V = D / dist;
+      float in_ = smoothstep(0., 90., min(r.x, r.y)); vec3 c = mix(vC, texture2D(tBild, clamp(e, 0., 1.)).rgb * 1.5, in_); float h = vW.y, sandig = smoothstep(1.16, 1.25, c.r / max(c.g, .001)) * smoothstep(12., 8.5, vL.y), n1 = texture2D(tFoam, q / 97.).b - .5, n2 = texture2D(tFoam, q / 31. + .4).b - .5;
+      float a = texture2D(tFoam, vL.xz * .031).a, b = texture2D(tFoam, vL.xz * .23).a; c *= mix(1. + (a - .5) * .9 * exp(-dist / 2500.) + (b - .5) * .55 * exp(-dist / 700.), 1., sandig);
+      if (sandig < .99 && dist < 300.) c *= mix(vec3(1.), 2. * texture2D(tErde, q / 5.).rgb, (1. - sandig) * .8 * exp(-dist / 90.)); c = strand(c, q, h, dist, V, sandig, n1, n2); ${ENDE} }`,
+    { ...korn, tBild: { value: bilder.boden }, uKarte }), 0.3);
 
   if (bilder.haeuser && haus.mass) dazu('haus', haeuser(haus, sonne), stoff(null, `attribute vec3 uvw; attribute vec4 kachel, ton; attribute float sonnig; varying vec3 vW, vU; varying vec4 vK, vT; varying float vS; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vU = uvw; vK = kachel; vT = ton; vS = sonnig; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     `varying vec3 vW, vU; varying vec4 vK, vT; varying float vS; uniform sampler2D tHaus; ${SKY_GLSL} void main(){ ${BLICK} vec2 k = vK.zw, r = min(fwidth(vU.xy) * .6, .2) + .002; vec4 t = textureGrad(tHaus, vK.xy + mix(clamp(vU.xy, r, 1. - r), fract(vU.xy), vU.z) * k, dFdx(vU.xy) * k, dFdy(vU.xy) * k); float frei = mix(clamp((t.a - .25) / .75, 0., 1.), 1., vU.z);

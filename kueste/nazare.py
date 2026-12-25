@@ -132,7 +132,7 @@ def fels():
     nass = glatt(10.5, 4.0, p[:, 2] + 2.6 * wolke(p, (9, 9, 9), 150, 3)) * (1 - strandseite(p[:, 0], p[:, 1])); c = mix(c, 0.9 * nass, (.062, .050, .040)); sandig = strandseite(p[:, 0], p[:, 1]) > 0.5
     erde = np.array([.37, .255, .15]) * (0.85 + 0.3 * lin(-1, 1, wolke(p, (6, 6, 6), 160, 3)))[:, None]; ebene = glatt(0.62, 0.86, auf) * np.where(sandig, 1, glatt(11, 16, p[:, 2])); c = c * (1 - ebene[:, None]) + erde * ebene[:, None]
     gruen = ebene * maske('gruen', p[:, 0], p[:, 1]); steinig = glatt(0.15, 0.6, wolke(p, (5, 5, 9), 165, 3)); c = mix(c, 0.45 * ebene * steinig * (1 - gruen), (.44, .365, .255))
-    c = mix(c, np.where(sandig, glatt(8.2, 6.6, p[:, 2] + 0.7 * wolke(p, (5, 5, 5), 190, 2)) * glatt(0.55, 0.8, auf), 0), (.52, .405, .265)); c = mix(c, np.where(sandig, 0.9 * glatt(2.7, 1.1, p[:, 2] + 0.4 * wolke(p, (40, 40, 40), 195, 2)), 0), (.27, .205, .135))
+    c = mix(c, np.where(sandig, glatt(8.2, 6.6, p[:, 2] + 0.7 * wolke(p, (5, 5, 5), 190, 2)) * glatt(0.55, 0.8, auf), 0), (.52, .405, .265))      # nass wird der Sand erst im Spiel
     for k, w in dict(farbe=c, bett=b, wand=np.maximum(wand, 1 - ebene) * (1 - gruen), eben=ebene * np.where(sandig, glatt(7.5, 9.5, p[:, 2]), 1)).items():
         w = np.asarray(w, np.float32); at = o.data.attributes.new(k, 'FLOAT' if w.ndim == 1 else 'FLOAT_COLOR', 'POINT'); at.data.foreach_set('value' if w.ndim == 1 else 'color', w if w.ndim == 1 else np.c_[w, np.ones(len(w))].astype(np.float32).ravel())
     o.data.polygons.foreach_set('use_smooth', np.ones(len(o.data.polygons), bool)); o.data.materials.append(felsstoff()); o.name = 'fels_fein'; sag('Fels geformt'); return o
@@ -208,7 +208,7 @@ class Bau:
             for j in (-1, 1):
                 for a in range(10):
                     t0, t1 = 2 * math.pi * a / 10, 2 * math.pi * (a + 1) / 10; q = lambda t, v, g=1.0: p(i * ax + g * rad * math.cos(t), j * v, rad + g * rad * math.sin(t)); lauf = [q(t0, w + .02), q(t1, w + .02), q(t1, w - .2), q(t0, w - .2)]; s.vier(lauf if j > 0 else lauf[::-1], gummi)
-                    for g0, g1, f, aus in ((1.0, .62, gummi, .02), (.62, .02, (.30, .30, .30), .024)): e = [q(t0, w + aus, g0), q(t1, w + aus, g0), q(t1, w + aus, g1), q(t0, w + aus, g1)]; s.vier(e if j < 0 else e[::-1], f)
+                    for g0, g1, f, aus in ((1.0, .62, gummi, .02), (.62, .02, (.10, .10, .10), .024)): e = [q(t0, w + aus, g0), q(t1, w + aus, g0), q(t1, w + aus, g1), q(t0, w + aus, g1)]; s.vier(e if j < 0 else e[::-1], f)
     def flaeche(s, e, farbe):
         """Vieleck in Dreiecke (Ohren abschneiden), als Vierecke mit doppelter Ecke."""
         k = list(range(len(e))); P = np.array(e)[:, :2]; kr = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -320,7 +320,7 @@ def schattenwerfer():
         for _ in range(n): a, q, t = rng.uniform(0, 6.3), rng.normal(0, breit * .28, 2), rng.uniform(0, .8); e = np.array([math.cos(a) * t, math.sin(a) * t, 1]); w = np.array([-math.sin(a), math.cos(a), 0]) * dick; p = np.array([*q, 0]); b.vier([p - w, p + w, p + e * hoch * rng.uniform(.5, 1) + w * .4, p + e * hoch * rng.uniform(.5, 1) - w * .4], (0, 0, 0))
         return b
     baum = lambda z, r, h: kugeln([(0, 0, z * .5, .13, z * .6)] + [(*rng.normal(0, r * .5, 2), z + rng.uniform(-.6, .8) * h, r * rng.uniform(.35, .6), h * rng.uniform(.4, .7)) for _ in range(9)])
-    form = dict(seekiefer=(baum(6.2, 3.0, 1.6), 8.65), kiefer=(baum(8.0, 3.0, 2.2), 10.7), jung=(kugeln([(0, 0, .9 + .55 * k, 1.75 - .22 * k, .6) for k in range(7)]), 5.2), mastix=(kugeln([(*rng.uniform(-1.2, 1.2, 2), 1.15, .70, rng.uniform(.5, .75)) for _ in range(9)]), 1.9), ginster=(halme(150, 1.6, 1.5, .045), 1.64), schilf=(halme(120, 3.0, 4.0, .035), 4.15), gras=(halme(60, 1.1, .6, .012), .77), mittagsblume=(kugeln([(0, 0, 0, 1.0, .2)]), .61)); mensch = kugeln([(-.09, 0, .42, .085, .45), (.09, 0, .42, .085, .45), (0, 0, 1.12, .23, .36), (0, 0, 1.63, .105, .13)]); netze = {k: netz('s_' + k, b.v, b.f, st) for k, (b, _) in form.items()}; netze['mensch'] = netz('s_mensch', mensch.v, mensch.f, st); stein = kugeln([(0, 0, .15, 1, .6)]); netze['stein'] = netz('s_stein', stein.v, stein.f, st)
+    form = dict(seekiefer=(baum(6.2, 3.0, 1.6), 8.65), kiefer=(baum(8.0, 3.0, 2.2), 10.7), jung=(kugeln([(0, 0, .9 + .55 * k, 1.75 - .22 * k, .6) for k in range(7)]), 5.2), mastix=(kugeln([(*rng.uniform(-1.2, 1.2, 2), 0.92, .70, rng.uniform(.5, .75)) for _ in range(9)]), 1.9), ginster=(halme(150, 1.6, 1.5, .045), 1.64), schilf=(halme(120, 3.0, 4.0, .035), 4.15), gras=(halme(60, 1.1, .6, .012), .77), mittagsblume=(kugeln([(0, 0, 0, 1.0, .2)]), .61)); mensch = kugeln([(-.09, 0, .42, .085, .45), (.09, 0, .42, .085, .45), (0, 0, 1.12, .23, .36), (0, 0, 1.63, .105, .13)]); netze = {k: netz('s_' + k, b.v, b.f, st) for k, (b, _) in form.items()}; netze['mensch'] = netz('s_mensch', mensch.v, mensch.f, st); stein = kugeln([(0, 0, .15, 1, .6)]); netze['stein'] = netz('s_stein', stein.v, stein.f, st)
     def setze(k, x, y, z, b, h): q = bpy.data.objects.new('s', netze[k].data); q.location = (x, y, z); q.scale = (b, b, h); q.rotation_euler = (0, 0, rng.uniform(0, 6.3)); bpy.context.collection.objects.link(q)
     x0, y0, x1, y1 = FELD; z = 0; T = {'gras': 1.55, 'mittagsblume': 2.38, 'mastix': 4.46, 'ginster': 2.26, 'schilf': 4.68, 'seekiefer': 6.77, 'kiefer': 7.48, 'jung': 4.67}
     for x, y, h, a, ho, br, _ in o['pflanzen']:
@@ -336,7 +336,7 @@ def schattenwerfer():
 
 def backen(a, b):
     schattenwerfer()
-    g = a.copy(); g.data = a.data.copy(); g.name = 'fels_grob'; bpy.context.collection.objects.link(g); p, _ = felder(g); t = dreiecke(g); x0, y0, x1, y1 = FELD; mi = p[t].mean(1); gut = (mi[:, 2] > -2.4) & (mi[:, 0] > x0 + 0.8) & (mi[:, 0] < x1 - 0.8) & (mi[:, 1] > y0 + 0.8) & (mi[:, 1] < y1 - 0.8); t = t[gut]
+    g = a.copy(); g.data = a.data.copy(); g.name = 'fels_grob'; bpy.context.collection.objects.link(g); p, _ = felder(g); t = dreiecke(g); x0, y0, x1, y1 = FELD; mi = p[t].mean(1); gut = (mi[:, 2] > -2.4) & (mi[:, 0] > x0 + 0.8) & (mi[:, 0] < x1 - 0.8) & (mi[:, 1] > y0 + 0.8) & (mi[:, 1] < y1 - 0.8); k = D['kopf']; lx, ly, _ = D['kopf_lage']; roh = k[np.clip((mi[:, 1] - ly).round().astype(int), 0, k.shape[0] - 1), np.clip((mi[:, 0] - lx).round().astype(int), 0, k.shape[1] - 1)]; gut &= ~((mi[:, 1] > 224) & (mi[:, 2] < 3.2) & (np.abs(mi[:, 2] - roh) < 0.7) & (strandseite(mi[:, 0], mi[:, 1]) > 0.5)); t = t[gut]      # den nassen Sand zeichnet das feine Strandnetz
     be, t = np.unique(t, return_inverse=True); p = p[be]; bpy.data.objects.remove(g); g = netz('fels_klein', p, t.reshape(-1, 3)); allein(g); d = g.modifiers.new('d', 'DECIMATE'); d.ratio = DREIECKE / len(t.reshape(-1, 3)); bpy.ops.object.modifier_apply(modifier='d'); sag('verkleinert:', len(g.data.polygons), 'Flächen')
     p, _ = felder(g); t = dreiecke(g); st, uv = teile(p, t); m = g.data; bpy.data.objects.remove(g); g = netz('fels_klein', p, t); m = g.data; m.uv_layers.new(name='uv'); m.uv_layers.active.data.foreach_set('uv', (uv / 1000).astype(np.float32).ravel()); sag('Stücke:', st.max() + 1)
     allein(g); bpy.ops.object.mode_set(mode='EDIT')
