@@ -20,6 +20,7 @@ export const REGEL = {
   gleich: 0.7,           // und noch einmal so viel weniger, wenn es dasselbe schon gab
   kurz: 1.5,             // wer früher wieder im Wasser liegt, hatte keine Welle, s
   halt: 1.0,             // so lange muss man nach einem Manöver noch stehen, s
+  unten: 2.5,            // nach der Abfahrt in Nazaré länger: Erst mit dem Bottom Turn hat man sie geschafft, s
   oben: 0.6, turnMin: 8, // ein Turn zählt ab dieser Höhe auf der Wand und diesem Druck, m/s²
 };
 const STUFE = [[8, 'überragend'], [6, 'sehr gut'], [4, 'gut'], [2, 'ordentlich'], [0, 'schwach']];
@@ -69,7 +70,7 @@ export class Wertung {
   // sturz: Was in der letzten Sekunde kam, ist nicht gestanden und zählt nicht
   ende(s, { grund = '', sturz = false } = {}) {
     const L = this.lauf; this.lauf = null; if (!L || s.time < REGEL.kurz) return null;
-    const m = sturz ? L.manoever.filter((e) => e.t <= s.time - REGEL.halt) : L.manoever, w = { nr: this.wellen.length + 1, note: note(m, s.time, L.tempo / Math.max(1, L.n)), zeit: s.time, tempo: L.tempo / Math.max(1, L.n), grund, sturz, manoever: m, tube: Math.max(0, ...m.filter((e) => e.art === 'tube').map((e) => e.dur)) };
+    const m = sturz ? L.manoever.filter((e) => e.t <= s.time - (e.art === 'abfahrt' ? REGEL.unten : REGEL.halt)) : L.manoever, w = { nr: this.wellen.length + 1, note: note(m, s.time, L.tempo / Math.max(1, L.n)), zeit: s.time, tempo: L.tempo / Math.max(1, L.n), grund, sturz, manoever: m, tube: Math.max(0, ...m.filter((e) => e.art === 'tube').map((e) => e.dur)) };
     this.wellen.push(w); return w;
   }
   get beste() { return [...this.wellen].sort((a, b) => b.note - a.note).slice(0, 2); }

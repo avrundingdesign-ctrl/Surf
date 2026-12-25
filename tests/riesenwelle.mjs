@@ -57,6 +57,8 @@ if (an('kreislauf')) {
   { const w = welle(20); w.reset({}); const W = new Wertung(), s = new Surfer(w, TOW, STUFEN.leicht), L = new Schlepp(w, s); fahrt(w, 'leicht', -9.5, TUBE, { lauf: L, je: (l) => { if (l.modus === 'ride') { if (!W.lauf) W.beginn(s); W.step(s); } else if (W.lauf) W.ende(s, l.meldung); } }); const n = W.wellen[0];
     check('Die Fahrt bekommt eine Note, die Abfahrt ist dabei', n && n.note >= 4 && n.note <= 10 && n.manoever.some((m) => m.art === 'abfahrt'), n && `${n.note}, ${n.manoever.map((m) => m.art).join(' ')}`);
     check('Mehr Höhe und spätes Loslassen zählen mehr', WERT.abfahrt({ wand: 20, tief: 1 }) > WERT.abfahrt({ wand: 12, tief: 1 }) + 1 && WERT.abfahrt({ wand: 20, tief: 1 }) > WERT.abfahrt({ wand: 20, tief: 0 }) + 1);
+    { const sturz = (nach) => { const W = new Wertung(), s = { event: null, time: 0, w: 20, side: 0, hf: 0.1, dir: 1, climb: 0, nachT: 0 }; W.beginn(s); s.time = 2; s.event = { type: 'abfahrt', t: 2, hoch: 12, wand: 20, tief: 1 }; W.step(s); s.time = 2 + nach; return W.ende(s, { sturz: true }).manoever.length; };
+      check('Wer gleich nach der Abfahrt stürzt, hat sie nicht geschafft', sturz(2) === 0 && sturz(3) === 1); }
     const lager = new Map(), R = new Rekorde({ getItem: (k) => lager.get(k) ?? null, setItem: (k, v) => lager.set(k, v) }); R.melde('nazare', 'leicht', { welle: n.note, zwei: 0, tube: n.tube }); check('Eigener Rekord, die anderen Spots bleiben leer', R.lies('nazare', 'leicht')?.welle === n.note && !R.lies('pipeline', 'leicht') && !R.lies('nazare', 'schwer')); }
 
   // Wiederholung: dieselbe Fahrt, und danach geht das Spiel genau gleich weiter

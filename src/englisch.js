@@ -112,6 +112,7 @@ export const EN = {
   'Festhalten. Der Jetski bringt dich vor die Welle': 'Hold on. The jet ski is taking you in front of the wave', 'Gleich ist sie steil genug, noch halten': 'Almost steep enough, keep holding', 'Jetzt loslassen: <kbd>Strg</kbd>': 'Let go now: <kbd>Strg</kbd>', 'Höchste Zeit: <kbd>Strg</kbd>!': 'Last chance: <kbd>Strg</kbd>!',
   'Runter mit <kbd>D</kbd>, weg von der Lippe': 'Down with <kbd>D</kbd>, away from the lip', 'Weiter Bogen: <kbd>A</kbd> halten, zurück in die Wand': 'Wide arc: hold <kbd>A</kbd>, back up the face', 'Du bist raus auf der Schulter. Zurück mit <kbd>D</kbd> + <kbd>S</kbd>': "You're out on the shoulder. Turn back with <kbd>D</kbd> + <kbd>S</kbd>",
   'Abfahrt: {0} m in {1}, {2} km/h': 'Drop: {0} m in {1}, {2} km/h', 'Abfahrt {0} m': 'Drop {0} m',
+  'Abfahrt: {0} m, {1} km/h': 'Drop: {0} m, {1} km/h',
   'Zu früh losgelassen, die Welle war noch nicht steil genug': 'Let go too early, the wave was not steep enough yet', 'Zu spät losgelassen, die Lippe war schon da': 'Let go too late, the lip was already there', 'Geschafft: raus über die Schulter': 'Made it: out over the shoulder',
   'Ablandig hält er die Lippe auf und weht die Gischt aufs Meer.': 'Offshore, it holds the lip up and blows the spray out to sea.', 'Er kommt von der Seite, die Wand wird holprig.': 'It comes from the side and makes the face bumpy.',
 };

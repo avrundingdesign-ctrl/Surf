@@ -323,7 +323,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
 }
 
 const sec = (x) => zahl(x) + ' s';
-function toast(e) { return e.type === 'abfahrt' ? t('Abfahrt: {0} m in {1}, {2} km/h', Math.round(e.hoch), sec(e.dur), Math.round(e.kmh)) : e.type === 'slide' ? t('Tailslide') : e.type === 'tube' ? t('Tube, {0}', sec(e.dur)) : e.type === 'air' ? (e.deg >= 180 ? t('Air {0}', e.deg) : t('Air, {0}', sec(e.dur))) : e.type === 'closeout' ? t('Letzter Turn') : t('Cutback'); }
+function toast(e) { return e.type === 'abfahrt' ? e.dur > 5 ? t('Abfahrt: {0} m, {1} km/h', Math.round(e.hoch), Math.round(e.kmh)) : t('Abfahrt: {0} m in {1}, {2} km/h', Math.round(e.hoch), sec(e.dur), Math.round(e.kmh)) : e.type === 'slide' ? t('Tailslide') : e.type === 'tube' ? t('Tube, {0}', sec(e.dur)) : e.type === 'air' ? (e.deg >= 180 ? t('Air {0}', e.deg) : t('Air, {0}', sec(e.dur))) : e.type === 'closeout' ? t('Letzter Turn') : t('Cutback'); }
 const elN = $('#next'), elS = $('#speed span'), elG = $('#gain'), elI = $('#line i'), elT = $('#tip');
 let shown = 0, tipT = 0, meldeT = 0;                             // meldeT: so lange hat eine Meldung (Ton aus, kein Vollbild) Vorrang vor den Hinweisen
 // fertig: der Text ist schon übersetzt
