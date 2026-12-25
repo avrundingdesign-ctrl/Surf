@@ -37,7 +37,7 @@ export const BOARDS = {
     length: 2.134, width: 0.546, thick: 0.070, nose: 0.425, tail: 0.385, block: 0, round: 0.5, wide: [0.46, 0.52], point: 0.56,
     noseRocker: 0.112, tailRocker: 0.060, mass: 4.2, tailShape: 'round', finSet: '2+1',
     fins: [{ x: 0.36, y: 0.165, depth: 0.095, area: 0.0062 }, { x: 0.36, y: -0.165, depth: 0.095, area: 0.0062 }, { x: 0.21, y: 0, depth: 0.178, area: 0.0155 }],
-    look: { base: '#dfe5da', nose: '#2b5570', band: '#e0a13c', pad: false },
+    look: { base: '#dfe5da', nose: '#326582', band: '#e0a13c', pad: false },
   },
   longboard: {
     name: 'Longboard', text: 'Gleitet sehr früh an und klebt in der Spur. Dreht weit und träge, also früh lenken.',

@@ -9,7 +9,7 @@ function waehlen() {
   try { if (gut(w)) localStorage.setItem('szurf.sprache', w); alt = localStorage.getItem('szurf.sprache'); } catch { /* gesperrter Speicher: dann eben ohne */ }
   return gut(w) ? w : gut(alt) ? alt : navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en';
 }
-export const SPRACHE = waehlen(), NAME = 'Surf It';
+export const SPRACHE = waehlen();
 export const fehlt = new Set();                                  // Texte ohne Übersetzung, für die Prüfung
 const nachschlagen = (text) => { if (SPRACHE === 'de' || !text) return text; if (Object.hasOwn(EN, text)) return EN[text]; fehlt.add(text); return text; };
 export const t = (text, ...werte) => { const s = nachschlagen(text); return werte.length ? s.replace(/\{(\d)\}/g, (_, i) => werte[i]) : s; };
