@@ -1,8 +1,9 @@
 # Baut die Landspitze von Nazaré: Fels mit Schichten, Fort São Miguel, roter Leuchtturm. Licht und Farbe werden fertig ins Bild gerechnet.
 #   /Applications/Blender.app/Contents/MacOS/Blender --background --disable-autoexec --python kueste/nazare.py -- ansicht     schnelle Bilder zum Prüfen
 #   … -- probe             wie backen, aber halb so groß und verrauscht, wenige Sekunden Grafikkarte
+#   … -- hoehen            formt nur den Fels und misst seine Oberfläche (oben.npz), danach colab/kueste_nazare.py orte
 #   … -- backen            rechnet daten/nazare/kueste/fels.npz, fort.npz und die beiden Farbbilder, danach colab/kueste_nazare.py packen
-# Vorher: SPOT=nazare python colab/kueste_nazare.py
+# Vorher: SPOT=nazare python colab/kueste_nazare.py. Die ganze Reihenfolge steht dort oben in der Datei.
 #
 # Gemessen: Grundform und Höhen (Laser, 11 x 14 m). Kartiert: Klippenkanten, Umriss des Forts, Ort der Höhle (OpenStreetMap). Alles Feinere ist geschätzt: Schichten,
 # Risse, Größe der Höhle, Farben, Höhen und Stufen des Forts, die Maße des Leuchtturms. Vorlage waren nur Ansichten auf freien Fotos, kein Bild ist übernommen.
@@ -14,7 +15,7 @@ BILDER = ARG[1] if len(ARG) > 1 else ZW
 SONNE, HIMMEL, UNTEN = (2.1, 1.75, 1.32), (0.34, 0.41, 0.52), (0.24, 0.25, 0.25)       # wie licht() in src/land.js, Himmel etwas heller. Unten das Rücklicht: Vor der Klippe liegt an großen Tagen alles voll weißem Schaum
 FELD = (-108, -128, 632, 402)                                                          # Ausschnitt des Fels: x0, y0, x1, y1
 DACH, BLOCK, VORWERK, GRUND = 46.8, 45.9, 42.6, 40.6                                   # Fort: obere Plattform, Block am Tor, Vorwerk zum Meer, Boden davor. Geschätzt, Leuchtfeuer laut Verzeichnis auf rund 50 m
-FEIN, DREIECKE, GROSS, GROSS_FORT = 1.05, 46000, 2048, 1024; PROBE = ARG[0] == 'probe'; GROSS, GROSS_FORT = (1024, 512) if PROBE else (GROSS, GROSS_FORT)
+FEIN, DREIECKE, GROSS, GROSS_FORT = 1.05, 46000, 3072, 1024; PROBE = ARG[0] == 'probe'; GROSS, GROSS_FORT = (1024, 512) if PROBE else (GROSS, GROSS_FORT)
 D = np.load(os.path.join(ZW, 'vorlage.npz')); T0 = time.time()
 sag = lambda *a: print(f'[{time.time() - T0:5.0f} s]', *a, flush=True)
 lin = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
@@ -85,6 +86,11 @@ def schicht(b, feld):
     i = np.clip(np.searchsorted(GRENZE, b), 1, 418); u = b - GRENZE[i - 1]; o = GRENZE[i] - b; w0, w1 = 0.5 * glatt(0.35, 0, u), 0.5 * glatt(0.35, 0, o); e = (lambda a: a[..., None]) if feld.ndim == 2 else (lambda a: a); return feld[i] * e(1 - w0 - w1) + feld[i - 1] * e(w0) + feld[i + 1] * e(w1)
 
 
+MASKE = {k: D['m_' + k][::1].astype(np.float32) / 255 for k in ('asphalt', 'pflaster', 'weg', 'gruen')}            # Straße, Pflaster, Wege, Bewuchs von colab/kueste_nazare.py, 25 cm je Punkt
+def maske(k, x, y):
+    m = MASKE[k]; d = (FELD[2] - FELD[0]) / m.shape[1]; i = np.clip((y - FELD[1]) / d - 0.5, 0, m.shape[0] - 1.001); j = np.clip((x - FELD[0]) / d - 0.5, 0, m.shape[1] - 1.001); a, b = i.astype(int), j.astype(int); u, v = i - a, j - b; return (m[a, b] * (1 - v) + m[a, b + 1] * v) * (1 - u) + (m[a + 1, b] * (1 - v) + m[a + 1, b + 1] * v) * u
+
+
 def strandseite(x, y): return np.maximum(glatt(60, 110, x) * glatt(95, 150, y), glatt(150, 190, y))         # 1 = hier liegt Sand vor dem Fels, 0 = offene Brandung
 
 
@@ -109,7 +115,7 @@ def fels():
     vor = wand * (1.35 * schicht(b, VOR) * seit + 2.3 * (pfeiler - 0.25) + 0.9 * bruch + (1 - 0.5 * oben) * (1.5 * gross + 0.85 * mittel) + 0.42 * klein); unten = glatt(6, 0.5, p[:, 2]) * wand; vor -= 1.6 * unten * (0.5 + 0.5 * wolke(p, (11, 11, 40), 95, 2))           # Brandungskehle
     # Höhle am Sporn (Gruta do Forno de Orca): Lage kartiert, Größe geschätzt
     hc = np.array([134.5, 233.0, 7.0]); e = np.sum(((p - hc) / [11, 13, 5.5]) ** 2, 1); vor -= 7.5 * wand * np.clip(1 - e, 0, 1) ** 0.6
-    neu = p + q * (vor * fest * rand)[:, None]; neu[:, 2] += (1 - wand) * fest * rand * (0.45 * wolke(p, (9, 9, 9), 100, 4) + 0.25 * wolke(p, (2.6, 2.6, 2.6), 105, 2)); o.data.vertices.foreach_set('co', neu.astype(np.float32).ravel()); o.data.update()
+    hart = np.clip(1.1 * maske('asphalt', p[:, 0], p[:, 1]) + 0.9 * maske('pflaster', p[:, 0], p[:, 1]) + 0.55 * maske('weg', p[:, 0], p[:, 1]), 0, 1); neu = p + q * (vor * fest * rand * (1 - hart * (1 - wand)))[:, None]; neu[:, 2] += (1 - hart) * (1 - wand) * fest * rand * (0.45 * wolke(p, (9, 9, 9), 100, 4) + 0.25 * wolke(p, (2.6, 2.6, 2.6), 105, 2)); o.data.vertices.foreach_set('co', neu.astype(np.float32).ravel()); o.data.update()
     p, nn = felder(o); auf = nn[:, 2]; b = bett(p)
     # Farben: jede Schicht ihr eigener Ton. Oben helle Kalkbänke, darunter ocker bis rostbraun, am Wasser fast schwarz, in Klüften und Streifen grau
     ton = schicht(b, TON); schief = np.c_[p[:, :2] + 1.6 * np.stack([wolke(p, (8, 8, 8), 300 + k, 2) for k in range(2)], 1), b]; blockton = 0.6 * bloecke(schief, (6.5, 6.5, 3.6), 83) + 0.4 * bloecke(schief, (2.4, 2.4, 1.5), 84); hoch = glatt(20, 33, b + 5 * wolke(p, (30, 30, 12), 110, 2)); ocker = np.array([.43, .29, .155]) * (1 - ton[:, :1]) + np.array([.50, .375, .235]) * ton[:, :1]; rost = np.array([.33, .185, .10]); hell = np.array([.56, .465, .335]) * (0.82 + 0.3 * ton[:, 1:2]); mix = lambda c, w, d: c * (1 - w[:, None]) + np.asarray(d) * w[:, None]
@@ -117,9 +123,9 @@ def fels():
     c = c * (1 + 0.20 * blockton)[:, None]; c = mix(c, 0.5 * wand * glatt(0.25, 0.7, wolke(p, (12, 12, 26), 145, 3)), (.27, .125, .062))
     nass = glatt(10.5, 4.0, p[:, 2] + 2.6 * wolke(p, (9, 9, 9), 150, 3)) * (1 - strandseite(p[:, 0], p[:, 1])); c = mix(c, 0.9 * nass, (.062, .050, .040)); sandig = strandseite(p[:, 0], p[:, 1]) > 0.5
     erde = np.array([.37, .255, .15]) * (0.85 + 0.3 * lin(-1, 1, wolke(p, (6, 6, 6), 160, 3)))[:, None]; ebene = glatt(0.62, 0.86, auf) * np.where(sandig, 1, glatt(11, 16, p[:, 2])); c = c * (1 - ebene[:, None]) + erde * ebene[:, None]
-    gruen = ebene * glatt(9, 14, p[:, 2]) * glatt(-0.28, 0.22, wolke(p, (17, 17, 30), 170, 4) + 0.75 * lin(40, 170, p[:, 0] + 0.7 * np.maximum(p[:, 1], 0)) - 0.42); busch = wolke(p, (3.2, 3.2, 3.2), 180, 3); c = mix(c, 0.92 * gruen, np.array([.104, .102, .048])); c = mix(c, 0.7 * gruen * glatt(0.0, 0.5, busch), (.050, .058, .028)); c = mix(c, 0.5 * gruen * glatt(0.1, 0.6, -busch), (.21, .185, .10))
+    gruen = ebene * maske('gruen', p[:, 0], p[:, 1]); steinig = glatt(0.15, 0.6, wolke(p, (5, 5, 9), 165, 3)); c = mix(c, 0.45 * ebene * steinig * (1 - gruen), (.44, .365, .255))
     c = mix(c, np.where(sandig, glatt(8.2, 6.6, p[:, 2] + 0.7 * wolke(p, (5, 5, 5), 190, 2)) * glatt(0.55, 0.8, auf), 0), (.52, .405, .265)); c = mix(c, np.where(sandig, 0.9 * glatt(2.7, 1.1, p[:, 2] + 0.4 * wolke(p, (40, 40, 40), 195, 2)), 0), (.27, .205, .135))
-    for k, w in dict(farbe=c, bett=b, wand=np.maximum(wand, 1 - ebene) * (1 - gruen)).items():
+    for k, w in dict(farbe=c, bett=b, wand=np.maximum(wand, 1 - ebene) * (1 - gruen), eben=ebene * np.where(sandig, glatt(7.5, 9.5, p[:, 2]), 1)).items():
         w = np.asarray(w, np.float32); at = o.data.attributes.new(k, 'FLOAT' if w.ndim == 1 else 'FLOAT_COLOR', 'POINT'); at.data.foreach_set('value' if w.ndim == 1 else 'color', w if w.ndim == 1 else np.c_[w, np.ones(len(w))].astype(np.float32).ravel())
     o.data.polygons.foreach_set('use_smooth', np.ones(len(o.data.polygons), bool)); o.data.materials.append(felsstoff()); o.name = 'fels_fein'; sag('Fels geformt'); return o
 
@@ -140,8 +146,18 @@ def felsstoff():
     r2 = n('ShaderNodeTexNoise'); r2.noise_dimensions = '4D'; r2.inputs['Scale'].default_value = 1; r2.inputs['Detail'].default_value = 3; dehn = n('ShaderNodeVectorMath'); dehn.operation = 'MULTIPLY'; dehn.inputs[1].default_value = (0.07, 0.07, 0.0); l(ort, dehn.inputs[0]); l(dehn.outputs[0], r2.inputs['Vector']); l(rechne('MULTIPLY', bt, 1.9), r2.inputs['W'])         # Bänke: ändern sich quer schnell, längs langsam
     st = n('ShaderNodeVectorMath'); st.operation = 'MULTIPLY'; st.inputs[1].default_value = (0.19, 0.19, 0.24); l(ort, st.inputs[0]); ver = n('ShaderNodeMix'); ver.data_type = 'VECTOR'; ver.inputs['Factor'].default_value = 0.42; l(st.outputs[0], ver.inputs[4]); l(r1.outputs['Color'], ver.inputs[5]); v = n('ShaderNodeTexVoronoi'); v.feature = 'DISTANCE_TO_EDGE'; l(ver.outputs[1], v.inputs['Vector'])
     riss = n('ShaderNodeMapRange'); riss.inputs['From Max'].default_value = 0.028; l(v.outputs['Distance'], riss.inputs['Value']); rau = rechne('SUBTRACT', r1.outputs['Fac'], 0.5); bank = rechne('MULTIPLY', rechne('SUBTRACT', r2.outputs['Fac'], 0.5), wand); kluft = rechne('MULTIPLY', rechne('SUBTRACT', riss.outputs['Result'], 1.0), wand)
-    hell = rechne('ADD', rechne('MULTIPLY_ADD', rau, 1.5, 1.0), rechne('MULTIPLY_ADD', bank, 1.15, rechne('MULTIPLY', kluft, 0.30))); f = n('ShaderNodeVectorMath'); f.operation = 'SCALE'; l(attr('farbe').outputs['Color'], f.inputs[0]); l(hell, f.inputs['Scale']); l(f.outputs[0], b.inputs['Base Color'])
-    hoehe = rechne('ADD', rechne('MULTIPLY', rau, 1.3), rechne('MULTIPLY_ADD', bank, 1.5, rechne('MULTIPLY', kluft, 0.35))); bu = n('ShaderNodeBump'); bu.inputs['Strength'].default_value = 0.85; bu.inputs['Distance'].default_value = 1.0; l(hoehe, bu.inputs['Height']); l(bu.outputs[0], b.inputs['Normal']); return m
+    hell = rechne('ADD', rechne('MULTIPLY_ADD', rau, 1.5, 1.0), rechne('MULTIPLY_ADD', bank, 1.15, rechne('MULTIPLY', kluft, 0.30))); 
+    # Straße, Pflaster, Wege und Bewuchs scharf aus den Masken, sonst wären sie so grob wie das Netz
+    from mathutils import Vector
+    def tafel(name, kanaele): a = np.dstack([MASKE[k] for k in kanaele] + [np.ones_like(MASKE['weg'])] * (4 - len(kanaele))); im = bpy.data.images.new(name, a.shape[1], a.shape[0], float_buffer=True, alpha=False); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(a.astype(np.float32).ravel()); im.pack(); k = n('ShaderNodeTexImage'); k.image = im; k.extension = 'EXTEND'; l(lage.outputs[0], k.inputs['Vector']); q = n('ShaderNodeSeparateColor'); l(k.outputs['Color'], q.inputs[0]); return q.outputs
+    v1 = n('ShaderNodeVectorMath'); v1.operation = 'SUBTRACT'; v1.inputs[1].default_value = (FELD[0], FELD[1], 0); l(ort, v1.inputs[0]); lage = n('ShaderNodeVectorMath'); lage.operation = 'MULTIPLY'; lage.inputs[1].default_value = (1 / (FELD[2] - FELD[0]), 1 / (FELD[3] - FELD[1]), 0); l(v1.outputs[0], lage.inputs[0]); eins, zwei = tafel('decke', ('asphalt', 'pflaster', 'weg')), tafel('bewuchs', ('gruen',)); eben = attr('eben').outputs['Fac']
+    def mische(a, c, w): k = n('ShaderNodeMix'); k.data_type = 'RGBA'; l(a, k.inputs[6]); (l(c, k.inputs[7]) if hasattr(c, 'links') else setattr(k.inputs[7], 'default_value', (*c, 1))); l(w, k.inputs['Factor']); return k.outputs[2]
+    def stufe(w, a, c, hoechst=1.0): k = n('ShaderNodeMapRange'); k.interpolation_type = 'SMOOTHSTEP'; k.inputs['From Min'].default_value, k.inputs['From Max'].default_value, k.inputs['To Max'].default_value = a, c, hoechst; l(w, k.inputs['Value']); return k.outputs['Result']
+    def rauschen(skala, detail): k = n('ShaderNodeTexNoise'); k.inputs['Scale'].default_value = skala; k.inputs['Detail'].default_value = detail; l(ort, k.inputs['Vector']); return k.outputs['Fac']
+    fein, grob = rauschen(0.9, 5), rauschen(0.16, 4); wiese = n('ShaderNodeRGB'); wiese.outputs[0].default_value = (.128, .118, .054, 1); wiese = mische(mische(wiese.outputs[0], (.235, .192, .102), stufe(grob, 0.50, 0.66, 0.85)), (.058, .064, .029), stufe(fein, 0.50, 0.64, 0.8))
+    farbe = mische(attr('farbe').outputs['Color'], wiese, rechne('MULTIPLY', rechne('MULTIPLY', stufe(rechne('ADD', zwei[0], rechne('MULTIPLY', rechne('SUBTRACT', fein, 0.5), 1.1)), 0.25, 0.70), eben), 0.92)); farbe = mische(farbe, (.455, .350, .228), rechne('MULTIPLY', rechne('MULTIPLY', eins[2], eben), 0.62)); farbe = mische(farbe, (.355, .325, .275), rechne('MULTIPLY', eins[1], eben)); teer = n('ShaderNodeRGB'); teer.outputs[0].default_value = (.112, .108, .103, 1); farbe = mische(farbe, mische(teer.outputs[0], (.185, .172, .150), stufe(grob, 0.48, 0.70, 0.8)), rechne('MULTIPLY', eins[0], eben)); hart = rechne('MULTIPLY', rechne('ADD', eins[0], rechne('MULTIPLY', eins[1], 0.7)), eben); hell = rechne('ADD', rechne('MULTIPLY', hell, rechne('SUBTRACT', 1.0, rechne('MULTIPLY', hart, 0.75))), rechne('MULTIPLY', hart, 0.75))
+    f = n('ShaderNodeVectorMath'); f.operation = 'SCALE'; l(farbe, f.inputs[0]); l(hell, f.inputs['Scale']); l(f.outputs[0], b.inputs['Base Color'])
+    hoehe = rechne('ADD', rechne('MULTIPLY', rau, 1.3), rechne('MULTIPLY_ADD', bank, 1.5, rechne('MULTIPLY', kluft, 0.35))); bu = n('ShaderNodeBump'); bu.inputs['Strength'].default_value = 0.85; bu.inputs['Distance'].default_value = 1.0; l(rechne('MULTIPLY', hoehe, rechne('SUBTRACT', 1.0, rechne('MULTIPLY', rechne('MAXIMUM', hart, rechne('MULTIPLY', eben, 0.55)), 0.9))), bu.inputs['Height']); l(bu.outputs[0], b.inputs['Normal']); return m
 
 
 # ---- Fort und Leuchtturm ----
@@ -235,7 +251,7 @@ def teile(p, t):
         for a, b in ((d[0], d[1]), (d[1], d[2]), (d[2], d[0])):
             k = (a, b) if a < b else (b, a); j = paar.setdefault(k, i)
             if j != i and s[j] == s[i]: x, y = wurzel(i), wurzel(j); vater[x] = y
-    st = np.array([wurzel(i) for i in range(len(t))]); quer = np.where(art[:, None] == 0, [[1.0, 0, 0]], np.c_[-R[art, 1], R[art, 0], 0 * art]); hoch = np.where(art[:, None] == 0, [[0, 1.0, 0]], [[0, 0, 1.0]]); schaerfe = np.where(art == 0, np.array([1.0, .62, .34, .22])[zone], np.array([1.0, 1.0, .72, .42])[zone])
+    st = np.array([wurzel(i) for i in range(len(t))]); quer = np.where(art[:, None] == 0, [[1.0, 0, 0]], np.c_[-R[art, 1], R[art, 0], 0 * art]); hoch = np.where(art[:, None] == 0, [[0, 1.0, 0]], [[0, 0, 1.0]]); schaerfe = np.where(art == 0, np.array([1.55, 1.0, .46, .24])[zone], np.array([1.0, 1.0, .72, .42])[zone])
     schaerfe = np.where((mi[:, 1] < -5) & (mi[:, 0] > 60), schaerfe * 0.6, schaerfe); mittel = np.zeros(len(t)); u, inv = np.unique(st, return_inverse=True); mw = (np.bincount(inv, schaerfe) / np.bincount(inv))[inv]                  # die Südwand sieht man beim Surfen nur schräg
     P = p[t]; uv = np.stack([np.einsum('ijk,ik->ij', P, quer), np.einsum('ijk,ik->ij', P, hoch)], -1) * mw[:, None, None]; return inv, uv
 
@@ -260,11 +276,37 @@ def hoehen(a):
     """Höhe der fertigen Oberfläche rund um das Fort, alle halben Meter: Darauf stehen die Zuschauer."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
-    v, _ = felder(a); b = BVHTree.FromPolygons(v.tolist(), dreiecke(a).tolist()); X, Y = np.arange(-30, 260, 0.5), np.arange(-30, 130, 0.5); np.savez_compressed(os.path.join(ZW, 'oben.npz'), x0=-30, y0=-30, d=0.5, z=np.array([[(b.ray_cast(Vector((x, y, 200)), Vector((0, 0, -1)))[0] or (0, 0, -9))[2] for x in X] for y in Y], np.float32)); sag('Höhen für die Zuschauer')
+    v, _ = felder(a); b = BVHTree.FromPolygons(v.tolist(), dreiecke(a).tolist()); mess = lambda X, Y: np.array([[(b.ray_cast(Vector((x, y, 200)), Vector((0, 0, -1)))[0] or (0, 0, -9))[2] for x in X] for y in Y], np.float32); x0, y0, x1, y1 = FELD
+    np.savez_compressed(os.path.join(ZW, 'oben.npz'), x0=-30, y0=-30, d=0.5, z=mess(np.arange(-30, 260, 0.5), np.arange(-30, 130, 0.5)), fx0=x0 + 1, fy0=y0 + 1, fd=1.0, feld=mess(np.arange(x0 + 1, x1 - 0.5), np.arange(y0 + 1, y1 - 0.5))); sag('Höhen gemessen')
+
+
+def schattenwerfer():
+    """Zuschauer, Pflanzen, Steine und Geländer als einfache Körper: Sie werfen nur Schatten, gezeichnet werden sie im Spiel."""
+    o = np.load(os.path.join(ZW, 'orte.npz')); rng = np.random.default_rng(6); st = bpy.data.materials.new('grau'); st.use_nodes = True; st.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.09, .09, .07, 1); st.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0; namen = ('seekiefer', 'kiefer', 'jung', 'mastix', 'ginster', 'schilf', 'gras', 'mittagsblume')
+    def kugeln(liste):
+        b = Bau()
+        for x, y, z, r, h in liste: b.dreh([(r * math.cos(a), z + h * math.sin(a)) for a in np.linspace(-1.55, 1.55, 6)], (0, 0, 0), 8, (x, y))
+        return b
+    def halme(n, breit, hoch, dick):
+        b = Bau()
+        for _ in range(n): a, q, t = rng.uniform(0, 6.3), rng.normal(0, breit * .28, 2), rng.uniform(0, .8); e = np.array([math.cos(a) * t, math.sin(a) * t, 1]); w = np.array([-math.sin(a), math.cos(a), 0]) * dick; p = np.array([*q, 0]); b.vier([p - w, p + w, p + e * hoch * rng.uniform(.5, 1) + w * .4, p + e * hoch * rng.uniform(.5, 1) - w * .4], (0, 0, 0))
+        return b
+    baum = lambda z, r, h: kugeln([(0, 0, z * .5, .13, z * .6)] + [(*rng.normal(0, r * .5, 2), z + rng.uniform(-.6, .8) * h, r * rng.uniform(.35, .6), h * rng.uniform(.4, .7)) for _ in range(9)])
+    form = dict(seekiefer=(baum(6.2, 3.0, 1.6), 8.65), kiefer=(baum(8.0, 3.0, 2.2), 10.7), jung=(kugeln([(0, 0, .9 + .55 * k, 1.75 - .22 * k, .6) for k in range(7)]), 5.2), mastix=(kugeln([(*rng.uniform(-1.3, 1.3, 2), .35, .75, rng.uniform(.6, 1.3)) for _ in range(9)]), 1.9), ginster=(halme(150, 1.6, 1.5, .045), 1.64), schilf=(halme(120, 3.0, 4.0, .035), 4.15), gras=(halme(60, 1.1, .6, .012), .77), mittagsblume=(kugeln([(0, 0, 0, 1.0, .2)]), .61)); mensch = kugeln([(-.09, 0, .42, .085, .45), (.09, 0, .42, .085, .45), (0, 0, 1.12, .23, .36), (0, 0, 1.63, .105, .13)]); netze = {k: netz('s_' + k, b.v, b.f, st) for k, (b, _) in form.items()}; netze['mensch'] = netz('s_mensch', mensch.v, mensch.f, st); stein = kugeln([(0, 0, .15, 1, .6)]); netze['stein'] = netz('s_stein', stein.v, stein.f, st)
+    def setze(k, x, y, z, b, h): q = bpy.data.objects.new('s', netze[k].data); q.location = (x, y, z); q.scale = (b, b, h); q.rotation_euler = (0, 0, rng.uniform(0, 6.3)); bpy.context.collection.objects.link(q)
+    x0, y0, x1, y1 = FELD; z = 0; T = {'gras': 1.55, 'mittagsblume': 2.38, 'mastix': 4.46, 'ginster': 2.26, 'schilf': 4.68, 'seekiefer': 6.77, 'kiefer': 7.48, 'jung': 4.67}
+    for x, y, h, a, ho, br, _ in o['pflanzen']:
+        k = namen[int(a)]
+        if x0 < x < x1 and y0 < y < y1: setze(k, x, y, h, br / T[k], ho / form[k][1]); z += 1
+    for x, y, h, a, g, _ in o['leute']: setze('mensch', x, y, h, 1, g if a != 15 else 0.5)
+    for x, y, h, r, _ in o['steine']: setze('stein', x, y, h, r * .85, r * .8)
+    for x, y, h, _ in o['zaun']: setze('stein', x, y, h, .06, 1.7)
+    for q in netze.values(): q.hide_render = True; q.location = (0, 0, -500)
+    sag(z, 'Pflanzen,', len(o['leute']), 'Zuschauer,', len(o['steine']), 'Steine werfen Schatten')
 
 
 def backen(a, b):
-    hoehen(a)
+    schattenwerfer()
     g = a.copy(); g.data = a.data.copy(); g.name = 'fels_grob'; bpy.context.collection.objects.link(g); p, _ = felder(g); t = dreiecke(g); x0, y0, x1, y1 = FELD; mi = p[t].mean(1); gut = (mi[:, 2] > -2.4) & (mi[:, 0] > x0 + 0.8) & (mi[:, 0] < x1 - 0.8) & (mi[:, 1] > y0 + 0.8) & (mi[:, 1] < y1 - 0.8); t = t[gut]
     be, t = np.unique(t, return_inverse=True); p = p[be]; bpy.data.objects.remove(g); g = netz('fels_klein', p, t.reshape(-1, 3)); allein(g); d = g.modifiers.new('d', 'DECIMATE'); d.ratio = DREIECKE / len(t.reshape(-1, 3)); bpy.ops.object.modifier_apply(modifier='d'); sag('verkleinert:', len(g.data.polygons), 'Flächen')
     p, _ = felder(g); t = dreiecke(g); st, uv = teile(p, t); m = g.data; bpy.data.objects.remove(g); g = netz('fels_klein', p, t); m = g.data; m.uv_layers.new(name='uv'); m.uv_layers.active.data.foreach_set('uv', (uv / 1000).astype(np.float32).ravel()); sag('Stücke:', st.max() + 1)
@@ -290,7 +332,9 @@ def ansicht(nur=None, proben=48):
 
 
 if __name__ == '__main__':
-    s = leer(); a, b = fels(), fort()
-    if ARG[0] == 'ansicht': ansicht(ARG[2:] or None)
+    s = leer(); a = fels()
+    if ARG[0] == 'hoehen': hoehen(a); sys.exit()
+    b = fort()
+    if ARG[0] == 'ansicht': schattenwerfer(); ansicht(ARG[2:] or None)
     elif ARG[0] in ('backen', 'probe'): backen(a, b)
     else: sys.exit('unbekannt: ' + ARG[0])
