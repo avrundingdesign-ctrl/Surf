@@ -21,7 +21,7 @@ export class Sound {
     this.master = g(0); this.dumpf = filter('lowpass', 18000, 0.4); this.ein = g(0.62); const druck = c.createDynamicsCompressor(); druck.threshold.value = -14; druck.ratio.value = 6; druck.attack.value = 0.004; druck.release.value = 0.22;
     const hall = c.createConvolver(); hall.buffer = this.raum(c); this.hall = g(0); this.ein.connect(this.dumpf); this.ein.connect(this.hall); this.hall.connect(hall).connect(this.dumpf); const grenze = c.createWaveShaper(), halb = g(0.5); grenze.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2)); this.dumpf.connect(druck).connect(this.master).connect(halb).connect(grenze).connect(c.destination);
     const schicht = (buffer, type, freq, q, tempo) => { const s = c.createBufferSource(); s.buffer = buffer; s.loop = true; s.loopEnd = (n - 6000) / rate; s.playbackRate.value = tempo; const f = filter(type, freq, q), v = g(0), p = c.createStereoPanner(); s.connect(f).connect(v).connect(p).connect(this.ein); s.start(0, R() * 4); return { s, f, v, p, tempo }; };
-    this.schichten = { donner: schicht(this.braun, 'lowpass', 240, 0.5, 1), schaum: schicht(this.rosa, 'bandpass', 900, 0.4, 0.9), brett: schicht(this.weiss, 'bandpass', 2600, 0.7, 1), wind: schicht(this.rosa, 'bandpass', 520, 1.2, 1.1), grollen: schicht(this.braun, 'bandpass', 105, 1.6, 0.8), perlen: schicht(this.weiss, 'highpass', 5200, 0.3, 1), tiefe: schicht(this.braun, 'lowpass', 95, 0.9, 0.7) };
+    this.schichten = { donner: schicht(this.braun, 'lowpass', 240, 0.5, 1), schaum: schicht(this.rosa, 'bandpass', 900, 0.4, 0.9), brett: schicht(this.weiss, 'bandpass', 2600, 0.7, 1), wind: schicht(this.rosa, 'bandpass', 520, 1.2, 1.1), grollen: schicht(this.braun, 'bandpass', 105, 1.6, 0.8), perlen: schicht(this.weiss, 'highpass', 5200, 0.3, 1), tiefe: schicht(this.braun, 'bandpass', 95, 0.8, 1) };
     this.wer = null; this.tAlt = c.currentTime; this.lippeT = 0.4; this.blasen = 0;
   }
   // Nachhall einer kurzen Röhre aus Wasser: ein paar frühe Echos, danach dicht und schnell dumpfer
@@ -44,7 +44,7 @@ export class Sound {
   blase() { const f = 160 + R() * R() * 900; this.laute(R() * 1.6 - 0.8, R() * 0.1, { ton: [f, f * (1.3 + R() * 0.6), 0.05 + R() * 0.10, 0.05 + 18 / f] }); }
 
   // Sehr große Wellen: ein tiefes Grollen, das auch auf der Schulter nicht aufhört und langsam an- und abschwillt. Knapp über 60 Hz, damit kleine Lautsprecher noch etwas davon haben
-  riesig(t, near, wogt, pan) { this.set('tiefe', (0.55 + 0.75 * near) * wogt * (1 + 0.25 * Math.sin(t * 0.7)), 88 + 30 * near, pan * 0.4); }
+  riesig(t, near, wogt, pan) { this.set('tiefe', (0.42 + 0.40 * near) * wogt * (1 + 0.25 * Math.sin(t * 0.7)), 84 + 26 * near, pan * 0.4); }
   // Jetski: Dreizylinder, als kurze Schleife gerechnet. gas 0 bis 1, nah 0 bis 1, pan links -1 bis rechts 1
   motor(gas, nah, pan) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime;
@@ -63,7 +63,7 @@ export class Sound {
     const wasser = s.armT !== undefined, tief = s.status === 'wipeout' ? 1 : s.tief || 0, W = s.wave, frisch = this.wer !== s; if (frisch) { this.wer = s; this.alt = { air: s.air, tief, arm: wasser ? [...s.armT] : null, treffer: s.treffer }; } const A = this.alt;
     // Wie nah bricht es? Im Wasser zählt auch, wie weit die Welle weg ist
     const fern = wasser ? Math.exp(-Math.max(0, Math.abs(s.x) - 6) / 30) : 1, mz = W.mz ?? 1, Z = W.Z * mz ** 0.7, near = Math.exp(-Math.max(0, -s.f.s) / (13 * W.Z * mz)) * fern, pan = Math.sin(Math.PI - yaw) * 0.8, rohr = !wasser && (s.inTube || s.roof < 5) ? 1 : 0, wogt = 1 + 0.18 * Math.sin(t * 1.9) + 0.12 * Math.sin(t * 4.7 + 1), art = { hohl: 1.15, zu: 1.3, steil: 0.9, weich: 0.45 }[W.idAt(s.z)] ?? 0.9;
-    this.set('donner', (0.20 + near * 0.42 * wogt) * (1 + 0.35 * rohr) * W.Z * mz ** 0.35, (170 + near * 300) / Z, pan); if (mz > 1) this.riesig(t, near, wogt, pan);
+    this.set('donner', (0.20 + near * 0.42 * wogt) * (1 + 0.35 * rohr) * W.Z / mz ** 0.5, (170 + near * 300) / Z, pan); if (mz > 1) this.riesig(t, near, wogt, pan);
     this.set('schaum', 0.05 + near * 1.25 * wogt + (s.f.white || 0) * 1.4 + 0.55 * rohr, 750 + near * 700, pan * (1 - 0.6 * rohr));
     this.set('grollen', rohr * 0.8 + 0.8 * tief * near, 105, 0); this.set('perlen', near * 0.045 + (s.f.white || 0) * 0.09 + (wasser ? 0.010 * smooth(-30, 0, s.e ?? -99) : 0), 5200, pan);
     this.hall.gain.setTargetAtTime(0.55 * rohr, t, 0.12); this.dumpf.frequency.setTargetAtTime(18000 * (300 / 18000) ** smooth(0.1, 0.6, tief), t, 0.05);
@@ -73,7 +73,7 @@ export class Sound {
     for (const l of Object.values(this.schichten)) l.s.playbackRate.setTargetAtTime(l.tempo * (0.55 + 0.45 * tempo), t, 0.1);
 
     // Die Lippe schlägt nicht gleichmäßig ein, sondern in Schüben
-    if ((this.lippeT -= dt) <= 0) { this.lippeT = lerp(0.95, 0.50, near) * (0.5 + 1.1 * R()); const k = near * art * (0.35 + 0.65 * R() ** 1.5) * (1 + 0.25 * rohr); if (k > 0.04) this.lippe(Math.min(k, 1.2) * 1.15, pan * (1 - 0.5 * rohr) + (R() - 0.5) * 0.3, Z); }
+    if ((this.lippeT -= dt) <= 0) { this.lippeT = lerp(0.95, 0.50, near) * (0.5 + 1.1 * R()); const k = near * art * (0.35 + 0.65 * R() ** 1.5) * (1 + 0.25 * rohr); if (k > 0.04) this.lippe(Math.min(k, 1.2) * 1.15 / mz ** 0.75, pan * (1 - 0.5 * rohr) + (R() - 0.5) * 0.3, Z); }
     if (A.air && !s.air && !wasser) this.aufsetzen(clamp(0.25 + (s.impact || 0) / 9, 0.25, 1)); A.air = s.air;
     if (wasser) { [0, 1].forEach((i) => { if (s.armT[i] < A.arm[i]) this.armzug(i ? 0.5 : -0.5); A.arm[i] = s.armT[i]; }); if (s.treffer !== A.treffer) { A.treffer = s.treffer; this.aufsetzen(0.45); } }
     if (tief > 0.15 && A.tief <= 0.15) this.tauchen(s.zustand === 'unten' ? 1 : 0.6); if (tief < 0.35 && A.tief >= 0.35) this.auftauchen(); A.tief = tief;
