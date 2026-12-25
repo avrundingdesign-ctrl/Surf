@@ -6,14 +6,16 @@
 import * as THREE from 'three';
 import { SKY_GLSL } from './sky.js';
 import { clamp, lerp, smooth } from './profile.js';
+import { createKueste } from './kueste.js';
 
 const RAD = Math.PI / 180, SONNE = [Math.sin(-38 * RAD) * 0.914, 0.40, -Math.cos(-38 * RAD) * 0.914];   // Saint-Leu: Nachmittag im Südwinter: Sonne im Nordwesten. Achsen: Ost, oben, Süd
-const zufall = (i) => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
+export const zufall = (i) => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 
 export function leseLand(buf) {
   const n = new DataView(buf).getUint32(0, true), k = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); let o = 4 + n; const m = k.ringe.length * k.richtungen;
   const nimm = (T, len) => { const a = new T(buf.slice(o, o + len * T.BYTES_PER_ELEMENT)); o += a.byteLength; return a; };
-  return { kopf: k, H: nimm(Int16Array, m), haus: nimm(Int16Array, k.haeuser * 7), baum: nimm(Int16Array, k.baeume * 4), ort: nimm(Uint8Array, m), ufer: nimm(Uint8Array, m) };
+  const [h, b] = k.fassung === 2 ? [10, 6] : [7, 4];                       // Fassung 2 (Pipeline): Häuser und Pflanzen aus dem Laser, siehe kueste.js
+  return { kopf: k, H: nimm(Int16Array, m), haus: nimm(Int16Array, k.haeuser * h), baum: nimm(Int16Array, k.baeume * b), ort: nimm(Uint8Array, m), ufer: nimm(Uint8Array, m) };
 }
 
 // Farbe nach Höhenlage: trockene Savanne unten, dann Felder, Wald und oben Heide und Fels. Geschätzt, nicht gemessen
@@ -37,7 +39,8 @@ export function sichtbar({ kopf, H }) {
   };
 }
 
-function gelaende({ kopf, H, ort, ufer }, sicht, sonne, stufen) {
+// ab: so tief wird der Boden noch gezeichnet, m über Mittelwasser. Am Beachbreak liegt bei Ebbe trocken, was sonst unter Wasser ist
+export function gelaende({ kopf, H, ort, ufer }, sicht, sonne, stufen, ab = 0) {
   const R = kopf.ringe, m = kopf.richtungen, n = R.length, pos = new Float32Array(n * m * 3), col = new Float32Array(n * m * 3), idx = [];
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = (kopf.von + j * kopf.schritt) * RAD, o = (i * m + j) * 3; pos[o] = R[i] * Math.sin(a); pos[o + 1] = H[i * m + j] / 10; pos[o + 2] = -R[i] * Math.cos(a); }
   const P = (i, j) => { const o = (clamp(i, 0, n - 1) * m + clamp(j, 0, m - 1)) * 3; return [pos[o], pos[o + 1], pos[o + 2]]; }, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -45,7 +48,7 @@ function gelaende({ kopf, H, ort, ufer }, sicht, sonne, stufen) {
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     const u = sub(P(i + 1, j), P(i - 1, j)), v = sub(P(i, j + 1), P(i, j - 1)); let N = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]]; const l = Math.hypot(...N) || 1; N = N.map((a) => a / l); if (N[1] < 0) N = N.map((a) => -a);
     const o = i * m + j, h = pos[o * 3 + 1] + (R[i] ** 2 * 0.87) / 12742000, c = farbe(h, Math.sqrt(1 - N[1] * N[1]) / Math.max(N[1], 0.1), ort[o] / 255, ufer[o], zufall(o), stufen, kopf.sand ?? 2.5), L = licht(N, sonne); for (let d = 0; d < 3; d++) col[o * 3 + d] = c[d] * L[d];
-    if (i < n - 1 && j < m - 1 && Math.max(H[o], H[o + 1], H[o + m], H[o + m + 1]) > 0 && da[o] + da[o + 1] + da[o + m] + da[o + m + 1]) idx.push(o, o + 1, o + m, o + m, o + 1, o + m + 1);
+    if (i < n - 1 && j < m - 1 && Math.max(H[o], H[o + 1], H[o + m], H[o + m + 1]) > ab * 10 && da[o] + da[o + 1] + da[o + m] + da[o + m + 1]) idx.push(o, o + 1, o + m, o + m, o + 1, o + m + 1);
   }
   return { pos, col, idx };
 }
@@ -66,12 +69,13 @@ function haeuser(a, sonne) {
 
 // Die Berge stehen bis 27 km weit weg. Ihre Tiefe liegt logarithmisch gestaffelt hinter allem Wasser in der Nähe. Ein Strand gleich
 // hinter der Welle (Pipeline, ab 40 m) behält seine echte Tiefe, sonst läge das Wasser über dem Sand
-const TIEFE = 'vec4 staffeln(vec4 q){ q.z = min(q.z, q.w * (.9996 + .00039 * clamp((log2(max(q.w, 64.)) - 6.) / 9., 0., 1.))); return q; }';
+export const TIEFE = 'vec4 staffeln(vec4 q){ q.z = min(q.z, q.w * (.9996 + .00039 * clamp((log2(max(q.w, 64.)) - 6.) / 9., 0., 1.))); return q; }';
 const ENDE = `c = mix(c, haze(D / dist), 1. - exp(-dist / 15000.)); gl_FragColor = vec4(c, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 
 export function createLand(land, shared, ortSpot = {}, alles = false) {
+  if (land.kopf.fassung === 2) return createKueste(land, shared, ortSpot);
   const sonne = ortSpot.sonne ? [Math.sin(ortSpot.sonne[1] * RAD) * Math.cos(ortSpot.sonne[0] * RAD), Math.sin(ortSpot.sonne[0] * RAD), -Math.cos(ortSpot.sonne[1] * RAD) * Math.cos(ortSpot.sonne[0] * RAD)] : SONNE;
   const sicht = alles ? () => true : sichtbar(land), nur = (a, k, hoch) => { const o = []; for (let i = 0; i < a.length; i += k) if (sicht(a[i] / 4, -a[i + 1] / 4, a[i + 2] / 10 + hoch(i))) for (let d = 0; d < k; d++) o.push(a[i + d]); return Int16Array.from(o); };
   const baum = nur(land.baum, 4, (i) => land.baum[i + 3] / 10), g = gelaende(land, sicht, sonne, land.kopf.stufen ?? STUFEN), h = haeuser(nur(land.haus, 7, (i) => land.haus[i + 6] / 10 + 5), sonne), gruppe = new THREE.Group(), netz = (pos, col, idx) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (idx) q.setIndex(idx); return q; };
@@ -110,4 +114,5 @@ export function createLand(land, shared, ortSpot = {}, alles = false) {
 export function stelleLand(gruppe, land, wave, z, oz, vor = 0) {
   const w = (wave.lauf(z) - 90) * RAD, [e, n] = wave.ort(z), x = e - land.kopf.mitte[0], s = -(n - land.kopf.mitte[1]), c = Math.cos(w), q = Math.sin(w);
   gruppe.rotation.y = w; gruppe.position.set(vor - (x * c + s * q), -wave.swell.stand, z - oz - (-x * q + s * c));
+  if (gruppe.userData.ufer) { gruppe.updateMatrixWorld(); gruppe.userData.ufer.copy(gruppe.matrixWorld).invert(); }
 }

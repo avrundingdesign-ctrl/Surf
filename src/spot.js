@@ -25,6 +25,14 @@ const VOR = 40, STEP = 0.5;                                  // so weit reicht d
 // ohne Angabe die aus sky.js. In Pipeline steht die Sonne im Winter nie im Norden, also Januarnachmittag aus Südwest
 // closeout: { anteil, laenge, k } so viele Wellen machen am Ende auf so vielen Metern auf einmal zu (wave.js). Ohne Angabe keine, so ist es in Saint-Leu und Pipeline
 export const SPOTS = {
+  // Beachbreak. Der Sand liegt wie im September 2020 (Messflug 8. bis 23.9.2020), Sandbänke wandern. Licht wie Anfang Oktober um 17.30 Uhr.
+  // bilder: Pflanzen und Häuser für kueste.js, blocks: Wohnblocks mit mehr als drei Stockwerken und flachem Dach. rinne: hinaus geht es durch die Rinne neben der Bank, einen Kanal gibt es nicht.
+  // closeout: Anteile von uns gesetzt, siehe closeoutFuer
+  hossegor: {
+    name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.42 },
+    wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 270: 'West', 285: 'Westnordwest', 300: 'Nordwest' }, stand: { '-0.9': 'Ebbe', 0: 'mittel', 0.9: 'Flut' } },
+    fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: wo und wie die Welle bricht. Angepasst: die Form der Lippe und wie oft es am Ende zumacht. Geschätzt: Pflanzen, Fassaden, Farben.',
+  },
   'saint-leu': {
     name: 'Saint-Leu, La Réunion', datei: 'saint-leu', passung: PASSUNG, vorgabe: { hoehe: 1.8, periode: 16, richtung: 215, stand: 0.1 }, weg: 'vom Riffknick bis in den Pass',
     wort: { hoehe: { 1: 'klein', 1.8: 'mittel', 2.8: 'groß' }, richtung: { 200: 'Süd', 215: 'Südwest', 235: 'West' }, stand: { '-0.3': 'Ebbe', 0.1: 'mittel', 0.5: 'Flut' } },
@@ -100,6 +108,13 @@ function mitForm(T, t, swell, formen, passung, wind) {
   const q = T.H / f.H, mitWind = (p) => (wind ? wind.passen(p) : p), P = mitWind({ ...passung, ...(T.H < 2.3 ? KLEIN : {}) }), e = f.s.at(-1) * Math.sqrt(q) * P.dehn, n = { ...T, sim: f, ...P, hollow: 0, bore: [e - 1.8, e + 4.5] }; n.jetV = Math.max(0.5, (f.wurf * q * mitWind(passung).weit - 0.55 * (T.H / 3)) / fallTime(T)); return n;
 }
 
+// Beachbreak (Wunsch des Nutzers): Die Wellen sollen nicht ruhig enden, sondern oft im Closeout. Angepasst, nicht gerechnet: Kommt der Linken in der Rechnung am Ende
+// der Bruch der nächsten Bank entgegen (schluss in hossegor.json), macht sie öfter zu, als wenn sie in die Rinne ausläuft. Über alle Swells gut jede zweite Welle, auf „leicht“ etwa jede dritte.
+// Der Closeout nimmt das letzte Stück der gerechneten Linken, verlängert wird sie nicht. anteil: feste Vorgabe aus der Adresse
+export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = null) {
+  return c ? { anteil: anteil ?? (swell.schluss === 'rinne' ? c.rinne : c.zu) * (leicht ? c.leicht : 1), laenge: clamp(swell.laenge * c.teil, 12, 40), k: 0.08 } : null;
+}
+
 // Alle Sektionstypen dieses Swells, dazu die auslaufende Schulter im Pass
 // wind: ohne Angabe gilt die Form für schwachen ablandigen Wind
 // closeout: macht der Spot manchmal zu, kommt hinten noch eine Sektion dazu, die auf einmal bricht
@@ -116,7 +131,7 @@ export function wellentempo(swell, typen = typenFuer(swell)) {
 // Längenmaßstab für buildProfile, gilt nach wellentempo
 export const masse = (swell, plus) => { const gross = !!swell?.teile[0].gross; return { L: plus || gross ? massstab() : 1, gross: gross ? massstab() : 1 }; };
 // Tabelle und Welle für einen Swell. Stellt dabei das Wellentempo des Spiels um
-export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus, opt.closeout); WAVE.c = wellentempo(swell, typen); return new SpotWave(buildProfile({ ...opt, typen, ...masse(swell, opt.plus) }), swell, opt.closeout); }
+export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus, opt.closeout); WAVE.c = wellentempo(swell, typen); return Object.assign(new SpotWave(buildProfile({ ...opt, typen, ...masse(swell, opt.plus) }), swell, opt.closeout), { rinne: !!opt.rinne }); }
 
 // Den Swell aus der Liste, der den Wünschen am nächsten kommt
 export function waehlen(daten, { hoehe = 1.8, periode = 16, richtung = 215, stand = 0.1 } = {}) {
@@ -132,7 +147,7 @@ export async function ladeSpot(opt) {
   const roh = brauche; if (ort.gross) return ladeGross(ort, opt);
   const [daten, land, formen] = await Promise.all([roh(ort.datei + '.json').then((b) => JSON.parse(alsText(b))), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
   for (const [k] of WAHL) if (opt.has(k) && Number.isFinite(+opt.get(k))) wunsch[k] = +opt.get(k);
-  const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind, plus) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind, plus, ort.closeout), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung, closeout: ort.closeout }) };
+  const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind, plus) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind, plus, ort.closeout), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung, closeout: closeoutFuer(ort, swell), rinne: ort.rinne }) };
 }
 
 // Nazaré: keine Riffform, die Küste lädt main.js selbst (ladeKueste). ?wand=12|15|20 wählt die Welle

@@ -15,7 +15,7 @@ for (const f of readdirSync(new URL('../src/', import.meta.url)).filter((f) => f
 }
 const main = lies('src/main.js'); for (const m of main.matchAll(/tip = [^;]*?;/g)) for (const k of m[0].matchAll(/'((?:[^'\\]|\\.)*)'/g)) if (/\p{L}{3}/u.test(k[1])) will(k[1], 'main.js Hinweis');
 for (const m of main.matchAll(/(?:TEXT|REKORD|FEHLER|ORTE) = \{([^}]*)\}/g)) for (const k of m[1].matchAll(/:\s*'((?:[^'\\]|\\.)*)'/g)) will(k[1], 'main.js Tabelle');
-will(/NICHT = '([^']*)'/.exec(main)[1], 'main.js');
+for (const m of main.matchAll(/(?:NICHT|OHNE) = '([^']*)'/g)) will(m[1], 'main.js');
 for (const m of lies('src/start.js').matchAll(/zeigeHalt\('([^']*)', '([^']*)'/g)) { will(m[1], 'start.js'); will(m[2], 'start.js'); } for (const m of lies('src/start.js').matchAll(/\['([^']*)', /g)) will(m[1], 'start.js');
 for (const f of ['surfer', 'ablauf', 'paddler', 'schlepp']) for (const m of lies(`src/${f}.js`).matchAll(/'([A-ZÄÖÜ][a-zäöüß][^'<>{}]*\s[^'<>{}]*)'/g)) will(m[1], f);
 will(TOW.name, 'boards'); will(TOW.text, 'boards'); for (const m of lies('src/kamera.js').matchAll(/\['(?:klippe|tele)', '([^']*)'\]/g)) will(m[1], 'kamera');

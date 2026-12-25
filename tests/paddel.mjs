@@ -1,7 +1,7 @@
 // Paddeln, Tauchen, Aufstehen und der ganze Kreislauf auf der Übungswelle und an den echten Spots.
 //   node tests/paddel.mjs              alles nacheinander
 //   node tests/paddel.mjs grund|runde|wild|spot1|spot2|spot3   nur ein Teil, npm test rechnet sie gleichzeitig. Zusatz "alle" listet jeden Swell
-//   node tests/paddel.mjs pipeline [wild|spot1|spot2|spot3|weg]   dasselbe in Pipeline, ohne Angabe Saint-Leu
+//   node tests/paddel.mjs pipeline|hossegor [wild|spot1|spot2|spot3|weg]   dasselbe in Pipeline oder Hossegor, ohne Angabe Saint-Leu
 import { readFileSync } from 'node:fs';
 import { Wave, WAVE } from '../src/wave.js';
 import { buildProfile, leseFormen } from '../src/profile.js';
@@ -115,17 +115,27 @@ if (an('wild')) {
   if (leu) for (const st of ['leicht', 'mittel', 'schwer']) for (let seed = 1; seed <= 200; seed++) fahrten.push(wild(new Wave(P, { seed, laenge: 260, tempo: STUFEN[st].tempo }), STUFEN[st], seed));
   const ueb = fahrten.splice(0), hoch = (l, k) => Math.max(...l.map((r) => r[k])), sage = (l) => `${l.length} Fahrten, ${l.reduce((a, r) => a + r.landungen, 0)}-mal aufgesetzt, höchstens ${hoch(l, 'weg').toFixed(2)} m daneben, größter Schritt ${hoch(l, 'sprung').toFixed(2)} m`, gut = (l) => l.every((r) => r.sprung < 0.4 && r.weg < 0.6);
   if (leu) { check('Übungswelle: auch bei wilden Fahrten kein Sprung ins Wellental', gut(ueb), sage(ueb)); check('Ihre Fahrten enden dadurch nicht früher', ueb.reduce((a, r) => a + r.zeit, 0) / ueb.length > 9, `im Mittel ${(ueb.reduce((a, r) => a + r.zeit, 0) / ueb.length).toFixed(1)} s, davon im Flug das Board verloren ${ueb.filter((r) => r.grund.startsWith('Im Flug')).length}`); }
-  daten.swells.forEach((sw, k) => { const w = baueSpot(sw, { formen, passung: S.passung }); for (const st of ['leicht', 'mittel']) for (let j = 0; j < 4; j++) { w.reset(); fahrten.push(wild(w, STUFEN[st], k * 100 + j)); } });
+  daten.swells.forEach((sw, k) => { const w = baueSpot(sw, { formen, passung: S.passung, rinne: S.rinne }); for (const st of ['leicht', 'mittel']) for (let j = 0; j < 4; j++) { w.reset(); fahrten.push(wild(w, STUFEN[st], k * 100 + j)); } });
   check(`${S.name.split(',')[0]}: auch bei wilden Fahrten kein Sprung ins Wellental`, gut(fahrten), sage(fahrten) + `, im Flug das Board verloren ${fahrten.filter((r) => r.grund.startsWith('Im Flug')).length}`);
 }
 
 for (const n of [1, 2, 3]) if (an('spot' + n)) {                        // die 54 Swells in drei Teilen
-  const spots = daten.swells.map((sw, i) => [sw, i]).filter(([, i]) => i % 3 === n - 1).map(([sw, i]) => { const wave = baueSpot(sw, { formen, passung: S.passung }); return { name: `${sw.hoehe} m ${sw.periode} s ${sw.richtung}° ${sw.stand}`, ...kreislauf(neu('shortboard', { seed: i + 1, wave }), i + 1, (i / 3 | 0) % 2 ? 'aussen' : 'innen') }; });
+  const spots = daten.swells.map((sw, i) => [sw, i]).filter(([, i]) => i % 3 === n - 1).map(([sw, i]) => { const wave = baueSpot(sw, { formen, passung: S.passung, rinne: S.rinne }); return { name: `${sw.hoehe} m ${sw.periode} s ${sw.richtung}° ${sw.stand}`, ...kreislauf(neu('shortboard', { seed: i + 1, wave }), i + 1, (i / 3 | 0) % 2 ? 'aussen' : 'innen') }; });
   if (liste) for (const r of spots) console.log('      ', r.name.padEnd(24), r.wellen, 'Wellen, Sprung', r.sprung.toFixed(2), r.wo);
   check(`${S.name.split(',')[0]} ${n}/3: auf jedem Swell zwei Wellen mit Rückweg`, spots.every((r) => r.wellen >= 2), `${spots.filter((r) => r.wellen >= 2).length} von ${spots.length}${spots.filter((r) => r.wellen < 2).map((r) => ', nicht ' + r.name).join('')}`);
   check(`${S.name.split(',')[0]} ${n}/3: keine Sprünge, keine ungültigen Werte`, spots.every((r) => r.gueltig && r.sprung < 0.3 && r.satz < 0.4), `höchstens ${max(spots).sprung.toFixed(2)} m, ${max(spots).name} ${max(spots).wo}, beim Aufsetzen ${Math.max(...spots.map((r) => r.satz)).toFixed(2)} m`);
 }
 if (an('runde')) for (const richtung of [200, 235]) { const w = () => baueSpot(waehlen(daten, { richtung }), { formen }), a = [1, 2, 3].map((s) => rueckweg('aussen', true, s, w())), i = [1, 2, 3].map((s) => rueckweg('innen', true, s, w())); check(`Saint-Leu ${richtung}°: Rückweg 45 bis 90 s, innen schneller`, [...a, ...i].every((t) => t > 45 && t < 92) && mittel(i) < mittel(a), `außen ${zeig(a, 0)}, innen ${zeig(i, 0)} s`); }
 // Erwischt einen die Welle im Set, die weiter draußen bricht, dauert ein Rückweg länger, darum das Mittel
-if (!leu && an('weg')) for (const richtung of new Set(daten.swells.map((s) => s.richtung))) { const w = () => baueSpot(waehlen(daten, { ...S.vorgabe, richtung }), { formen, passung: S.passung }), a = [1, 2, 3].map((s) => rueckweg('aussen', true, s, w())), i = [1, 2, 3].map((s) => rueckweg('innen', true, s, w())); check(`${S.name.split(',')[0]} ${richtung}°: Rückweg im Mittel 25 bis 90 s`, [a, i].every((l) => mittel(l) > 25 && mittel(l) < 90 && Math.max(...l) < 120), `${-w().ende} m, außen ${zeig(a, 0)}, innen ${zeig(i, 0)} s`); }
+if (!leu && !S.rinne && an('weg')) for (const richtung of new Set(daten.swells.map((s) => s.richtung))) { const w = () => baueSpot(waehlen(daten, { ...S.vorgabe, richtung }), { formen, passung: S.passung }), a = [1, 2, 3].map((s) => rueckweg('aussen', true, s, w())), i = [1, 2, 3].map((s) => rueckweg('innen', true, s, w())); check(`${S.name.split(',')[0]} ${richtung}°: Rückweg im Mittel 25 bis 90 s`, [a, i].every((l) => mittel(l) > 25 && mittel(l) < 90 && Math.max(...l) < 120), `${-w().ende} m, außen ${zeig(a, 0)}, innen ${zeig(i, 0)} s`); }
+// Am Beachbreak gibt es keinen Kanal. Die Strömung in der Rinne hilft hinaus, und die Wellen sind kurz. Gemessen wird, bis man wieder an seinem Platz im Line-up liegt
+if (S.rinne && an('weg')) {
+  const w = (sw, rinne = true) => baueSpot(sw, { formen, passung: S.passung, rinne }), bis = (weg, seed, wave) => { const A = neu('shortboard', { seed, wave }), p = A.paddler, pi = new PaddelPilot({ weg }); p.setzen(wave.ende - 14, 4); let t = 0; for (; t < 240 && !(p.z > -14 && Math.abs(p.e - A.eStart) < 7); t += DT) A.step(DT, () => pi.read(p, DT), () => ({ steer: 0 })); return t; };
+  const raus = (wave) => { const A = neu('shortboard', { wave, warte: 200 }), p = A.paddler; p.setzen(wave.ende - 20, 0); for (let t = 0; t < 30; t += DT) A.step(DT, () => NICHTS); return -p.e; }, sw = waehlen(daten, S.vorgabe), mit = raus(w(sw)), ohne = raus(w(sw, false));
+  check('Hossegor: Die Rinne zieht hinaus, ohne dass man paddelt', mit > ohne + 12 && mit < 45, `in 30 s ${mit.toFixed(0)} m, sonst ${ohne.toFixed(0)} m`);
+  const alle = daten.swells.map((s) => ({ s, a: bis('aussen', 1, w(s)), i: bis('innen', 2, w(s)) })), v = alle.find((r) => r.s === sw);
+  if (liste) for (const r of alle) console.log('      ', `${r.s.hoehe} m ${r.s.periode} s ${r.s.richtung}° ${r.s.stand}`.padEnd(24), `${r.s.laenge} m, außen ${r.a.toFixed(0)}, innen ${r.i.toFixed(0)} s`);
+  const zeit = (k) => alle.map((r) => r[k]).sort((x, y) => x - y), sage = (k) => `am Startswell ${v[k].toFixed(0)} s, sonst ${zeit(k)[0].toFixed(0)} bis ${zeit(k).at(-1).toFixed(0)} s`; check('Hossegor: Durch die Rinne ist man in 30 bis 90 s zurück, auf jedem Swell', zeit('a')[0] > 30 && zeit('a').at(-1) < 90, sage('a'));
+  check('Hossegor: Durch die Brandung geht es auch, dauert aber länger', mittel(zeit('i')) > mittel(zeit('a')) + 5 && zeit('i').at(-1) < 180, sage('i'));
+}
 process.exit(bad ? 1 : 0);

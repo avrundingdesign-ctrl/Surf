@@ -17,6 +17,7 @@ export const PADDEL = {
   luft: 2.6,             // so lange bleibt man höchstens unten, s
   mitreissen: 0.85,      // Anteil des Wellentempos, mit dem der Schaum einen nimmt
   los: 2.3,              // so schnell lässt er wieder los, s
+  rinne: 0.6,            // so schnell zieht am Beachbreak die Strömung in der Rinne neben der Bank hinaus, m/s. Geschätzt
   drift: 0.015,          // Anteil des Windes, mit dem man abtreibt
   kabbel: 0.30,          // Anteil ihres Tempos, mit dem eine brechende Kabbelwelle einen zurückwirft
 };
@@ -199,7 +200,7 @@ export class Paddler {
     // am Rand des Reviers geht es nicht weiter
     const e = this.e, g = this.vg, innen = Math.min(75, (W.strand?.(this.z) ?? 999) - 12); if ((e < -130 && g[0] < 0) || (e > innen && g[0] > 0)) this.v[0] = -WAVE.c; if (e > innen + 2 && innen < 75) this.v[0] = Math.min(this.v[0], -WAVE.c - 0.8);      // vor dem Strand zieht einen der Rücklauf wieder hinaus
     if ((this.z > 28 && g[1] > 0) || (this.z < W.ende - 70 && g[1] < 0)) this.v[2] = 0;
-    const dx = this.v[0] * dt, dz = this.v[2] * dt; this.muster[0] += dx + WAVE.c * dt; this.muster[1] += dz;
+    const sog = W.rinne ? PADDEL.rinne * smooth(W.ende - 4, W.ende - 12, this.z) * smooth(-45, -32, e) : 0, dx = (this.v[0] - sog) * dt, dz = this.v[2] * dt; this.muster[0] += dx + WAVE.c * dt; this.muster[1] += dz;
     if (!unter && this.u !== null) { const vx = this.v[0] - f.pt[0] - f.pz[0] * this.v[2], vy = this.v[1] - f.pt[1] - f.pz[1] * this.v[2]; this.u = clamp(this.u + (vx * f.up[0] + vy * f.up[1]) / Math.max(f.lu, 0.0015) * dt, 3, W.P.nu - 5); }
     this.x += dx; this.z += dz;
     // Gerafftes Vorankommen am Riff. Der Abstand zur Bruchlinie ändert sich dabei nicht

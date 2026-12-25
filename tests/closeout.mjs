@@ -1,5 +1,5 @@
 // Closeouts: Bricht das Ende wirklich auf einmal, passt alles zusammen, und hat der Fahrer seine drei Wege?
-//   node tests/closeout.mjs [form|fahrt|kreislauf]     ohne Angabe alles
+//   node tests/closeout.mjs [form|fahrt|kreislauf|hossegor]     ohne Angabe alles
 import { readFileSync } from 'node:fs';
 import { Wave, WAVE, SEC_N, SEC_Z } from '../src/wave.js';
 import { buildProfile, leseFormen } from '../src/profile.js';
@@ -10,7 +10,7 @@ import { Aufnahme, Abspieler, TAKT } from '../src/aufnahme.js';
 import { auspacken, packen } from '../src/paket.js';
 import { Wertung, WERT } from '../src/wertung.js';
 import { STUFEN } from '../src/stufen.js';
-import { SPOTS, baueSpot, waehlen } from '../src/spot.js';
+import { SPOTS, baueSpot, closeoutFuer, waehlen } from '../src/spot.js';
 
 const teil = process.argv[2], an = (t) => !teil || teil === t, P = buildProfile(), DT = 1 / 240, NICHTS = { a: false, d: false, sitz: false, tauch: false, auf: false }, RUHIG = { cutback: false, air: false, tube: false };
 let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };
@@ -90,5 +90,21 @@ if (an('kreislauf')) {
   // Fahrten aus der Zeit vor den Closeouts haben die neuen Angaben nicht
   const alt = new Wave(P, { seed: 8, laenge: 260 }), wie = alt.sAt(-120), lage = Object.fromEntries(Object.entries(alt).filter(([k]) => !['P', 'typen', 'wind', 'muster', 'time', 'prog', 'zBreak', 'bahnen', 'zu', 'closeout', 'zuAb', 'zuMass'].includes(k))); v.waehle(true); const sp3 = new Abspieler(v); sp3.start({ welle: lage, brett: auf.brett, dauer: 1 }); const pr = v.prog; v.prog = alt.prog; const s8 = v.sAt(-120); v.prog = pr; sp3.stop();
   check('Alte Aufnahmen ohne Closeout laufen weiter', Math.abs(s8 - wie) < 1e-9 && v.zu && v.bahnen, 'gleiche Welle wie damals');
+}
+// Beachbreak: Hier gehört der Closeout zum Spot, auf jeder Stufe. Wie oft, haben wir gesetzt
+if (an('hossegor')) {
+  const { S, spot, formen } = leseSpot('hossegor'), bau = (sw, leicht = false, anteil = null) => baueSpot(sw, { formen, passung: S.passung, rinne: S.rinne, closeout: closeoutFuer(S, sw, leicht, anteil) }), pz = (x) => `${(100 * x).toFixed(0)} %`;
+  const plan = (sw, leicht) => { let zu = 0, n = 0; for (const k of SEEDS.slice(0, 4)) { const seed = 100 * spot.swells.indexOf(sw) + k; const w = bau(sw, leicht), A = new Ablauf(w, new Surfer(w)), da = new Set(); w.reset({ seed }); A.start({ seed }); for (let i = 0; i < 12; i++) { for (const x of A.lineup.wellen) if (!da.has(x)) { da.add(x); n++; zu += x.zu; } w.time += 90; A.lineup.planen(); } } return [zu, n]; };
+  const teil = (l, leicht) => { const [a, b] = l.map((s) => plan(s, leicht)).reduce((x, y) => [x[0] + y[0], x[1] + y[1]]); return a / b; }, D = spot.swells, start = waehlen(spot, S.vorgabe), alle = teil(D), leicht = teil(D, true);
+  check('Hossegor: gut jede zweite Welle macht zu, auf „leicht“ jede dritte', Math.abs(alle - 0.6) < 0.05 && Math.abs(leicht - 0.36) < 0.05, `${pz(alle)}, leicht ${pz(leicht)}, am Startswell ${pz(teil([start]))}`);
+  const maß = D.map((sw) => { const w = bau(sw, false, 1); w.waehle(true); return { lang: w.zuAb - w.ende, t: (w.sVon(w.zuAb, true) - w.sVon(w.ende, true)) / WAVE.peel, sonst: (w.sRoh(w.zuAb) - w.sRoh(w.ende)) / WAVE.peel, frei: -w.zuAb, ganz: -w.ende }; });
+  check('Das letzte Stück bricht auf einmal, davor bleibt Welle zum Fahren', maß.every((m) => m.t < 1.15 && m.t < 0.55 * m.sonst && m.frei > 0.3 * m.ganz && m.lang >= 10), `${Math.min(...maß.map((m) => m.lang)).toFixed(0)} bis ${Math.max(...maß.map((m) => m.lang)).toFixed(0)} m in ${Math.min(...maß.map((m) => m.t)).toFixed(1)} bis ${Math.max(...maß.map((m) => m.t)).toFixed(1)} s, sonst ${Math.min(...maß.map((m) => m.sonst)).toFixed(1)} bis ${Math.max(...maß.map((m) => m.sonst)).toFixed(1)} s`);
+  // fahren, hinlegen, durch die Rinne zurück
+  const lauf = (sw, seed, schluss) => { const w = bau(sw, false, 1); w.reset({ seed }); const A = new Ablauf(w, new Surfer(w, undefined, STUFEN.mittel)), pi = new PaddelPilot({}), au = new Autopilot({ ...RUHIG, schluss }), p = A.paddler; A.stehend({ seed }); let alt = null, m = 0, ab = null, grund = '', gut = true, t = 0;
+    for (; t < 260; t += DT) { A.step(DT, () => pi.read(p, DT), () => au.read(A.surfer, DT)); const q = A.wer, o = [q.p[0] + A.muster[0], q.p[1], q.p[2] + A.muster[1]]; if (alt && !(A.modus === 'paddeln' && p.zustand === 'unten')) m = Math.max(m, Math.hypot(...o.map((x, k) => x - alt[k]))); alt = o; gut &&= o.every(Number.isFinite); if (A.modus === 'ride') continue; if (ab === null) { ab = t; grund = A.meldung.grund; } if (p.z > -14 && Math.abs(p.e - A.eStart) < 7) break; }
+    return { t: t - ab, m, gut, grund, sturz: A.meldung.sturz }; };
+  const F = D.flatMap((sw, i) => [lauf(sw, i + 1, 'turn'), lauf(sw, i + 1, 'raus')]), sauber = F.filter((f) => !f.sturz).length, g = {}; for (const f of F) g[f.grund] = (g[f.grund] ?? 0) + 1;
+  check('Auf jedem Swell gefahren, hingelegt und wieder draußen, ohne Sprung', F.every((f) => f.gut && f.m < 0.4 && f.t < 200), `zurück in ${Math.min(...F.map((f) => f.t)).toFixed(0)} bis ${Math.max(...F.map((f) => f.t)).toFixed(0)} s, größter Schritt ${Math.max(...F.map((f) => f.m)).toFixed(2)} m`);
+  check('Man kommt auch hier heil heraus', sauber / F.length > 0.4, `${sauber} von ${F.length}: ${Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}x ${k}`).join(', ')}`);
 }
 console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);

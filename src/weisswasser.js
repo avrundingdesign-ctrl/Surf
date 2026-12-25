@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { TYPES, TYPE, lipX, clamp } from './profile.js';
 import { WAVE_GLSL } from './water.js';
 import { SKY_GLSL } from './sky.js';
+import { UFER } from './shorebreak.js';
 import { leseFelder } from './wwformat.js';
 
 // Nur das Nachschlagen der Sektion aus der Wasseroberfläche, für die Bildpunkte
@@ -119,7 +120,7 @@ export function createWhitewater(d, wave, shared, tS) {
       #define DV ${(1 / d.nv).toFixed(6)}
       uniform float uStart; uniform vec3 uLippe[ARTEN]; uniform vec2 uZu[ARTEN]; uniform sampler2D tFoam;
       varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; float nv = 0.;
-      ${WAVE_GLSL}
+      ${WAVE_GLSL}${shared.tUfer ? ' ' + UFER : ''}
       // Punkt der Hülle für Typ k: x, y und die Höhe ohne Vergrößerung
       vec3 huelle(int k, float v, float s, float za){
         vec2 o = ort(k, s, za); vec3 q = zeit(k, o.x); vec4 T = uTyp[k];
@@ -154,7 +155,7 @@ export function createWhitewater(d, wave, shared, tS) {
           vec2 X = vec2(p.x + uXt, za); float fl = nv * smoothstep(.5, .2, h.z); vNn = normalize(mix(vNn, vec3(0., 1., 0.), fl)); p.y = mix(p.y, p.y * .15 + .04 + .10 * smoothstep(.7, 2.2, distance(p.xz, uBoard.xz)), fl); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (chop(X) + (uWb.x > 0. ? windhoehe(X) * uWb.x * .5 : 0.));
           vec2 Y = uBoard.xz + vec2(uXt, uOz); vBr = p.y - uBoard.y - uBoardH.y * dot(p - uBoard, uBoardH) - chop(Y) - (uWb.x > 0. ? windhoehe(Y) * uWb.x : 0.);      // Höhe über dem Brett, das auf demselben Seegang liegt
         }
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+        ${shared.tUfer ? 'float land = ufer(p), flach = mix(1., .06, smoothstep(-11., 1.5, land)); vP.y = p.y = p.y * flach - .4 * smoothstep(-1., 5., land); vY *= flach;' : ''}gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */`
       varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; uniform sampler2D tFein, tNah; uniform float uKante; uniform highp float uXt; uniform vec3 uBoard, uBoardH; uniform vec2 uBrett;

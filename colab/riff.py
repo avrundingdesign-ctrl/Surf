@@ -50,9 +50,10 @@ def gebrochen(H, h, seed, tan, stabil):
     return B > 0.5
 
 
-def rechnen(h, dx, T, H0, K=0.15, stabil=0.4, hmin=0.25, brechen=True, hoch=True, rand=None, mehr=1.0, budget=600, ruhe=0.004, melden=False):
+def rechnen(h, dx, T, H0, K=0.15, stabil=0.4, hmin=0.25, brechen=True, hoch=True, rand=None, mehr=1.0, budget=600, ruhe=0.004, melden=False, welle=None):
     """h: Wassertiefe [nx, ny] (Land negativ), H0: Wellenhöhe am äußeren Rand. Liefert Höhe, Ankunftszeit, Richtung und Bruch.
-    Fertig ist es, wenn sich die Höhe im Wasser drei Perioden lang um weniger als den Anteil ruhe ändert, spätestens nach der 1,5-fachen Laufzeit."""
+    Fertig ist es, wenn sich die Höhe im Wasser drei Perioden lang um weniger als den Anteil ruhe ändert, spätestens nach der 1,5-fachen Laufzeit.
+    welle: am äußeren Rand je Spalte Höhe und Ankunftszeit statt einer geraden Welle überall gleicher Höhe (H0 ist dann nur noch der Maßstab)."""
     t0 = time.time(); h = np.asarray(h, np.float64); land = h <= hmin; h = np.maximum(h, hmin); nx, ny = h.shape; w = 2 * math.pi / T
     k, c, cg = dispersion(h, T); L = 2 * math.pi / k; nb = int(rand or 1.2 * L[0].max() / dx)            # Breite der dämpfenden Ränder
     rein = lambda a: xp.asarray(np.pad(a, ((nb, nb), (0, 0)), mode='edge')); hx, trocken = rein(h), rein(land); n = nx + 2 * nb; i0 = nb   # Ränder kommen außen dazu
@@ -70,13 +71,15 @@ def rechnen(h, dx, T, H0, K=0.15, stabil=0.4, hmin=0.25, brechen=True, hoch=True
         c, cg = tempo(H); a = c * cg; f32 = lambda a: a.astype(ft)
         return (f32(dt / dx * 0.5 * (a[1:] + a[:-1])), f32(dt / dx * 0.5 * (a[:, 1:] + a[:, :-1])), f32(dt / dx * c / cg),
                 f32(xp.exp(-xp.maximum(f, 0.5 * trocken) * dt)) * damp, f32(2 * (H0 / 2) * c[i0] * dt / dx))              # Land schluckt, was ankommt
+    if welle is not None:                                                                                # schräg laufende Teile brauchen weniger Antrieb: mal Kosinus zum Rand
+        wh, wz = [np.asarray(a, np.float64) for a in welle]; quer = np.clip(np.gradient(wz, dx) * c[0], -0.9, 0.9); wa = wh / H0 * np.sqrt(1 - quer ** 2); wc, ws = xp.asarray((wa * np.cos(w * wz)).astype(ft)), xp.asarray((wa * np.sin(w * wz)).astype(ft))
     raender = ((P[:nb], damp[1:nb + 1]), (P[-nb:], damp[-nb:]), (Q[:nb], damp[:nb]), (Q[-nb:], damp[-nb:])); F = felder(H, f); step = 0
     for p in range(perioden):
         re = xp.zeros_like(eta); im = xp.zeros_like(eta); ax, ay, b, fd, src = F
         for q in range(per):
             xp.subtract(eta[1:], eta[:-1], out=d1); d1 *= ax; P -= d1; xp.subtract(eta[:, 1:], eta[:, :-1], out=d2); d2 *= ay; Q -= d2
             d[:-1] = P; d[-1] = 0; d[1:] -= P; d[:, :-1] += Q; d[:, 1:] -= Q; d *= b; eta -= d
-            ph = w * (step + 1) * dt; ramp = min(1.0, ph / (4 * math.pi)); eta[i0] += src * ft(ramp * math.sin(ph)); eta *= fd
+            ph = w * (step + 1) * dt; ramp = min(1.0, ph / (4 * math.pi)); eta[i0] += src * ft(ramp * math.sin(ph)) if welle is None else src * (ft(ramp * math.sin(ph)) * wc - ft(ramp * math.cos(ph)) * ws); eta *= fd
             for e, g in raender: e *= g
             if not GPU and step % 20 == 0:                                                               # winzige Restzahlen bremsen den Prozessor auf ein Drittel
                 for e in (eta, P, Q): e[abs(e) < 1e-18] = 0
@@ -94,6 +97,6 @@ def rechnen(h, dx, T, H0, K=0.15, stabil=0.4, hmin=0.25, brechen=True, hoch=True
         if melden: print(f'\r  Periode {p + 1} von höchstens {perioden}, {(time.time() - t0):.0f} s', end='', flush=True)
         if still >= 3 and p > 6 or time.time() - t0 > budget: break
     if melden: print()
-    s = slice(nb, nb + nx); arg = np.unwrap(np.angle(host(A)[s]), axis=0); arg -= 2 * math.pi * np.round((arg[0] - arg[0, ny // 2]) / (2 * math.pi))
+    s = slice(nb, nb + nx); arg = np.unwrap(np.angle(host(A)[s]), axis=0); arg -= 2 * math.pi * np.round((arg[0] - (arg[0, ny // 2] if welle is None else w * (wz - wz[ny // 2]) + arg[0, ny // 2])) / (2 * math.pi))
     zeit = arg / w; zeit -= zeit[0].mean()
     return dict(H=host(Hn)[s], zeit=zeit, bruch=B[s], h=h, dx=dx, T=T, H0=H0, sekunden=time.time() - t0, fertig=still >= 3 or p + 1 == perioden, perioden=p + 1, neigung=host(sl)[s])

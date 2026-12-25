@@ -2,6 +2,8 @@
 // Gibt es die Schnittstelle nicht (zu Hause, ohne Netz), ist `da` falsch und das Spiel läuft wie immer.
 // Die Punkte rechnet der Server aus den Manövern selbst nach, siehe fahrt() in wertung.js.
 const WEG = '/api/surf-it/', MERKE = 'szurf.beleg';
+// Diese Spots nimmt der Server an (surf_scores im TRIN-Repo). Ein neuer kommt erst dazu, wenn es dort die Migration gibt. Alle anderen fragen gar nicht erst
+const SPOTS_ONLINE = ['uebung', 'saint-leu', 'pipeline'];
 
 async function frage(pfad, daten) {
   const r = await fetch(WEG + pfad, daten === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten) });
@@ -12,7 +14,8 @@ async function frage(pfad, daten) {
 export class Online {
   constructor(lager) { this.lager = lager; this.da = false; this.stand = null; this.marke = null; }
   // Liste einer Welle holen: { liste, surfer, ich }. ich fehlt bei Gästen
-  async lies(spot) { try { const s = await frage(`bestenliste?spot=${spot}`); if (!Array.isArray(s.liste)) return null; this.da = true; return (this.stand = s); } catch { return null; } }
+  async lies(spot) { if (!this.kennt(spot)) return null; try { const s = await frage(`bestenliste?spot=${spot}`); if (!Array.isArray(s.liste)) return null; this.da = true; return (this.stand = s); } catch { return null; } }
+  kennt(spot) { return SPOTS_ONLINE.includes(spot); }
   get angemeldet() { return !!this.stand?.ich; }
 
   // Beim Aufstehen: Der Server merkt sich, wann es losging

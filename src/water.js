@@ -4,6 +4,7 @@ import { WAVE, SEC_N, SEC_Z, KANAL, KANAL_BREIT } from './wave.js';
 import { SKY_GLSL } from './sky.js';
 import { smooth } from './profile.js';
 import { WIND_GLSL } from './wind.js';
+import { UFER } from './shorebreak.js';
 
 // Kleine Wellen auf dem Wasser, identisch in JS und GLSL: Höhe, Wellenzahl in x und z, Phase. Sie laufen mit dem Tempo echter Wasserwellen zum Strand.
 // CH liegt überall, DU ist die längere Dünung und kommt nur dazu, solange man im Wasser liegt (see = 0..1)
@@ -107,12 +108,14 @@ export function createWater(profile, shared, step = 2) {
     ...shared, tA: { value: mk(A) }, tB: { value: mk(B) }, uTab: { value: new THREE.Vector4(nu, ns, sMin, ds) },
     uGridZ: { value: 0 }, uVor: { value: 0 }, uRand: { value: 0 }, uRest: { value: 0 }, uLoch: { value: new THREE.Vector3() }, tS: { value: null }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) },
   };
+  // Beachbreak: Hinter der Wasserlinie steht kein Wasser mehr über dem Sand, die Welle läuft dort aus. Nur Aussehen, so nah kommt keiner heran
+  const am = shared.tUfer ? 'vP.y = p.y -= max(p.y, 0.) * smoothstep(-2., 4., ufer(p)); ' : '';
   const mat = new THREE.ShaderMaterial({ ...MARKE,
     uniforms, side: THREE.DoubleSide, defines: { ...riese },
     vertexShader: /* glsl */`
       uniform float uGridZ; uniform vec3 uCrest; varying float vK;
       varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec3 vM; varying float vH, vF, vW, vWs; varying highp float vU;      // vM: Muster auf der Wand (x), festes Muster (z), Platz am Riff (y). vW mischt
-      ${WAVE_GLSL}
+      ${WAVE_GLSL}${am ? ' ' + UFER : ''}
       #ifdef FLECK
       // Feines Netz rund ums Brett: Spalten liegen zwischen den Punkten der Tabelle
       uniform highp float uSp[${NAH}];
@@ -121,7 +124,7 @@ export function createWater(profile, shared, step = 2) {
         int k = int(position.x + .5); float u = uSp[k], z = uBoard.z + position.z * uNah, e = .16; vec4 a, b, t1, t2; float s, s2;
         vec3 p = fein(u, z, a, b, s), u0 = fein(uSp[min(k + 1, ${NAH - 1})], z, t1, t2, s2), u1 = fein(uSp[max(k - 1, 0)], z, t1, t2, s2), z0 = fein(u, z - e, t1, t2, s2), z1 = fein(u, z + e, t1, t2, s2);      // die Spalten laufen zum Strand, u läuft zum Meer: u1 ist die Spalte davor
         vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0)); vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uXt, z + uOz, a.x + uXt); vW = ruecken(a.x, b.y); vH = a.y; vF = form(a.x, z); vWs = windform(a, b, z, s); vK = 0.; vU = u;
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+        ${am}gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }
       #else
       void main(){
@@ -137,7 +140,7 @@ export function createWater(profile, shared, step = 2) {
         #ifdef GROSS
         if (i == n - 1) { p.x -= 40000.; vP.x -= 40000.; vM.xz -= 40000.; }                     // die letzte Spalte liegt hinter dem Horizont
         #endif
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+        ${am}gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
         #ifdef GROSS
         gl_Position.z = min(gl_Position.z, gl_Position.w * (.9996 + .00039 * clamp((log2(max(gl_Position.w, 64.)) - 6.) / 9., 0., 1.)));      // gestaffelt wie die Berge in land.js
         #endif
