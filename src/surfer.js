@@ -30,7 +30,7 @@ export const TUNE = {
   neben: 0.5, daneben: 1.5, // [m] so weit neben dem Board darf die Fläche liegen, ohne dass noch einmal gesucht wird, und so weit gleitet das Board beim Aufsetzen höchstens hin. Liegt das Wasser weiter weg, ist es ein Sturz
   // Closeout [Gefühl]: s, in dem ein Turn oben als Schlag auf die fallende Lippe zählt, m, sein Mindestdruck, m/s², und so lange nach dem Kippen zählt der Druck noch, s. Wer erst ab dem dritten Wert herunterkommt, war zu spät. So lange kommt man danach mit der Lippe herunter, dann ist die Welle fertig, s
   schlag: [-5, 0.8, 3.5], schlagDruck: 8, schlagT: 0.4, nachSchlag: 1.3,
-  lippe: [-7, 0.8], lippeH: 0.72, lippeT: 0.30, lippeE: 0.55, lippeDruck: 0.75, lippeBein: 1.16,     // so weit vor dem Einschlag, m, und ab dieser Höhe geht es oben auf die Lippe, so lange dauert der Bogen um ihre Spitze, s, so weit dahinter liegt das Board, m, und so viel vom Druck eines Turns an der Wand trägt die Lippe. Dort steht er tiefer, Augenhöhe in m
+  lippe: [-7, 0.8], lippeH: 0.62, lippeT: 0.30, lippeE: 0.55, lippeDruck: 0.75, lippeBein: 1.16,     // so weit vor dem Einschlag, m, und ab dieser Höhe geht es oben auf die Lippe, so lange dauert der Bogen um ihre Spitze, s, so weit dahinter liegt das Board, m, und so viel vom Druck eines Turns an der Wand trägt die Lippe. Dort steht er tiefer, Augenhöhe in m
   vorn: [3.8, 8.5], nase: 0.3,     // vorn raus: Fällt die Lippe, ist man so weit vor dem Kamm, m, und die Nase zeigt so weit zum Strand. Sie schlägt 2,7 m davor ein, dazu kommt ein halbes Brett. Ab dem zweiten Wert ist man auch vorher schon draußen
   stand: 1.42, crouch: 0.84, // Augenhöhe über dem Board, m
 };
