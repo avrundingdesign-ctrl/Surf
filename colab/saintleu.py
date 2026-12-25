@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from riff import rechnen, GPU
 from spots import DATEN, SPOT
 
+KERNE = int(os.environ.get('KERNE', 6))                      # so viele Fälle gleichzeitig
 ECKE, FENSTER = SPOT['ecke'], SPOT['fenster']
 VOR, NACH, SEITE, TIEF = [SPOT[k] for k in ('vor', 'nach', 'seite', 'tief')]; ZWEI = 'innen' in SPOT; WEIT = (VOR, NACH, SEITE)
 if ZWEI: VOR, NACH, SEITE = SPOT['innen']                     # ab hier gilt der feine Lauf, WEIT ist das große Gebiet
@@ -104,7 +105,7 @@ if __name__ == '__main__' and '__file__' in globals():
     faelle = [(v[i], int(v[i + 1]), int(v[i + 2]), v[i + 3]) for i in range(0, len(v), 4)] or FAELLE
     if ZWEI:                                                  # erst alles draußen, jede glatte Welle einmal
         l = sorted({(a, b) for f in faelle for a, b, _ in mischung(f[1], f[2])}); l = [a for a in l if not os.path.exists(os.path.join(DATEN, 'aussen', 'T%.2f_R%d.npz' % a))]
-        with ProcessPoolExecutor(1 if GPU else min(6, max(1, len(l)))) as ex:
+        with ProcessPoolExecutor(1 if GPU else min(KERNE, max(1, len(l)))) as ex:
             for n, a in enumerate(as_completed([ex.submit(weit, *a) for a in l]), 1): print(f'draußen {n}/{len(l)} nach {(time.time() - t) / 60:.1f} min: {a.result()}', flush=True)
-    with ProcessPoolExecutor(1 if GPU else min(6, len(faelle))) as ex:
+    with ProcessPoolExecutor(1 if GPU else min(KERNE, len(faelle))) as ex:
         for n, a in enumerate(as_completed([ex.submit(lauf, f, ziel, SPOT['fein']) for f in faelle]), 1): print(f'{n}/{len(faelle)} nach {(time.time() - t) / 60:.1f} min: {a.result()}', flush=True)
