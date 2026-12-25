@@ -71,14 +71,14 @@ export class Naesse {
       d.v += (ziel - d.v) * (1 - Math.exp(-dt / 0.12)); const s = d.v * dt, q = 0.35 * Math.sin(d.y * 19 + d.samen) + 0.2 * Math.sin(d.y * 47 + d.samen * 2); d.x += (unten[0] - unten[1] * q) * s; d.y += (unten[1] + unten[0] * q) * s;
       // Unterwegs lässt er eine nasse Spur und kleine Perlen zurück und wird dabei kleiner
       if (s > 0) { d.weg += s; const l = d.spur[0]; if (!l || Math.hypot(l[0] - d.x, l[1] - d.y) > 0.4 * d.r) { d.spur.unshift([d.x, d.y, d.r, 0]); if (d.spur.length > 7) d.spur.pop(); }
-        if (d.weg > d.naechste) { d.weg = 0; d.naechste = 0.04 + 0.07 * this.z(); const r = d.r * (0.12 + 0.13 * this.z()); if (this.neuer(d.x - unten[0] * d.r * 1.9 + (this.z() - 0.5) * 0.5 * d.r, d.y - unten[1] * d.r * 1.9, r, 0.5 + 1.1 * this.z(), 0.5)) d.soll = Math.cbrt(Math.max(1e-9, d.soll ** 3 - 6 * r ** 3)); } }
+        if (d.weg > d.naechste) { d.weg = 0; d.naechste = 0.04 + 0.07 * this.z(); const r = d.r * (0.12 + 0.13 * this.z()); if (this.neuer(d.x - unten[0] * d.r * 1.9 + (this.z() - 0.5) * 0.5 * d.r, d.y - unten[1] * d.r * 1.9, r, Math.min(0.5 + 1.1 * this.z(), Math.max(0.15, d.leben + d.schwund - d.t - 0.5)), 0.5)) d.soll = Math.cbrt(Math.max(1e-9, d.soll ** 3 - 6 * r ** 3)); } }
       for (const p of d.spur) p[3] += dt; while (d.spur.length && d.spur.at(-1)[3] > 0.9) d.spur.pop();
       if (d.t > d.leben + d.schwund || d.y < -1.6 * d.r || d.y > 1 + 2 * d.r || Math.abs(d.x) > this.a / 2 + 2 * d.r) T.splice(i, 1);
     }
     // Berühren sich zwei, zieht der größere den kleineren zu sich und nimmt ihn auf
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
       let a = T[i], b = T[j]; if (a.wartet || b.wartet) continue; const w = Math.hypot(a.x - b.x, a.y - b.y), nah = a.r + b.r; if (w > 0.85 * nah) continue; if (b.soll > a.soll) [a, b] = [b, a];
-      if (w < 0.55 * a.r || w < 1e-4) { a.soll = Math.min(0.085, Math.cbrt(a.soll ** 3 + b.soll ** 3)); a.t = Math.min(a.t, Math.max(a.leben - 0.3, 0.2)); T.splice(T.indexOf(b), 1); this.vereint = (this.vereint ?? 0) + 1; i = -1; break; }
+      if (w < 0.55 * a.r || w < 1e-4) { a.soll = Math.min(0.085, Math.cbrt(a.soll ** 3 + b.soll ** 3)); T.splice(T.indexOf(b), 1); this.vereint = (this.vereint ?? 0) + 1; i = -1; break; }
       const zieh = Math.min(1, dt * 7); b.x += (a.x - b.x) * zieh; b.y += (a.y - b.y) * zieh;
     }
   }
