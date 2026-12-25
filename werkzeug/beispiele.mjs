@@ -3,7 +3,7 @@
 //   node werkzeug/beispiele.mjs schreiben   schreibt tests/surf-it-beispiele.json, dieselbe Datei gehört auch ins TRIN-Repo
 import { spawn } from 'node:child_process'; import { readFileSync, writeFileSync } from 'node:fs';
 import { Wave } from '../src/wave.js'; import { buildProfile, hoeher, leseFormen, massstab, RIESIG, tempoZu, TYPES, WAVE } from '../src/profile.js'; import { Surfer } from '../src/surfer.js'; import { Ablauf } from '../src/ablauf.js'; import { Autopilot } from '../src/autopilot.js';
-import { STUFEN, STUFEN_IDS } from '../src/stufen.js'; import { BOARDS } from '../src/boards.js'; import { SPOTS, baueSpot } from '../src/spot.js'; import { BONUS, Wertung, fahrt, noteVon, punkteVon } from '../src/wertung.js';
+import { STUFEN, STUFEN_IDS } from '../src/stufen.js'; import { BOARDS } from '../src/boards.js'; import { SPOTS, baueSpot, verlege } from '../src/spot.js'; import { BONUS, Wertung, fahrt, noteVon, punkteVon } from '../src/wertung.js';
 const DT = 1 / 240, ICH = new URL(import.meta.url).pathname, lies = (n) => readFileSync(new URL('../public/' + n, import.meta.url)), puffer = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 const FAHRER = [{}, { air: false }, { cutback: false }, { tube: false }, { lo: 0.3, hi: 0.82 }], BRETTER = Object.keys(BOARDS);
 
@@ -16,7 +16,7 @@ if (process.argv[2] === 'teil') {
   const [spot, riesig] = [process.argv[3], process.argv[4] === '1'], raus = [];
   for (const stufe of STUFEN_IDS) {
     if (spot === 'uebung') { const T = riesig ? TYPES.map((T) => hoeher(T)) : TYPES; WAVE.c = riesig ? tempoZu(T.reduce((a, t) => a + t.H, 0) / T.length) : 8; const w = new Wave(buildProfile({ typen: T, L: riesig ? massstab() : 1 })); for (let seed = 1; seed <= 30; seed++) raus.push(eine(w, stufe, seed, { spot, riesig })); }
-    else { const D = JSON.parse(lies(SPOTS[spot].datei + '.json')), formen = leseFormen(puffer(lies(SPOTS[spot].datei + '-formen.bin'))); for (let k = 0; k < 15; k++) { const w = baueSpot(D.swells[(k * 7) % D.swells.length], { formen, passung: SPOTS[spot].passung, plus: riesig ? RIESIG : 0 }); for (const q of [0, 1]) raus.push(eine(w, stufe, k * 2 + q + 1, { spot, riesig })); } }
+    else { const D = verlege(JSON.parse(lies(SPOTS[spot].datei + '.json')), SPOTS[spot]), formen = leseFormen(puffer(lies(SPOTS[spot].datei + '-formen.bin'))); for (let k = 0; k < 15; k++) { const w = baueSpot(D.swells[(k * 7) % D.swells.length], { formen, passung: SPOTS[spot].passung, plus: riesig ? RIESIG : 0 }); for (const q of [0, 1]) raus.push(eine(w, stufe, k * 2 + q + 1, { spot, riesig })); } }
   }
   process.stdout.write(JSON.stringify(raus.filter(Boolean))); process.exit(0);
 }

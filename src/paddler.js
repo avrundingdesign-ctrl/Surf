@@ -17,7 +17,7 @@ export const PADDEL = {
   luft: 2.6,             // so lange bleibt man höchstens unten, s
   mitreissen: 0.85,      // Anteil des Wellentempos, mit dem der Schaum einen nimmt
   los: 2.3,              // so schnell lässt er wieder los, s
-  rinne: 0.6,            // so schnell zieht am Beachbreak die Strömung in der Rinne neben der Bank hinaus, m/s. Geschätzt
+  rinne: 1.0,            // so schnell zieht am Beachbreak die Strömung in der Rinne neben der Bank hinaus, m/s. Geschätzt
   drift: 0.015,          // Anteil des Windes, mit dem man abtreibt
   kabbel: 0.30,          // Anteil ihres Tempos, mit dem eine brechende Kabbelwelle einen zurückwirft
 };

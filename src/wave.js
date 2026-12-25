@@ -42,17 +42,21 @@ export class Wave {
   // --- Closeout: dieselbe Welle, nur bricht ihr letztes Stück vor dem Kanal auf ganzer Länge fast gleichzeitig ---
   // Alle Wellen eines Sets sind diese eine Wave. Darum liegen beide Fassungen fertig da, und jede Welle nimmt die eine oder die andere.
   // Gilt auch für echte Spots: Gebraucht wird nur die fertige Tabelle und eine Sektion vom Typ „zu" (sonst die letzte)
+  // frueh: { laenge, k, teil } eine zweite Fassung, die schon mitten in der Welle zumacht (Beachbreak)
   baueCloseout(wahl) {
     this.closeout = wahl; this.zuAb = -Infinity; if (!wahl || !Number.isFinite(this.ende)) return;
-    const { laenge = 45, k = 0.08 } = wahl, basis = { S: this.S, K: this.K, A: this.A, B: this.B, M: this.M, sec: this.sec }, ende = this.ende, rand = 12, art = this.typen.findIndex((T) => T.id === 'zu');
-    let ab = ende + laenge * this.Z; const drin = basis.sec.find((c) => c.z >= ab && c.end < ab), typ = art < 0 ? drin.type : art; if (drin.z - ab < rand) ab = drin.z; else if (ab - drin.end < rand && drin.end > ende) ab = drin.end;      // nie zwei Übergänge ineinander
+    const basis = { S: this.S, K: this.K, A: this.A, B: this.B, M: this.M, sec: this.sec }, ende = this.ende, rand = 12, art = this.typen.findIndex((T) => T.id === 'zu');
+    const bahn = ({ laenge = 45, k = 0.08 }, spaet = null) => {
+    let ab = ende + laenge * this.Z; const drin = basis.sec.find((c) => c.z >= ab && c.end < ab), typ = art < 0 ? drin.type : art; if (spaet !== null && drin.z - drin.end > 2 * rand && (drin.z - ab < rand || drin.end - rand < spaet)) ab = clamp(ab, drin.end + rand, drin.z - rand);      // die frühe Fassung: nicht gleich nach dem Start und nie an derselben Grenze wie die späte
+    else if (drin.z - ab < rand) ab = drin.z; else if (ab - drin.end < rand && drin.end > ende) ab = drin.end;      // nie zwei Übergänge ineinander
     const davor = basis.sec.filter((c) => c.z > ab), kanal = basis.sec.find((c) => c.z <= ende), sec = [...davor.slice(0, -1), { ...davor.at(-1), end: ab }, { type: typ, z: ab, end: ende, k, closeout: true }, kanal];
-    this.zuAb = ab; this.zuMass = { k, vor: davor.at(-1).type, typ, danach: kanal.type }; this.bahnen = [basis, { S: [], K: [], A: [], B: [], M: [], sec }]; this.schliesse();
+    return { S: [], K: [], A: [], B: [], M: [], sec, zuAb: ab, zuMass: { k, vor: davor.at(-1).type, typ, danach: kanal.type } }; };
+    const zu = [bahn(wahl)]; if (wahl.frueh) zu.push(bahn(wahl.frueh, zu[0].zuAb)); this.zuAb = basis.zuAb = zu[0].zuAb; this.zuMass = basis.zuMass = zu[0].zuMass; this.bahnen = [basis, ...zu]; this.schliesse();
   }
   // führt die Tabelle mit dem Closeout so weit fort, wie die andere reicht
   schliesse() {
-    const [a, b] = this.bahnen, { k, vor, typ, danach } = this.zuMass, ab = this.zuAb, ende = this.ende;
-    for (let i = b.S.length; i < a.S.length; i++) {
+    const [a, ...zu] = this.bahnen, ende = this.ende;
+    for (const b of zu) for (let { k, vor, typ, danach } = b.zuMass, ab = b.zuAb, i = b.S.length; i < a.S.length; i++) {
       const z = Z0 - i * STEP, rein = smooth(6, -6, z - ab), raus = smooth(6, -6, z - ende);
       if (z > ab + 6 || z < ende - 6) { b.A.push(a.A[i]); b.B.push(a.B[i]); b.M.push(a.M[i]); } else if (z > ende + 6) { b.A.push(vor); b.B.push(typ); b.M.push(rein); } else { b.A.push(typ); b.B.push(danach); b.M.push(raus); }
       b.K.push(lerp(a.K[i], k * (1 + 0.45 * Math.cos(z * 0.23) + 0.3 * Math.cos(z * 0.61 + 2)), rein * (1 - raus)));      // nie ganz glatt, aber immer nach vorn
@@ -60,7 +64,8 @@ export class Wave {
     }
   }
   // zu: macht diese Welle zu? Danach meinen S, sec und alles, was darauf rechnet, ihre Fassung
-  waehle(zu) { this.zu = !!zu && !!this.bahnen; if (this.bahnen) Object.assign(this, this.bahnen[+this.zu]); }
+  // zu: false, true für die späte oder 2 für die frühe Fassung
+  waehle(zu) { this.zu = !!zu && !!this.bahnen && (zu > 1 && this.bahnen.length > 2 ? 2 : true); if (this.bahnen) Object.assign(this, this.bahnen[+this.zu]); }
   // Steht man vor oder in dem Stück, das auf einmal bricht?
   machtZu(z) { return this.zu && z < this.zuAb + 3 && z > this.ende - 12; }
 
@@ -103,7 +108,7 @@ export class Wave {
   // Dasselbe für eine Welle, die zumacht oder nicht, ohne den Kanal
   sVon(z, zu) {
     if (Z0 - (this.S.length - 4) * STEP > z) this.extend(z - 200);
-    const { S, K } = this.bahnen ? this.bahnen[zu ? 1 : 0] : this, g = clamp((Z0 - z) / STEP, 0, S.length - 2), i = Math.floor(g), t = g - i;
+    const { S, K } = this.bahnen ? this.bahnen[+zu || 0] : this, g = clamp((Z0 - z) / STEP, 0, S.length - 2), i = Math.floor(g), t = g - i;
     return S[i] - STEP * (t * K[i] + 0.5 * t * t * (K[i + 1] - K[i])) + this.prog;
   }
   mixAt(z) {
@@ -246,7 +251,7 @@ export class Wave {
 
   // Sektionsdaten für den Shader, relativ zum Ursprung oz
   fill(oz, out, zu = this.zu) {
-    this.sAt(oz - SEC_N * STEP); const { S, A, B, M } = this.bahnen ? this.bahnen[zu ? 1 : 0] : this;
+    this.sAt(oz - SEC_N * STEP); const { S, A, B, M } = this.bahnen ? this.bahnen[+zu || 0] : this;
     for (let i = 0; i < SEC_N; i++) {
       const j = clamp((Z0 - (oz + SEC_Z - i * STEP)) / STEP, 0, S.length - 1), n = Math.round(j), o = i * 4;
       out[o] = S[n] + (j < 0 ? -j * STEP : 0); out[o + 1] = A[n]; out[o + 2] = B[n]; out[o + 3] = M[n];

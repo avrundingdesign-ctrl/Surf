@@ -26,7 +26,8 @@ export class Lineup {
   // warte: Sekunden, bis die erste Welle am Anfang des Riffs bricht
   reset({ seed = 1, warte = 14 } = {}) {
     let a = (seed * 48271 + 11) % 2147483647; this.rand = () => (a = (a * 16807) % 2147483647) / 2147483647; this.rand();
-    const w = this.wave, sw = w.swell; this.periode = sw?.periode ?? PLAN.periode * w.Z; this.laenge = -w.ende; this.raffung = clamp((this.laenge / 60) ** 2, 2, PLAN.raffung) * w.L;                      // die große Welle bricht weiter draußen und kommt schneller, ohne mehr Raffung käme man kaum zurück
+    const w = this.wave, sw = w.swell; this.periode = sw?.periode ?? PLAN.periode * w.Z; this.laenge = -w.ende; this.raffung = clamp((this.laenge / 60) ** 2, 2, PLAN.raffung) * (sw?.dehn ?? 1) * w.L;
+    // Die große Welle bricht weiter draußen und kommt schneller, ohne mehr Raffung käme man kaum zurück. Und was wir an einer Welle strecken (verlege in spot.js), muss man nicht länger zurückpaddeln
     this.zufall = rng(seed * 31 + 7);
     this.krumm = (sw ? biegung(sw.ort) : PLAN.biegung * Math.PI / 180) / this.laenge;                                     // rad je Meter Riff
     this.wellen = []; this.naechste = w.time + warte; this.bezug = null; this.planen(); this.nimm(this.wellen[0]);
@@ -38,12 +39,14 @@ export class Lineup {
     const r = this.rand, t = this.wave.time;
     while (this.naechste < t + 100 || this.wellen.length < 3) {
       const n = 3 + Math.floor(r() * 3), breit = Math.floor(r() * n);
-      for (let i = 0; i < n; i++) { this.wellen.push({ t0: this.naechste, off: i === breit ? 5 + 4 * r() : 2 * r() - 1, nr: i + 1, von: n, zu: this.zufall() < (this.wave.closeout?.anteil ?? 0) }); this.naechste += this.periode * (0.92 + 0.16 * r()); }
+      for (let i = 0; i < n; i++) { this.wellen.push({ t0: this.naechste, off: i === breit ? 5 + 4 * r() : 2 * r() - 1, nr: i + 1, von: n, zu: this.machtZu(this.zufall(), this.wave.closeout) }); this.naechste += this.periode * (0.92 + 0.16 * r()); }
       this.naechste += PLAN.pause * (0.8 + 0.4 * r());
     }
     while (this.wellen.length > 1 && this.wellen[0] !== this.bezug && this.wellen[0].t0 < t - 120) this.wellen.shift();
   }
 
+  // q: eine Zufallszahl. false: läuft aus, true: macht am Ende zu, 2: schon mitten in der Welle (nur Spots mit closeout.frueh)
+  machtZu(q, c) { return q < (c?.anteil ?? 0) && (!c.frueh || q >= c.anteil * c.frueh.teil || 2); }
   nimm(welle) { const w = this.wave; this.bezug = welle; w.waehle(welle.zu); w.prog = WAVE.peel * (w.time - welle.t0) + welle.off; w.zBreak = w.zAt(0); }
 
   // So weit liegt der Kamm einer Welle hinter dem der Bezugswelle, m (positiv: noch weiter draußen)

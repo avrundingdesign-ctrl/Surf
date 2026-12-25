@@ -29,9 +29,9 @@ export const SPOTS = {
   // bilder: Pflanzen und Häuser für kueste.js, blocks: Wohnblocks mit mehr als drei Stockwerken und flachem Dach. rinne: hinaus geht es durch die Rinne neben der Bank, einen Kanal gibt es nicht.
   // closeout: Anteile von uns gesetzt, siehe closeoutFuer. bank: weiter hinaus und länger als gemessen, siehe verlege
   hossegor: {
-    name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.42 }, bank: { frei: 100, lang: 70, hoch: 0.85 },
+    name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.36, frueh: 0.45 }, bank: { frei: 100, lang: 70, tempo: [4.5, 6.5], hoch: 0.85 },
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 270: 'West', 285: 'Westnordwest', 300: 'Nordwest' }, stand: { '-0.9': 'Ebbe', 0: 'mittel', 0.9: 'Flut' } },
-    fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: wo und wie die Welle bricht. Angepasst: die Form der Lippe und wie oft es am Ende zumacht. Geschätzt: Pflanzen, Fassaden, Farben.',
+    fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: wie die Welle bricht. Angepasst: Die Bank liegt weiter draußen, die Wellen sind länger, dazu die Form der Lippe und die Closeouts. Geschätzt: Pflanzen, Fassaden, Farben.',
   },
   'saint-leu': {
     name: 'Saint-Leu, La Réunion', datei: 'saint-leu', passung: PASSUNG, vorgabe: { hoehe: 1.8, periode: 16, richtung: 215, stand: 0.1 }, weg: 'vom Riffknick bis in den Pass',
@@ -110,9 +110,9 @@ function mitForm(T, t, swell, formen, passung, wind) {
 
 // Beachbreak (Wunsch des Nutzers): Die Wellen sollen nicht ruhig enden, sondern oft im Closeout. Angepasst, nicht gerechnet: Kommt der Linken in der Rechnung am Ende
 // der Bruch der nächsten Bank entgegen (schluss in hossegor.json), macht sie öfter zu, als wenn sie in die Rinne ausläuft. Über alle Swells gut jede zweite Welle, auf „leicht“ etwa jede dritte.
-// Der Closeout nimmt das letzte Stück der gerechneten Linken, verlängert wird sie nicht. anteil: feste Vorgabe aus der Adresse
+// Der Closeout nimmt das letzte Stück der Linken. Fast jeder zweite kommt früher, dann macht schon ab der Mitte alles auf einmal zu, auf „leicht“ seltener. anteil: feste Vorgabe aus der Adresse
 export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = null) {
-  return c ? { anteil: anteil ?? (swell.schluss === 'rinne' ? c.rinne : c.zu) * (leicht ? c.leicht : 1), laenge: clamp(swell.laenge * c.teil, 12, 50), k: 0.08 } : null;
+  return c ? { anteil: anteil ?? (swell.schluss === 'rinne' ? c.rinne : c.zu) * (leicht ? c.leicht : 1), laenge: clamp(swell.laenge * c.teil, 12, 40), k: 0.08, frueh: { laenge: clamp(swell.laenge * 0.6, 30, 60), k: 0.05, teil: c.frueh * (leicht ? c.leicht : 1) } } : null;
 }
 
 // Alle Sektionstypen dieses Swells, dazu die auslaufende Schulter im Pass
@@ -135,12 +135,13 @@ export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.f
 
 // Die Bank liegt weiter draußen (Wunsch des Nutzers, 25.12.2026: „Closeouts geschehen meistens auf dem Meer“, man soll nicht am Ende jeder Welle auf dem Strand landen).
 // Angepasst: Im September 2020 brachen die meisten Linken 10 bis 60 m vor dem Sand und waren 25 bis 50 m lang. Hier endet jede mindestens `frei` Meter davor, ist lang + die halbe
-// gerechnete Länge lang und behält bis zum Ende mindestens den Anteil `hoch` ihrer größten Höhe, weil sie nicht mehr ins Flache läuft. Form, Richtung und Tempo des Bruchs bleiben gerechnet
+// gerechnete Länge lang und behält bis zum Ende mindestens den Anteil `hoch` ihrer größten Höhe, weil sie nicht mehr ins Flache läuft. `tempo`: So schnell läuft der Bruch im Mittel, in m/s,
+// langsamer wäre es zäh, schneller käme man auf der längeren Strecke nicht mit. Form der Lippe, Richtung und Reihenfolge der Sektionen bleiben gerechnet
 export function verlege(daten, { bank } = {}) {
   if (!bank) return daten;
   return { ...daten, swells: daten.swells.map((s) => {
-    const laenge = 2 * Math.round((bank.lang + s.laenge / 2) / 2), dehn = laenge / s.laenge, [e, n] = s.ort.at(-1), sand = s.strand.at(-1), raus = Math.max(0, bank.frei - sand), H = bank.hoch * Math.max(...s.teile.map((t) => t.H));
-    return { ...s, laenge, dehn, gemessen: s.ort, dauer: s.dauer * dehn, ort: s.ort.map(([x, y]) => [e + (x - e) * dehn - raus, n + (y - n) * dehn]), strand: s.strand.map((d) => sand + (d - sand) * dehn + raus), teile: s.teile.map((t) => ({ ...t, von: t.von * dehn, bis: t.bis * dehn, H: Math.max(t.H, H) })) };
+    const laenge = 2 * Math.round((bank.lang + s.laenge / 2) / 2), dehn = laenge / s.laenge, dauer = laenge / clamp(s.laenge / s.dauer, ...bank.tempo), quer = dauer / s.dauer, [e, n] = s.ort.at(-1), sand = s.strand.at(-1), raus = Math.max(0, bank.frei - sand), H = bank.hoch * Math.max(...s.teile.map((t) => t.H));
+    return { ...s, laenge, dehn, gemessen: s.ort, dauer, k: s.k.map((k) => (k * quer) / dehn), ort: s.ort.map(([x, y]) => [e + (x - e) * quer - raus, n + (y - n) * dehn]), strand: s.strand.map((d) => sand + (d - sand) * quer + raus), teile: s.teile.map((t) => ({ ...t, von: t.von * dehn, bis: t.bis * dehn, H: Math.max(t.H, H) })) };
   }) };
 }
 
