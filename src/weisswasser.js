@@ -127,7 +127,7 @@ export function createWhitewater(d, wave, shared, tS) {
         if (nv > 0.){      // nah: runde Ballen mit Furchen dazwischen statt spitzer Grate, und nichts, was feiner ist als das Netz
           float e = .22 / (uKreis[k].w * T.z), w = tw(k, q.x), dn = d * .34 + .33 * (texture(tD, vec3(v, o.y + e, w)).r + texture(tD, vec3(v, o.y - e, w)).r);
           float n1 = textureLod(tFoam, b / 6.1, 4.).a - .49, n2 = textureLod(tFoam, b.yx / 2.7 + .3, 4.5).a - .49;
-          D = mix(D, dn * uD.x - uD.y + .04, nv); knub = mix(knub, sqrt(n1 * n1 + .0012) * 1.9 - .16 + n2 * .9, nv);
+          D = mix(D, dn * uD.x - uD.y + .04, nv); knub = mix(knub, (sqrt(n1 * n1 + .0012) * 1.9 - .16 + n2 * .9) * smoothstep(.15, .7, c.y + sin(c.z) * D), nv);      // nur in der Walze: im flachen Schaum heben und senken sie ihn sichtbar
         }
         D += knub * smoothstep(.1, .8, o.x) * smoothstep(0., .08, v) * smoothstep(1., .9, v);
         vec2 p = c.xy + vec2(cos(c.z), sin(c.z)) * D; return vec3(T.x + (p.x - T.y) * T.z, p.y * T.z, p.y);
@@ -144,9 +144,9 @@ export function createWhitewater(d, wave, shared, tS) {
         vP = p; vV = position.x; vY = h.z; vZ = za; vNn = vec3(0.); vBr = 1.;
         if (nv > 0.){
           vec3 a = stelle(position.x + DV, z) - stelle(position.x - DV, z), b = stelle(position.x, z + .16) - stelle(position.x, z - .16); vNn = normalize(cross(vec3(a.xy, 0.), vec3(b.xy, .32)) + 1e-6);
-          // Der flache Schaum liegt als Teppich auf dem Wasser und schwappt mit ihm, statt zu knittern
-          vec2 X = vec2(p.x + uXt, za); float fl = nv * smoothstep(.5, .2, h.z); vNn = normalize(mix(vNn, vec3(0., 1., 0.), fl)); p.y = mix(p.y, p.y * .35 + .02 + .10 * smoothstep(.7, 2.2, distance(p.xz, uBoard.xz)), fl); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (chop(X) + (uWb.x > 0. ? windhoehe(X) * uWb.x * .5 : 0.));
-          vec2 Y = uBoard.xz + vec2(uXt, uOz); vBr = p.y - uBoard.y - uBoardH.y * dot(p - uBoard, uBoardH) - chop(Y) - (uWb.x > 0. ? windhoehe(Y) * uWb.x : 0.);      // Höhe über dem Brett, das auf demselben Seegang liegt      // dick genug für das Brodeln darunter, am Brett dünn
+          // Der flache Schaum liegt als Teppich auf dem Wasser und schwappt mit ihm, statt zu knittern: dick genug für das Brodeln darunter, am Brett dünn
+          vec2 X = vec2(p.x + uXt, za); float fl = nv * smoothstep(.5, .2, h.z); vNn = normalize(mix(vNn, vec3(0., 1., 0.), fl)); p.y = mix(p.y, p.y * .15 + .04 + .10 * smoothstep(.7, 2.2, distance(p.xz, uBoard.xz)), fl); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (chop(X) + (uWb.x > 0. ? windhoehe(X) * uWb.x * .5 : 0.));
+          vec2 Y = uBoard.xz + vec2(uXt, uOz); vBr = p.y - uBoard.y - uBoardH.y * dot(p - uBoard, uBoardH) - chop(Y) - (uWb.x > 0. ? windhoehe(Y) * uWb.x : 0.);      // Höhe über dem Brett, das auf demselben Seegang liegt
         }
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
