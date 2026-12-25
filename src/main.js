@@ -61,7 +61,7 @@ const shared = {
 };
 const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
-const land = spot && createLand(spot.land, shared, spot.ort); if (land) scene.add(land);
+const land = spot && createLand(spot.land, shared, spot.ort); if (land) { await land.userData.bereit; scene.add(land); }
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
 const rig = new Rig(camera, board); rig.maus = input.maus;
 // Der Körper des Surfers. ?figur=aus lässt ihn weg, ohne die Datei läuft das Spiel wie früher
