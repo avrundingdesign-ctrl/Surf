@@ -1,3 +1,5 @@
+> Der Abschnitt zur Küste ist überholt: Seit 25.12.2026 ist sie nach dem Küsten-Ablauf gebaut, die Schritte stehen oben in `colab/kueste_nazare.py`.
+
 # Bauplan Nazaré (Praia do Norte)
 
 Teil A, Stand 25.12.2026. Es ist nichts heruntergeladen, kein Konto angelegt und am Spiel nichts geändert. Teil B (Boden und Küste) wartet auf die Freigabe der Downloads, Teil C (Welle im Spiel) auf die Closeouts in `weiter`.

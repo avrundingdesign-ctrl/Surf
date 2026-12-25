@@ -28,21 +28,8 @@ export function grossesTempo(swell, typen) {
 }
 
 // --- Küste ---
-// Jedes Bild kommt unter seinem Namen bei createNazareLand (nazareland.js) an. Ein neues braucht hier nur eine Zeile
-export const BILDER = {
-  fels: 'nazare-fels.webp',
-  fort: 'nazare-fort.webp',
-  boden: 'nazare-boden.webp',
-};
-// hole: Funktion (Dateiname) -> Promise<ArrayBuffer>, aus laden.js. Geladen wird erst, wenn der Spot gewählt ist
-export async function ladeKueste(hole, shared, aniso = 4) {
-  const [THREE, { createNazareLand, leseNazare }, bin, ...roh] = await Promise.all([import('three'), import('./nazareland.js'), hole('nazare-land.bin'), ...Object.values(BILDER).map((d) => hole(d))]);
-  const bilder = Object.fromEntries(await Promise.all(Object.keys(BILDER).map(async (name, i) => {
-    const b = await createImageBitmap(new Blob([roh[i]], { type: 'image/webp' }), { imageOrientation: 'flipY', colorSpaceConversion: 'none' }), t = new THREE.Texture(b);
-    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return [name, t];
-  })));
-  return createNazareLand(leseNazare(bin), bilder, shared);
-}
+// Geladen wird erst, wenn der Spot gewählt ist. Welche Bilder dazugehören, steht in nazareland.js. hole: Funktion (Dateiname) -> Promise<ArrayBuffer>, aus laden.js
+export const ladeKueste = async (hole, shared, aniso = 4) => (await import('./nazareland.js')).ladeNazareLand(hole, shared, aniso);
 
 // Lage der Küste zur Welle, wenn der Surfer bei z ist. Sie steht dort, wo die Rechnung den Bruch an dieser Stelle hat (ort), dazu kommt der Weg, den die
 // Welle bis dahin noch vor sich hat (s): Draußen am Seil ist die Klippe also weiter weg und kommt näher
