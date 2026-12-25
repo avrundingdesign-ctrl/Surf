@@ -158,7 +158,7 @@ export class Wave {
   // (a, b) -> Höhe zurück, a und b sind Schritte im Muster
   windsee(f, u, fest = 0) {
     const w = this.wind; if (!w.form) return null;
-    const k = windform(f.x, f.y, f.s, u === null ? 12 : this.dicke(u, f.s, f.mx)), X = f.x + this.muster[0], Z = f.z + this.muster[1], D = u === null ? 0 : this.versatz(u, f.s, f.mx);
+    const k = windform(f.x, f.y, f.s, u === null ? 12 : this.dicke(u, f.s, f.mx), this.ml, this.mz), X = f.x + this.muster[0], Z = f.z + this.muster[1], D = u === null ? 0 : this.versatz(u, f.s, f.mx);
     return (a = 0, b = 0) => k * ((fest < 1 ? (1 - fest) * w.hoehe(X + D + a, Z + b) : 0) + (fest > 0 ? fest * w.hoehe(X + a, Z + b) : 0));
   }
 

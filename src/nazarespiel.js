@@ -8,9 +8,9 @@ import { mitKlippe } from './kamera.js';
 import { t } from './sprache.js';
 import { clamp, lerp } from './profile.js';
 
-// Kameras auf der Klippe, auf der Karte: Ost und Nord ab dem Leuchtturm, Höhe über dem Meer, m. Von oben auf den Hang hinter dem Fort, dort
-// stehen am großen Tag die Leute. "ruhe" ist der Punkt, auf den sie ohne Surfer schaut [geschätzt nach Fotos]
-const KLIPPE = { ort: [74, -26], hoehe: 63, ruhe: [-420, 175, 14] };
+// Plätze auf dem Rücken der Klippe, auf der Karte: Ost und Nord ab dem Leuchtturm, Höhe über dem Meer in m, Öffnung in Grad. Von dort liegt der Leuchtturm
+// vor der Welle, das ist das Bild, das jeder kennt. Die 12-m-Welle bricht zu weit nördlich dafür, da steht man näher am Fort [geschätzt nach Fotos]
+export const KLIPPEN = { 12: { ort: [74, -26], hoehe: 63, fov: 32 }, 15: { ort: [250, -38], hoehe: 88, fov: 15 }, 20: { ort: [290, -48], hoehe: 93, fov: 12.5 } }, TURM = [0, 0, 45];
 
 export class NazareSpiel {
   static async lade(shared, scene, wave, aniso) {
@@ -19,11 +19,16 @@ export class NazareSpiel {
   constructor(shared, scene, wave, land) {
     this.wave = wave; this.land = land; this.ski = new Jetski(shared); scene.add(this.ski.gruppe); this.lage = lage(wave, 0); this.zeit = 0;
     this.blende = Object.assign(document.createElement('div'), { className: 'layer' }); Object.assign(this.blende.style, { background: '#04090c', opacity: 0 }); document.querySelector('#wipe').after(this.blende);
-    // klippe: weit, mit Leuchtturm im Bild. tele: von derselben Stelle ganz nah heran, dann sieht man, wie klein der Surfer ist
+    // start: hinter dem Menü, Turm und Welle rechts vom Text und unter dem Feld mit den Knöpfen. klippe: Turm und Welle. tele: von derselben Stelle ganz nah heran,
+    // so hoch wie die Welle selbst, dann sieht man, wie klein der Surfer ist
+    const K = this.klippe = KLIPPEN[wave.swell.wand] ?? KLIPPEN[15];
     mitKlippe((art, q) => {
-      const l = this.lage, ort = vonKarte(l, KLIPPE.ort, KLIPPE.hoehe - this.wave.swell.stand), ruhe = vonKarte(l, KLIPPE.ruhe, KLIPPE.ruhe[2]), H = this.wave.swell.wand, weit = Math.hypot(q[0] - ort[0], q[1] - ort[1], q[2] - ort[2]);
-      if (art === 'klippe') return { ort, ziel: [lerp(ruhe[0], q[0], 0.55), lerp(ruhe[1], q[1], 0.4), lerp(ruhe[2], q[2], 0.55)], fov: 34 };
-      return { ort, ziel: [q[0], lerp(q[1], H * 0.45, 0.6), q[2]], fov: clamp(2 * Math.atan(1.15 * H / weit) * 57.3, 3, 20) };
+      const l = this.lage, st = this.wave.swell.stand, ort = vonKarte(l, K.ort, K.hoehe - st), turm = vonKarte(l, TURM, TURM[2] - st), H = this.wave.swell.wand, m = this.wave.ort(this.wave.ende * 0.45), mitte = vonKarte(l, m, H * 0.4);
+      const zu = (z) => [Math.atan2(z[0] - ort[0], -(z[2] - ort[2])), Math.atan2(z[1] - ort[1], Math.hypot(z[0] - ort[0], z[2] - ort[2]))], breit = K.fov * Math.min(innerWidth / innerHeight, 1.8), nach = (y, n, fov) => ({ ort, ziel: [ort[0] + Math.sin(y) * Math.cos(n) * 100, ort[1] + Math.sin(n) * 100, ort[2] - Math.cos(y) * Math.cos(n) * 100], fov });
+      if (art === 'tele') { const weit = Math.hypot(q[0] - ort[0], q[1] - ort[1], q[2] - ort[2]); return { ort, ziel: [q[0], lerp(q[1], H * 0.45, 0.6), q[2]], fov: clamp(2 * Math.atan(1.15 * H / weit) * 57.3, 3, 20) }; }
+      const [yw, nw] = zu(mitte), [yt, nt] = zu(turm), rad = Math.PI / 180;
+      if (art === 'start') return nach((yw + yt) / 2 - 0.23 * breit * rad, (nw + nt) / 2 + 0.10 * K.fov * rad, K.fov);
+      const [ys] = zu(q); return nach(lerp((yw + yt) / 2, ys, 0.35), (nw + nt) / 2 + 0.06 * K.fov * rad, K.fov);
     });
   }
 

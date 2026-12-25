@@ -55,7 +55,7 @@ export function sektionstyp(t, plus = 0) {
 export class SpotWave extends Wave {
   // swell: ein Eintrag aus saint-leu.json. profile muss mit typenFuer(swell) gebaut sein, siehe baueSpot
   // eigen: der Closeout dieses Spots. Was die Stufe für die Übungswelle vorsieht, gilt hier nicht
-  constructor(profile, swell, eigen = null) { super(profile, { swell, eigen }); }
+  constructor(profile, swell, eigen = null) { super(profile, { swell, eigen }); if (swell.teile[0].gross) { this.wind.grund = 0.55; this.wind.setze(); } }      // Kabbel auf der großen Wand [geschätzt]
 
   reset({ swell = this.swell, seed = 1, eigen = this.eigen ?? null } = {}) {
     this.bahnen = null; this.zu = false; this.eigen = eigen;

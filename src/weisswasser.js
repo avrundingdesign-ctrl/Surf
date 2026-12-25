@@ -10,7 +10,7 @@ import { SKY_GLSL } from './sky.js';
 import { leseFelder } from './wwformat.js';
 
 // Nur das Nachschlagen der Sektion aus der Wasseroberfläche, für die Bildpunkte
-const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg, uEnde, uAnfang; uniform highp vec4 uMass;\n${WAVE_GLSL.match(/#define SECN.*\n#define SECZ.*\n/)[0]}${WAVE_GLSL.match(/void sec\([\s\S]*?\n\}/)[0]}`;
+const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg, uEnde, uAnfang;\n${WAVE_GLSL.match(/#define SECN.*\n#define SECZ.*\n/)[0]}${WAVE_GLSL.match(/void sec\([\s\S]*?\n\}/)[0]}`;
 
 const DZ = 0.22, VOR = 1.6;                           // Netz: Meter je Reihe, Beginn vor dem Einschlag
 // Reihen entlang der Welle in Vielfachen von DZ: nah jede, weiter hinten jede zweite, dann jede vierte. Spart fast die Hälfte der Dreiecke
@@ -92,6 +92,10 @@ export function createWhitewater(d, wave, shared, tS) {
   };
   const GEMEINSAM = /* glsl */`
     #define ARTEN ${typen.length}
+    #ifndef MASSDA
+    #define MASSDA
+    uniform highp vec4 uMass;
+    #endif
     precision highp sampler3D;
     uniform sampler2D tC; uniform sampler3D tD, tN; uniform vec4 uAuf[ARTEN], uKreis[ARTEN], uTyp[ARTEN]; uniform float uPer[ARTEN]; uniform vec2 uD;
     // Zeit und Platz entlang der Aufnahme von Typ k. Leicht verbogen, damit sich nichts sichtbar wiederholt

@@ -25,8 +25,9 @@ const FORM_GLSL = `float form(float x, float z){ float r = length(vec2(x, z) - u
 
 // Dasselbe für die Windsee. Ihre Wellen sind höher, darum endet ihre Form dort, wo die Punkte zu weit auseinander liegen. Dämpfung wie windform in wind.js
 const WINDFORM_GLSL = `float windform(vec4 a, vec4 b, float z, float s){
-  float r = length(vec2(a.x + uVor, z) - uBoard.xz), w = max(uNah > 0. ? 1. - smoothstep(.55, .86, r / uNah) : 0., (1. - smoothstep(13., 24., abs(a.x))) * (1. - smoothstep(60., 130., abs(z - cameraPosition.z))));
-  w *= mix(1., .5, smoothstep(.2, 1.4, a.y)) * smoothstep(.15, 1.2, b.z) * (1. - .85 * smoothstep(-2., 1., s) * (1. - smoothstep(26., 44., s)) * smoothstep(-7., -3., a.x) * (1. - smoothstep(12., 18., a.x)));
+  float r = length(vec2(a.x + uVor, z) - uBoard.xz), w = max(uNah > 0. ? 1. - smoothstep(.55, .86, r / uNah) : 0., (1. - smoothstep(13., 24., abs(a.x) / uMass.y)) * (1. - smoothstep(60., 130., abs(z - cameraPosition.z) / uMass.y)));
+  float xn = a.x / uMass.x; s /= uMass.y;
+  w *= mix(1., .5, smoothstep(.2, 1.4, a.y / uMass.x)) * smoothstep(.15, 1.2, b.z) * (1. - .85 * smoothstep(-2., 1., s) * (1. - smoothstep(26., 44., s)) * smoothstep(-7., -3., xn) * (1. - smoothstep(12., 18., xn)));
   #ifdef NACHBAR
   w *= smoothstep(.1, .9, a.y);
   #endif
@@ -36,7 +37,11 @@ export const WAVE_GLSL = /* glsl */`
 #define SECN ${SEC_N}.
 #define SECZ ${SEC_Z}.
 uniform highp sampler2D tA; uniform highp sampler2D tB; uniform highp sampler2D tS; uniform highp vec4 uTab;
-uniform highp float uOz, uProg, uXt, uVor, uEnde, uAnfang; uniform highp vec4 uMass; uniform float uT, uWeiss, uSee, uNah; uniform vec3 uBoard;      // uVor: um so viel liegt diese Welle neben der Bezugswelle
+uniform highp float uOz, uProg, uXt, uVor, uEnde, uAnfang; uniform float uT, uWeiss, uSee, uNah; uniform vec3 uBoard;      // uVor: um so viel liegt diese Welle neben der Bezugswelle
+#ifndef MASSDA
+#define MASSDA
+uniform highp vec4 uMass;      // Maßstab der Welle: Längen, Zeiten, Breite des Kanals, Dichte des Dunstes
+#endif
 ${WIND_GLSL}
 ${CHOP_GLSL}
 ${FORM_GLSL}
@@ -89,6 +94,7 @@ export function createWater(profile, shared, step = 2) {
   const [weit, hinten] = profile.gross > 1 ? [2600, 1500] : [900, 220];                 // von einer 20 m hohen Welle sieht man weiter
   for (let z = 0, d = 0.13; z < weit; z += d, d *= 1.0235) fwd.push(-z);
   for (let z = 0.13, d = 0.13; z < hinten; z += d, d *= 1.0235) back.push(z);
+  const riese = profile.gross > 1 ? { GROSS: 1 } : {}; if (riese.GROSS) { for (let z = weit * 1.3; z < 5e4; z *= 1.6) fwd.push(-z); for (let z = hinten * 1.3; z < 5e4; z *= 1.6) back.push(z); }      // von der Klippe sieht man bis zum Horizont, 30 km
   const zs = [...fwd.reverse(), ...back], pos = new Float32Array(us.length * zs.length * 3), idx = [];
   zs.forEach((z, j) => us.forEach((u, i) => { const o = (j * us.length + i) * 3; pos[o] = u; pos[o + 2] = z; }));
   // Vorn beginnend zeichnen: verdecktes Wasser wird dann gar nicht erst gefärbt. Spart ein Drittel der Zeit, am Bild ändert es nichts
@@ -102,7 +108,7 @@ export function createWater(profile, shared, step = 2) {
     uGridZ: { value: 0 }, uVor: { value: 0 }, uRand: { value: 0 }, uRest: { value: 0 }, uLoch: { value: new THREE.Vector3() }, tS: { value: null }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) },
   };
   const mat = new THREE.ShaderMaterial({ ...MARKE,
-    uniforms, side: THREE.DoubleSide,
+    uniforms, side: THREE.DoubleSide, defines: { ...riese },
     vertexShader: /* glsl */`
       uniform float uGridZ; uniform vec3 uCrest; varying float vK;
       varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec3 vM; varying float vH, vF, vW, vWs; varying highp float vU;      // vM: Muster auf der Wand (x), festes Muster (z), Platz am Riff (y). vW mischt
@@ -128,7 +134,13 @@ export function createWater(profile, shared, step = 2) {
         vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0));
         vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uVor + uXt, z + uOz, a.x + uVor + uXt); vW = ruecken(a.x, b.y); vH = a.y; vF = form(a.x + uVor, z); vWs = windform(a, b, z, s); vU = position.x;
         vK = smoothstep(uCrest.x - 34., uCrest.x + 4., position.x) * (1. - smoothstep(uCrest.z, uCrest.z + 26., position.x));      // nur die Kante
+        #ifdef GROSS
+        if (i == n - 1) { p.x -= 40000.; vP.x -= 40000.; vM.xz -= 40000.; }                     // die letzte Spalte liegt hinter dem Horizont
+        #endif
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+        #ifdef GROSS
+        gl_Position.z = min(gl_Position.z, gl_Position.w * (.9996 + .00039 * clamp((log2(max(gl_Position.w, 64.)) - 6.) / 9., 0., 1.)));      // gestaffelt wie die Berge in land.js
+        #endif
       }
       #endif`,
     fragmentShader: /* glsl */`
@@ -195,7 +207,11 @@ export function createWater(profile, shared, step = 2) {
           // Ab Windstärke 6 zieht der Wind den Schaum zu langen Streifen aus
           vec2 mz = mw + vec2(0., (big - .48) * 9. + (mid - .5) * 1.5); float zeile = texture2D(tFoam, mz * vec2(.011,.083) + .47).b * .55 + texture2D(tFoam, mz * vec2(.041,.29) + .2).a * .45; cov = max(cov, smoothstep(.55, .74, zeile) * .44 * smoothstep(1.85, 1.6, uWa.y) * (1. - face) * da);
         }
+        #ifdef GROSS
+        float strip = texture2D(tFoam, m * vec2(.011,.13) + .31).b * .5 + texture2D(tFoam, m * vec2(.029,.41)).a * .3 + texture2D(tFoam, m * vec2(.09,1.1)).a * .2;      // sonst sieht man von der Klippe ein Gitter
+        #else
         float strip = texture2D(tFoam, m * vec2(.045,.62) + .31).b * .6 + texture2D(tFoam, m * vec2(.11,1.7)).a * .4;
+        #endif
         cov = max(cov, smoothstep(-13., -2., s) * vK * smoothstep(.40, .66, mix(.48, strip, da)) * .62);          // Schaumstreifen auf Kante und Lippe
         // Kielwasser direkt am Board
         vec3 rb = vP - uBoard; vec3 rh = normalize(cross(uBoardH, N)); float lb = dot(rb, uBoardH), wb = abs(dot(rb, rh));
@@ -217,13 +233,19 @@ export function createWater(profile, shared, step = 2) {
         vec3 rd = refract(V, n, .752);
         float ph = pow(max(dot(rd, normalize(uSun * vec3(1.,.55,1.))), 0.), 3.);
         float th = vA.y;
-        vec3 tr = exp(-vec3(.92,.20,.27) * th * .78);
-        vec3 glow = SUNCOL * tr * (.16 + 1.25 * ph) * vec3(.50,1.0,.82);
+        #ifdef GROSS
+        // Atlantik im Winter: dunkler und grüner, der aufgewirbelte Sand macht das Wasser über der Bank trüb [geschätzt nach Fotos]
+        const vec3 SCHLUCKT = vec3(.95,.27,.46), GLUT = vec3(.40,.78,.52), TIEF = vec3(.003,.021,.027), HELL = vec3(.010,.056,.062), WAND = vec3(.016,.060,.050), BLASEN = vec3(.17,.31,.28);
+        #else
+        const vec3 SCHLUCKT = vec3(.92,.20,.27), GLUT = vec3(.50,1.0,.82), TIEF = vec3(.003,.030,.040), HELL = vec3(.010,.092,.105), WAND = vec3(.010,.105,.100), BLASEN = vec3(.12,.36,.35);
+        #endif
+        vec3 tr = exp(-SCHLUCKT * th * .78);
+        vec3 glow = SUNCOL * tr * (.16 + 1.25 * ph) * GLUT;
         float up = clamp(N.y * .5 + .5, 0., 1.);
-        vec3 body = mix(vec3(.003,.030,.040), vec3(.010,.092,.105), up * .75 + .25 * big);
+        vec3 body = mix(TIEF, HELL, up * .75 + .25 * big);
         float str = mix(.49, texture2D(tFoam, m * vec2(.035,.33) + .6).a, da);                              // Schlieren im hochgezogenen Wasser
-        body += vec3(.010,.105,.100) * face * (.25 + .5 * mid + .75 * str) * mix(.45, 1.25, smoothstep(.2, 2.9, hoch)) + glow * .62;
-        body = mix(body, vec3(.12,.36,.35), clamp(cov * .55, 0., .5) * (1. - vA.x));             // Luftblasen unter der Oberfläche
+        body += WAND * face * (.25 + .5 * mid + .75 * str) * mix(.45, 1.25, smoothstep(.2, 2.9, hoch)) + glow * .62;
+        body = mix(body, BLASEN, clamp(cov * .55, 0., .5) * (1. - vA.x));             // Luftblasen unter der Oberfläche
         vec3 col = mix(body, refl, F);
         vec3 H = normalize(uSun - V); float nh = max(dot(n, H), 0.);
         float gl = pow(nh, 380.) * 9. + pow(nh, 60.) * .16;
@@ -253,12 +275,12 @@ export function createWater(profile, shared, step = 2) {
   mesh.frustumCulled = false;
   mesh.userData.tris = idx.length / 3;
   // Solange man im Wasser liegt, bekommt das große Netz ein Loch und darin liegt ein feines, das mit dem Brett mitgeht
-  const loch = new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { LOCH: 1 }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader });
+  const loch = new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { ...riese, LOCH: 1 }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader });
   const fp = new Float32Array(NAH * NAH * 3), fi = [], teil = (i) => { const x = (2 * i) / (NAH - 1) - 1; return Math.sinh(2.2 * x) / Math.sinh(2.2); };       // in der Mitte eng, außen weit
   for (let j = 0; j < NAH; j++) for (let i = 0; i < NAH; i++) { fp[(j * NAH + i) * 3] = i; fp[(j * NAH + i) * 3 + 2] = teil(j); }
   for (let j = 0; j < NAH - 1; j++) for (let i = 0; i < NAH - 1; i++) { const a = j * NAH + i, b = a + NAH; fi.push(a, b, a + 1, b, b + 1, a + 1); }      // andersherum als im großen Netz, weil die Spalten andersherum laufen
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3)); fg.setIndex(fi);
-  const uSp = { value: new Float32Array(NAH) }, fleck = new THREE.Mesh(fg, new THREE.ShaderMaterial({ ...MARKE, uniforms: { ...uniforms, uSp }, side: THREE.DoubleSide, defines: { FLECK: 1 }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader }));
+  const uSp = { value: new Float32Array(NAH) }, fleck = new THREE.Mesh(fg, new THREE.ShaderMaterial({ ...MARKE, uniforms: { ...uniforms, uSp }, side: THREE.DoubleSide, defines: { ...riese, FLECK: 1 }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader }));
   fleck.frustumCulled = false; fleck.visible = false; mesh.add(fleck);
   // x = Platz des Bretts vor der Welle, s und typ wie in der Tabelle. Direkt an der Welle ist das große Netz fein genug, dort schrumpft das kleine weg
   mesh.userData.see = (an, x, s, typ) => {
@@ -278,12 +300,12 @@ export function createWater(profile, shared, step = 2) {
 // mit demselben Shader. Weißwasser nur in der einfachen Form (uWeiss = 0)
 export function createNachbarn(profile, water, anzahl = 4) {
   const us = []; for (let i = profile.uTrough - 12; i < profile.nu - 8; i += i > profile.uFace - 10 && i < profile.uBack ? 5 : 8) us.push(i);
-  const zs = [0]; for (let z = 0, d = 0.9; z < 640; d *= 1.035) { z += d; zs.push(z); if (z < 330) zs.unshift(-z); }
+  const riese = profile.gross > 1, zs = [0]; for (let z = 0, d = 0.9; z < (riese ? 1800 : 640); d *= 1.035) { z += d; zs.push(z); if (z < (riese ? 1500 : 330)) zs.unshift(-z); }
   const pos = new Float32Array(us.length * zs.length * 3), idx = []; zs.reverse().forEach((z, j) => us.forEach((u, i) => { const o = (j * us.length + i) * 3; pos[o] = u; pos[o + 2] = -z; }));
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); const gruppe = new THREE.Group(), m0 = water.material;
   for (let k = 0; k < anzahl; k++) {
-    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: 0.06 }, tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
+    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: riese ? 0.5 : 0.06 }, tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { ...(riese ? { GROSS: 1 } : {}), NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
     m.frustumCulled = false; m.visible = false; gruppe.add(m);
   }
   gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; m.material.uniforms.tS.value = water.userData.sek[w.zu ? 1 : 0]; } });

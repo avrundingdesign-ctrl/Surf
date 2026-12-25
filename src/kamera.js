@@ -26,12 +26,12 @@ export const REIHE = ['regie', ...Object.keys(KAMERAS)];
 const SCHNITT = ['strand', 'verfolger', 'wasser', 'drohne'];
 // Nazaré: Statt vom Strand schaut man von der Klippe. bild(art, q) sagt, wo sie steht und wohin sie schaut. Sie steht fest an Land und wird darum nicht geglättet
 export function mitKlippe(bild) {
-  for (const [id, name] of [['klippe', 'Von der Klippe'], ['tele', 'Tele von der Klippe']]) KAMERAS[id] = { name, land: true, bild: ({ q }) => bild(id, q) };
+  for (const [id, name] of [['start', ''], ['klippe', 'Von der Klippe'], ['tele', 'Tele von der Klippe']]) KAMERAS[id] = { name, land: true, bild: ({ q }) => bild(id, q) };
   REIHE.splice(REIHE.indexOf('strand'), 1, 'klippe', 'tele'); SCHNITT.splice(0, 4, 'klippe', 'verfolger', 'tele', 'wasser', 'drohne');
 }
 
 // Passt die Kamera 2,3 m hinter ihm noch in die Tube?
-function platz(g, W) { const z = g.z + 2.3, s = W.sAt(z), mx = W.mixAt(z), x = g.p[0] + 0.5, d = W.ceiling(x, s, mx); return d < 9 && d > g.p[1] + 1.4 && W.whiteAt(s, x, W.P.uFace, mx) < 0.3; }
+function platz(g, W) { const z = g.z + 2.3, s = W.sAt(z), mx = W.mixAt(z), x = g.p[0] + 0.5, d = W.ceiling(x, s, mx); return d < 9 * W.ml && d > g.p[1] + 1.4 && W.whiteAt(s, x, W.P.uFace, mx) < 0.3; }
 
 export class Regie {
   constructor() { this.neu('regie'); }
@@ -56,7 +56,7 @@ export class Regie {
   // Stellt die Kamera. Gibt false zurück, wenn der Blick aus den eigenen Augen gilt
   stelle(cam, g, wave, dt, oz, t = 0) {
     const id = this.wer(t).kamera, K = KAMERAS[id]; if (id !== this.jetzt) { this.jetzt = id; this.q = null; } if (!K.bild) { this.q = null; return false; }
-    const l = Math.hypot(...g.v) || 1, r = g.v.map((x) => x / l), rohr = (g.inTube || (g.roof < 6 * wave.L && g.f.s > -2)) && platz(g, wave) ? 1 : 0, seite = rohr || g.air ? 0 : smooth(-8.5 * wave.Z, -4.5 * wave.Z, g.f.s), erst = !this.q;
+    const l = Math.hypot(...g.v) || 1, r = g.v.map((x) => x / l), rohr = (g.inTube || (g.roof < 6 * wave.L && g.f.s > -2 * wave.mz)) && platz(g, wave) ? 1 : 0, seite = rohr || g.air ? 0 : smooth(-8.5 * wave.Z, -4.5 * wave.Z, g.f.s), erst = !this.q;
     if (erst) { this.q = [...g.p]; this.qV = [0, 0, 0]; this.r = r; this.rohr = rohr; this.seite = seite; }
     else { const w = 11; for (let i = 0; i < 3; i++) { this.qV[i] += ((g.p[i] - this.q[i]) * w * w - 2 * w * (this.qV[i] - g.v[i])) * dt; this.q[i] += this.qV[i] * dt; } const k = 1 - Math.exp(-dt / 0.45); this.r = this.r.map((x, i) => x + (r[i] - x) * k); this.rohr += (rohr - this.rohr) * (1 - Math.exp(-dt / 0.35)); this.seite += (seite - this.seite) * (1 - Math.exp(-dt / 0.4)); }
     const b = K.bild({ q: this.q, r: this.r, roh: g, rohr: this.rohr, seite: this.seite, L: wave.L }), k = erst || K.land ? 1 : 1 - Math.exp(-dt / (K.fest ? 0.05 : 0.16));
