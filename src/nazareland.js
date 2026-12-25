@@ -54,7 +54,8 @@ function haeuser({ p, mass, bytes }, S) {
     if (typ & 4) { kirche(ort, l, b, y0, sonne); continue; }
     const flach = typ & 2, stock = Math.max(1, Math.round(h / 3)), wohnt = h > 8.7 || l * b > 160, farbe = r(1), gelb = (r(2) - 0.5) * 0.10, hell = 0.90 + 0.14 * r(3), ton = farbe < 0.80 ? [hell * (1 + gelb), hell, hell * (1 - 1.6 * gelb)] : farbe < 0.88 ? [0.95, 0.80, 0.55] : farbe < 0.94 ? [0.92, 0.72, 0.62] : [0.74, 0.80, 0.84], unten = wohnt ? (r(4) < 0.5 ? LADEN : EG2) : [EG, EG, EG2, EG2, LADEN][Math.floor(r(4) * 5)], oben = wohnt ? WOHN : r(5) < 0.07 ? KACHEL : r(5) < 0.5 ? BALKON : OG;
     for (let k = 0; k < 4; k++) {
-      const A = ecke[k], C = ecke[(k + 1) % 4], breit = Math.hypot(C[0] - A[0], C[1] - A[1]), seite = k % 2 === 0 && r(6 + k) < 0.6 && !wohnt, n = Math.max(1, Math.ceil(breit / 12.5)), je = breit / n;
+      const A = ecke[k], C = ecke[(k + 1) % 4], breit = Math.hypot(C[0] - A[0], C[1] - A[1]); if (typ & 1) { const n = Math.max(1, Math.round(breit / 6)); for (let t = 0; t < n; t++) { const m = (f) => [A[0] + (C[0] - A[0]) * f, A[1] + (C[1] - A[1]) * f]; vier([ort(...m(t / n), y0 - 2.6), ort(...m((t + 1) / n), y0 - 2.6), ort(...m((t + 1) / n), y1), ort(...m(t / n), y1)], ganz, SCHIFF, [1, 0.99, 0.96], sonne(k)); } continue; }      // kleine Kirchen und Kapellen
+      const seite = k % 2 === 0 && r(6 + k) < 0.6 && !wohnt, n = Math.max(1, Math.ceil(breit / 12.5)), je = breit / n;
       for (let g = 0; g < stock; g++) for (let t = 0; t < n; t++) {
         const R = seite ? GIEBEL : g ? oben : unten, cut = SCHNITT[R]; let best = null, wert = 1e9; for (let a = 0; a < cut.length; a++) for (let e = a + 1; e < cut.length; e++) { const d = Math.abs(cut[e] - cut[a] - je) + 0.8 * r(a * 3 + e + t + g * 5 + k * 7); if (d < wert) { wert = d; best = [cut[a] / 12, cut[e] / 12]; } }
         const m = (f) => [A[0] + (C[0] - A[0]) * f, A[1] + (C[1] - A[1]) * f], a = m(t / n), e = m((t + 1) / n), ya = y0 + (h * g) / stock, yb = y0 + (h * (g + 1)) / stock; vier([ort(...a, ya), ort(...e, ya), ort(...e, yb), ort(...a, yb)], [[best[0], 0], [best[1], 0], [best[1], 1], [best[0], 1]], R, ton, sonne(k));
@@ -64,13 +65,13 @@ function haeuser({ p, mass, bytes }, S) {
     }
     if (flach) { vier(ecke.map((e) => ort(...e, y1 + 0.1)), [[0, 0], [b / 2, 0], [b / 2, l / 2], [0, l / 2]], FLACH, [1, 1, 1], sonne(4), 1); continue; }
     // Ziegeldach mit kleinem Überstand: große Häuser mit Walm, kleine mit Giebel
-    const walm = l * b * 4 > 90, ue = 0.38, l1 = l + ue, b1 = b + ue, neig = 0.40, ya = y1 - ue * neig + 0.06, y2 = ya + b1 * neig, f = walm ? Math.max(0, l - b) : l1, D = ZIEGEL + Math.floor(r(9) * 3), dt = 0.82 + 0.34 * r(10), dach = [dt, dt * (0.97 + 0.06 * r(11)), dt], schraeg = Math.hypot(b1, y2 - ya) / 4;
+    const walm = l * b * 4 > 90 && !(typ & 1), ue = 0.38, l1 = l + ue, b1 = b + ue, neig = 0.40, ya = y1 - ue * neig + 0.06, y2 = ya + b1 * neig, f = walm ? Math.max(0, l - b) : l1, D = ZIEGEL + Math.floor(r(9) * 3), dt = 0.82 + 0.34 * r(10), dach = [dt, dt * (0.97 + 0.06 * r(11)), dt], schraeg = Math.hypot(b1, y2 - ya) / 4;
     for (const v of [-1, 1]) vier([ort(v * l1, v * b1, ya), ort(-v * l1, v * b1, ya), ort(-v * f, 0, y2), ort(v * f, 0, y2)], [[0, 0], [l1 / 2, 0], [(l1 + f) / 4, schraeg], [(l1 - f) / 4, schraeg]], D, dach, sonne(4), 1);
     for (const u of [-1, 1]) {
       if (walm) vier([ort(u * l1, -u * b1, ya), ort(u * l1, u * b1, ya), ort(u * f, 0, y2), ort(u * f, 0, y2)], [[0, 0], [b1 / 2, 0], [b1 / 4, schraeg], [b1 / 4, schraeg]], D, dach, sonne(4), 1);
       else vier([ort(u * l, -u * b, y1), ort(u * l, u * b, y1), ort(u * l, 0, y2 - 0.08), ort(u * l, 0, y2 - 0.08)], [[0, 0.3], [0.2, 0.3], [0.1, 0.7], [0.1, 0.7]], GIEBEL, ton, sonne(u > 0 ? 0 : 2));
     }
-    if (r(12) < 0.7) { const u = (r(13) - 0.5) * l, v = (r(14) < 0.5 ? -1 : 1) * b * 0.35, e = [[0.35, -0.25], [0.35, 0.25], [-0.35, 0.25], [-0.35, -0.25]].map(([a, d]) => [u + a, v + d]); for (let k = 0; k < 4; k++) { const A = e[k], C = e[(k + 1) % 4]; vier([ort(...A, y1), ort(...C, y1), ort(...C, y2 + 0.7), ort(...A, y2 + 0.7)], [[0, 0.3], [0.05, 0.3], [0.05, 0.7], [0, 0.7]], GIEBEL, [0.9, 0.88, 0.84], sonne(4)); } }      // Kamin
+    if (r(12) < 0.7 && !(typ & 1)) { const u = (r(13) - 0.5) * l, v = (r(14) < 0.5 ? -1 : 1) * b * 0.35, e = [[0.35, -0.25], [0.35, 0.25], [-0.35, 0.25], [-0.35, -0.25]].map(([a, d]) => [u + a, v + d]); for (let k = 0; k < 4; k++) { const A = e[k], C = e[(k + 1) % 4]; vier([ort(...A, y1), ort(...C, y1), ort(...C, y2 + 0.7), ort(...A, y2 + 0.7)], [[0, 0.3], [0.05, 0.3], [0.05, 0.7], [0, 0.7]], GIEBEL, [0.9, 0.88, 0.84], sonne(4)); } }      // Kamin
   }
   // Wallfahrtskirche: Schiff mit Ziegeldach, im Westen die Front zwischen zwei Glockentürmen. Umriss kartiert, Höhen und Gliederung geschätzt
   function kirche(ort, l, b, y0, sonne) {
@@ -123,13 +124,13 @@ export function createNazareLand(daten, bilder, shared) {
     `varying vec3 vC; uniform sampler2D tBild, tSand, tErde; uniform vec4 uKarte; ${LOS} void main(){ ${BLICK} vec2 q = vec2(vL.x, -vL.z), e = (q - uKarte.xy) / (uKarte.zw - uKarte.xy), r = min(e, 1. - e) * (uKarte.zw - uKarte.xy); vec3 V = D / dist;
       float in_ = smoothstep(0., 90., min(r.x, r.y)); vec3 c = mix(vC, texture2D(tBild, clamp(e, 0., 1.)).rgb * 1.5, in_); float h = vW.y, sandig = smoothstep(1.16, 1.25, c.r / max(c.g, .001)) * smoothstep(12., 8.5, vL.y), n1 = texture2D(tFoam, q / 97.).b - .5, n2 = texture2D(tFoam, q / 31. + .4).b - .5;
       float a = texture2D(tFoam, vL.xz * .031).a, b = texture2D(tFoam, vL.xz * .23).a; c *= mix(1. + (a - .5) * .9 * exp(-dist / 2500.) + (b - .5) * .55 * exp(-dist / 700.), 1., sandig);
-      // Sand: Körner und Fußspuren, dieselbe Kachel noch einmal größer als Mulden und Kuppen. Zum Wasser hin glatt gespült
-      float trocken = smoothstep(2.2, 3.6, h + 1.4 * n1), fein = 2. * texture2D(tSand, q / 6.).g, grob = 2. * texture2D(tSand, q.yx / 53. + .37).g, mittel = 2. * texture2D(tSand, q / 21. + vec2(.2, .7)).g;
-      c *= mix(1., mix(1. + .18 * (fein - 1.), fein, trocken) * (1. + (.55 * (grob - 1.) + .45 * (mittel - 1.)) * mix(.35, 1., trocken)), sandig * exp(-dist / 1500.)); if (sandig < .99 && dist < 300.) c *= mix(vec3(1.), 2. * texture2D(tErde, q / 5.).rgb, (1. - sandig) * .8 * exp(-dist / 90.));
+      // Sand: Körner und Fußspuren, dazu Mulden in zwei Größen und Reifenspuren entlang des Strands. Zum Wasser hin glatt gespült
+      float trocken = smoothstep(2.2, 3.6, h + 1.4 * n1), fein = 2. * texture2D(tSand, q / 6.).g, mittel = 2. * texture2D(tSand, q / 24.).r, grob = 2. * texture2D(tSand, q / 97. + vec2(.2, .7)).r, reifen = 2. * texture2D(tSand, vec2(q.x + 26. * texture2D(tFoam, vec2(.31, q.y / 1900.)).b - q.y * .09, q.y) / 24.).b;
+      c *= mix(1., mix(1. + .18 * (fein - 1.), fein, trocken) * (1. + (.75 * (mittel - 1.) + .40 * (grob - 1.)) * mix(.12, 1., trocken)) * mix(1., reifen, .75 * smoothstep(3.0, 3.9, h) * smoothstep(5.6, 4.8, h)), sandig * exp(-dist / 1500.)); if (sandig < .99 && dist < 300.) c *= mix(vec3(1.), 2. * texture2D(tErde, q / 5.).rgb, (1. - sandig) * .8 * exp(-dist / 90.));
       // Spülsaum: Wellen laufen langsam die Schräge hinauf und wieder ab, der Sand darunter ist dunkel und spiegelt den Himmel
-      float takt = uT * .34 + 5. * n1 + q.y * .0035, lauf = 1.05 + 1.3 * n1 + .5 * n2 + .75 * sin(takt) + .22 * sin(uT * .81 + q.y * .021), rueck = max(cos(takt), 0.), kante = lauf - h;
+      float m1 = texture2D(tFoam, vec2(.21, q.y / 173.)).b - .5, m2 = texture2D(tFoam, vec2(.63, q.y / 47.)).b - .5, takt = uT * .34 + 5. * m1 + q.y * .0035, lauf = 1.05 + 1.3 * m1 + .5 * m2 + .12 * n2 + .75 * sin(takt) + .22 * sin(uT * .81 + q.y * .021), rueck = max(cos(takt), 0.), kante = lauf - h;
       float nass = smoothstep(2.6, 1.7, h + 1.5 * n1 + .5 * n2) * sandig; c *= mix(vec3(1.), vec3(.46, .43, .42), nass); vec3 R = reflect(V, vec3((fein - 1.) * .05, 1., (mittel - 1.) * .05)); R.y = abs(R.y); float fr = .03 + .97 * pow(1. - clamp(-V.y, 0., 1.), 5.); c = mix(c, haze(normalize(R)), fr * smoothstep(2.1, .9, h + 1.3 * n1) * .75 * sandig);
-      float netz = texture2D(tFoam, q / 9. + vec2(uT * .012, 0.)).r, blasen = texture2D(tFoam, q / 2.3).r, saum = smoothstep(0., .03, kante) * (smoothstep(.16, .02, kante) * (.75 + .5 * blasen) + smoothstep(.38, .75, netz + .35 * smoothstep(.9, .0, kante) + .10 * n2) * .85), alt = smoothstep(.035, 0., abs(h - 2.05 - 1.2 * n1 - .3 * n2)) * .22 * smoothstep(.4, .7, blasen);
+      float netz = texture2D(tFoam, q / 9. + vec2(uT * .012, 0.)).r, blasen = texture2D(tFoam, q / 2.3).r, saum = smoothstep(0., .03, kante) * (smoothstep(.16, .02, kante) * (.75 + .5 * blasen) + smoothstep(.38, .75, netz + .16 * smoothstep(.7, .0, kante) + .10 * n2) * (.45 + .6 * blasen)), alt = smoothstep(.035, 0., abs(h - 2.15 - 1.1 * m1 - .2 * m2 - .12 * n2)) * .22 * smoothstep(.4, .7, blasen);
       c = mix(c, vec3(.80, .83, .84) * (.62 + .5 * uSun.y), clamp(max(saum, alt), 0., 1.) * smoothstep(5., 3.5, h) * smoothstep(-900., -700., vL.x)); ${ENDE} }`,
     { ...korn, tBild: { value: bilder.boden }, uKarte: { value: new THREE.Vector4(x0, y0, x1, y1) } }), 0.3);
 
@@ -153,6 +154,7 @@ export function createNazareLand(daten, bilder, shared) {
     const M = daten.tafeln.leute;
     hart(dazu('leute', karten(leute), stoff(leute, `${KARTE} varying vec3 vU; varying vec2 vA; void main(){ karte(); float g = b1.y / 128. * ${M.kachel_m.toFixed(3)}, reihe = mod(floor(atan(-zu.x, zu.y) / ${(Math.PI / 4).toFixed(6)} + .5), ${M.blicke}.); vU = vec3(position.xy + vec2(.5, 0.), reihe * 100. + b1.x); vA = b1.zw / 255.; fertig(vec2(position.x * .5, position.y - ${M.fuss}) * g); }`,
       `varying vec3 vW, vU; varying vec2 vA; uniform sampler2D tTafel; uniform float uKante; ${SKY_GLSL} void main(){ const vec2 N = vec2(${M.spalten}., ${M.blicke}.); vec2 r = min(fwidth(vU.xy) * .8, .2) + .002, v = clamp(vU.xy, r, 1. - r); float n = floor(vU.z + .5), zeile = floor(n / 100.), spalte = n - zeile * 100.; vec4 t = textureGrad(tTafel, vec2((spalte + v.x) / N.x, 1. - (zeile + 1. - v.y) / N.y), dFdx(vU.xy) / N, dFdy(vU.xy) / N); ${RAND}
+        if (spalte == 2. || spalte == 7. || spalte == 15.) { float k = floor(vA.x * 5.99), blau = smoothstep(.25, .50, (t.b - t.r) / max(t.b, .01)); vec3 f = k < 1. ? vec3(1.25, .20, .16) : k < 2. ? vec3(1.25, .88, .20) : k < 3. ? vec3(.62, .62, .64) : k < 4. ? vec3(.34, .52, .26) : k < 5. ? vec3(.17, .17, .18) : t.rgb / max(t.b, .01); t.rgb = mix(t.rgb, t.b * f, blau); }      // dieselben drei mit Jacken in anderen Farben
         vec3 D = vW - cameraPosition; float dist = length(D); vec3 c = t.rgb * (.82 + .36 * vA.x) * mix(vec3(.30, .38, .48), vec3(1.), vA.y); ${ENDE} }`, { uKante, tTafel: { value: bilder.leute } }, weich), 0.2));
   }
   return g;
@@ -161,6 +163,6 @@ export function createNazareLand(daten, bilder, shared) {
 // Lädt alles. hole: Funktion (Dateiname) -> Promise<ArrayBuffer>, wie in laden.js
 export async function ladeNazareLand(hole, shared, aniso = 4) {
   const namen = Object.keys(BILDER), [bin, ...roh] = await Promise.all([hole('nazare-land.bin'), ...Object.values(BILDER).map((d) => hole(d))]);
-  const bilder = Object.fromEntries(await Promise.all(roh.map(async (b, i) => { const q = await createImageBitmap(new Blob([b], { type: 'image/webp' }), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), t = new THREE.Texture(q); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return [namen[i], t]; })));
+  const bilder = Object.fromEntries(await Promise.all(roh.map(async (b, i) => { if (!b) return [namen[i], null]; const q = await createImageBitmap(new Blob([b], { type: 'image/webp' }), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), t = new THREE.Texture(q); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return [namen[i], t]; })));
   return createNazareLand(leseNazare(bin), bilder, shared);
 }

@@ -1,5 +1,5 @@
 // node tests/nazare.mjs     Prüft die Daten zu Nazaré: drei Linke von zusammen passender Größe, Küste vollständig und klein genug zum Laden
-import { readFileSync, statSync } from 'node:fs'; import { leseNazare } from '../src/nazareland.js';
+import { readFileSync, statSync } from 'node:fs'; import { leseNazare, createNazareLand, BILDER } from '../src/nazareland.js';
 const pub = new URL('../public/', import.meta.url); let fehler = 0; const pruefe = (gut, was) => { console.log(`${gut ? 'ok    ' : 'FEHLER'} ${was}`); if (!gut) fehler++; };
 const { swells, netz } = JSON.parse(readFileSync(new URL('nazare.json', pub), 'utf8'));
 pruefe(swells.map((s) => s.wand).join() === '12,15,20', 'Wände 12, 15 und 20 m');
@@ -16,5 +16,14 @@ const fort = punkte(T.fort), turm = fort.filter(([x, , z]) => Math.hypot(x, z) <
 const fels = punkte(T.fels), sued = fels.filter(([x]) => x < 60 && x > -30).map((p) => p[1]); pruefe(Math.max(...sued) > 38 && Math.max(...sued) < 48, `Fels unter dem Fort bis ${Math.max(...sued).toFixed(0)} m`);
 const meer = punkte(T.land).filter(([x, y, z]) => x < -150 && z < 300 && z > -2500 && y > 1); pruefe(!meer.length, 'Vor dem Strand liegt kein Land im Wasser');
 for (const [n, t] of Object.entries(T)) if (t.t) { let m = 0; for (const i of t.t.a) if (i > m) m = i; pruefe(m < t.p.n / 3 && t.t.n % 3 === 0, `${n}: ${t.t.n / 3} Dreiecke`); }
-const mb = ['nazare.json', 'nazare-land.bin', 'nazare-fels.webp', 'nazare-fort.webp', 'nazare-boden.webp'].reduce((s, n) => s + statSync(new URL(n, pub)).size, 0) / 1e6; pruefe(mb < 8, `${mb.toFixed(2)} MB zu laden, erlaubt sind 8`);
+// Zuschauer, Pflanzen, Häuser: Orte, Nummern der Tafel, nichts im Wasser oder in der Luft
+const hol = (t, i, k) => t.a[i * t.k + k], B = T.pflanzen.bytes, L = T.leute.bytes, H = T.haus.bytes, ort = { leute: punkte(T.leute), pflanzen: punkte(T.pflanzen), haus: punkte(T.haus) };
+pruefe(ort.leute.length > 300 && ort.leute.length < 700 && ort.leute.every((p, i) => hol(L, i, 0) < land.tafeln.leute.spalten && p[1] > 10), `${ort.leute.length} Zuschauer, alle auf der Klippe`);
+pruefe(ort.leute.filter((_, i) => land.tafeln.leute.stativ[hol(L, i, 0)]).length > 8, 'einige mit Kamera auf Stativ');
+const oben = ort.leute.filter(([x, y, z]) => Math.abs(y - 46.8) < 0.3 && Math.hypot(x, z) < 45).length; pruefe(oben > 60, `${oben} davon stehen auf dem Dach des Forts`);
+pruefe(ort.pflanzen.length < 36000 && ort.pflanzen.every((p, i) => (hol(B, i, 0) >> 1) < land.tafeln.pflanzen.length && p[1] > 3), `${ort.pflanzen.length} Pflanzen, keine im Wasser`);
+pruefe(ort.haus.every((p) => p[1] > 1) && ort.haus.filter((_, i) => hol(H, i, 5) & 4).length === 1, `${ort.haus.length} Häuser, eine Kirche mit zwei Türmen`);
+// Ohne die neuen Bilder muss die Küste weiter laufen, dann fehlen nur ihre Teile
+const klein = { fels: null, fort: null, boden: null }, namen = (b) => createNazareLand(land, b, {}).children.map((o) => o.name).join(); pruefe(namen(klein) === 'fels,fort,beiwerk,land', 'läuft auch nur mit Fels, Fort und Boden'); pruefe(namen(Object.fromEntries(Object.keys(BILDER).map((k) => [k, {}]))) === 'fels,fort,beiwerk,land,haus,pflanzen,leute', 'mit allen Bildern sind alle Teile da');
+const mb = ['nazare.json', 'nazare-land.bin', ...Object.values(BILDER)].reduce((s, n) => s + statSync(new URL(n, pub)).size, 0) / 1e6; pruefe(mb < 8, `${mb.toFixed(2)} MB zu laden, erlaubt sind 8`);
 console.log(fehler ? `${fehler} Fehler` : 'Nazaré in Ordnung'); process.exit(fehler ? 1 : 0);

@@ -336,7 +336,7 @@ def stempel(h, x, y, form):
 
 def relief(art, n=1024):
     """Höhe in m, Farbe je Punkt und Kantenlänge der Kachel. Zeilen nach Norden."""
-    r = np.random.default_rng(dict(erde=3, stein=5, sand=7)[art]); eins = np.ones((n, n, 1))
+    r = np.random.default_rng(dict(erde=3, stein=5, sand=7, mulden=9, reifen=11)[art]); eins = np.ones((n, n, 1))
     if art == 'erde':
         g = 5.0; px = n / g; h = 0.012 * periodisch(n, 2, 14, 1.0, 1) + 0.0035 * periodisch(n, 14, 90, 0.8, 2) + 0.0012 * periodisch(n, 90, 400, 0.3, 3); f = np.array([.37, .262, .160]) * eins * (1 + 0.10 * periodisch(n, 3, 30, 0.9, 4) + 0.05 * periodisch(n, 60, 400, 0.2, 5))[..., None]; tr = np.clip(0.6 + periodisch(n, 2, 8, 1, 6), 0, 1)
         for _ in range(26):                                             # Trittspuren, vom Wind verwaschen
@@ -352,6 +352,16 @@ def relief(art, n=1024):
     if art == 'stein':
         g = 4.0; a, b = periodisch(n, 2, 24, 1.1, 1), periodisch(n, 2, 24, 1.1, 2); kamm = 1 - np.abs(a) ** 0.7; h = 0.050 * periodisch(n, 1, 9, 1.4, 3) + 0.020 * kamm + 0.0085 * periodisch(n, 10, 90, 0.9, 4) + 0.0026 * periodisch(n, 90, 420, 0.4, 5); lage = np.mgrid[0:n, 0:n][0] / n; w = lage * 9 + 0.35 * periodisch(n, 1, 6, 1.5, 6) * 0.6; h += 0.020 * np.abs((w % 1) - 0.5)                      # Bänke
         rr = periodisch(n, 1, 5, 1.6, 12); riss = np.exp(-(rr / 0.012) ** 2) * np.clip(0.4 + b, 0, 1); h -= 0.030 * riss; loch = np.clip(periodisch(n, 20, 70, 0.4, 7) - 1.5, 0, 1); h -= 0.022 * loch; f = np.array([.46, .36, .24]) * eins * (1 + 0.12 * periodisch(n, 3, 40, 0.9, 8) - 0.35 * riss - 0.3 * loch)[..., None]; return h, np.clip(f, 0.03, 1), g
+    if art in ('mulden', 'reifen'):                                     # Mulden: vertretener, vom Wind geglätteter Sand. Reifen: Spur eines Geländewagens entlang des Strands
+        g = 24.0; px = n / g; f = np.array([.52, .405, .265]) * eins
+        if art == 'reifen':
+            h = 0.004 * periodisch(n, 2, 20, 1.0, 21); X, Y = np.meshgrid(np.arange(n) / px, np.arange(n) / px)
+            for x0, w, alt in ((7.0, 0.9, 1.0), (15.5, 1.6, 0.45)):
+                for sei in (-0.8, 0.8): m = x0 + sei + w * np.sin(2 * np.pi * Y / g + x0); a = np.abs((X - m + g / 2) % g - g / 2); h += alt * (-0.045 * np.clip(1 - (a / 0.15) ** 4, 0, 1) * (0.75 + 0.25 * np.sign(np.sin(2 * np.pi * Y / 0.1875))) + 0.028 * np.exp(-((a - 0.21) / 0.06) ** 2))
+            return h, f, g
+        h = 0.050 * periodisch(n, 2, 14, 1.3, 22) + 0.012 * periodisch(n, 14, 60, 1.0, 23)
+        for _ in range(1500): a, t = r.uniform(0.13, 0.34), r.uniform(0.012, 0.05); w = r.uniform(0, 6.3); c, s = math.cos(w), math.sin(w); o, v = stempel(h, *r.uniform(0, n, 2), (int(a * px * 3) + 2, lambda X, Y: (lambda d: -np.exp(-d ** 2) + 0.35 * np.exp(-((d - 1.5) / 0.45) ** 2))(np.hypot((X * c + Y * s) / (a * px * 1.35), (-X * s + Y * c) / (a * px))))); h[o] += t * v
+        return h, f, g
     g = 6.0; px = n / g; h = 0.016 * periodisch(n, 1, 7, 1.2, 1) + 0.0042 * periodisch(n, 7, 40, 0.8, 2) + 0.0009 * periodisch(n, 80, 420, 0.1, 3); f = np.array([.52, .405, .265]) * eins * (1 + 0.04 * periodisch(n, 2, 20, 1, 4) + 0.045 * periodisch(n, 150, 500, 0, 5))[..., None]
     for spur, (x0, y0, dx, dy, alt) in enumerate(((0.10, 0.0, 0, 1, 1.0), (0.0, 0.32, 1, 0, 0.45), (0.45, 0.0, 1, 1, 0.8), (0.78, 0.0, 0, 1, 0.3), (0.0, 0.80, 1, 1, 0.55))):      # Spuren laufen über den Rand weiter
         L = math.hypot(dx, dy) * g; z = round(L / 0.72); w = math.atan2(dy, dx)
@@ -379,7 +389,7 @@ def korn(art, aus_n):
         for i in (-1, 0, 1):
             for j in (-1, 0, 1): o = bpy.data.objects.new('k', d); o.location = (i * g, j * g, 0); bpy.context.collection.objects.link(o)
     # Fels steht im Spiel meist senkrecht: Licht schräg von oben links statt der echten Richtung
-    az, ho = (math.radians(315), 32) if art == 'stein' else (math.radians(SONNE_AZ), SONNE_HOCH if art == 'sand' else 22); ho = math.radians(ho); sonne(0); bpy.data.objects['sonne'].rotation_euler = Vector((math.sin(az) * math.cos(ho), math.cos(az) * math.cos(ho), math.sin(ho))).to_track_quat('Z', 'Y').to_euler()
+    az, ho = (math.radians(315), 32) if art == 'stein' else (math.radians(SONNE_AZ), SONNE_HOCH if art in ('sand', 'mulden', 'reifen') else 22); ho = math.radians(ho); sonne(0); bpy.data.objects['sonne'].rotation_euler = Vector((math.sin(az) * math.cos(ho), math.cos(az) * math.cos(ho), math.sin(ho))).to_track_quat('Z', 'Y').to_euler()
     k = bpy.data.objects.new('kamera', bpy.data.cameras.new('kamera')); bpy.context.collection.objects.link(k); s.camera = k; k.data.type = 'ORTHO'; k.data.ortho_scale = g; k.location = (g / 2, g / 2, 20); b = K.rechne('korn_' + art, aus_n, aus_n)[..., :3].astype(float)
     # Langsame Schwankungen heraus, sonst sieht man die Wiederholung
     fr = np.fft.fftfreq(aus_n) * aus_n; k = np.hypot(*np.meshgrid(fr, fr)); tief = np.exp(-(k / 2.2) ** 2); grob = np.stack([np.fft.ifft2(np.fft.fft2(b[..., c]) * tief).real for c in range(3)], -1); b = b / grob; b = b if art == 'erde' else np.repeat(b.mean(2, keepdims=True), 3, 2); b /= b.mean((0, 1)); sag('Korn', art, f'Streuung {b.std():.2f}, hellste Stelle {b.max():.1f}')
@@ -400,6 +410,11 @@ if __name__ == '__main__':
         if 'leute' in A: t, m = leute(range(len(LEUTE))); speichere(t, aus('leute'), 86); merke('leute', m); probe(t, 'leute')
         if 'haeuser' in A: t = haeuser(); speichere(t, aus('haeuser'), 90); speichere(np.dstack([t[..., :3] * (1.6 * t[..., 3:] - 0.04), np.ones(t.shape[:2])]), os.path.join(K.ZW, 'probe_haeuser.png'))
         if 'korn' in A:
-            m = {}
-            for q, n, guete in (('erde', 1024, 72), ('stein', 768, 72), ('sand', 768, 70)): t, m[q] = korn(q, n); speichere(t, aus(q), guete); speichere(t, os.path.join(K.ZW, f'probe_{q}.png'))
+            m = json.load(open(os.path.join(ZIEL, 'tafeln.json'))).get('korn', {}) if os.path.exists(os.path.join(ZIEL, 'tafeln.json')) else {}
+            nur = [q for q in A if q in ('erde', 'stein', 'sand')] or ['erde', 'stein', 'sand']
+            for q, n, guete in (('erde', 1024, 72), ('stein', 768, 72), ('sand', 768, 70)):
+                if q not in nur: continue
+                t, m[q] = korn(q, n)
+                if q == 'sand': t[..., 0], t[..., 2] = korn('mulden', n)[0][..., 0], korn('reifen', n)[0][..., 0]; guete = 82      # grün: Körner und Fußspuren (6 m), rot: Mulden (24 m), blau: Reifenspuren (24 m)
+                speichere(t, aus(q), guete); speichere(t, os.path.join(K.ZW, f'probe_{q}.png'))
             merke('korn', m)

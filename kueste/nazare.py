@@ -15,7 +15,7 @@ BILDER = ARG[1] if len(ARG) > 1 else ZW
 SONNE, HIMMEL, UNTEN = (2.1, 1.75, 1.32), (0.34, 0.41, 0.52), (0.24, 0.25, 0.25)       # wie licht() in src/land.js, Himmel etwas heller. Unten das Rücklicht: Vor der Klippe liegt an großen Tagen alles voll weißem Schaum
 FELD = (-108, -128, 632, 402)                                                          # Ausschnitt des Fels: x0, y0, x1, y1
 DACH, BLOCK, VORWERK, GRUND = 46.8, 45.9, 42.6, 40.6                                   # Fort: obere Plattform, Block am Tor, Vorwerk zum Meer, Boden davor. Geschätzt, Leuchtfeuer laut Verzeichnis auf rund 50 m
-FEIN, DREIECKE, GROSS, GROSS_FORT = 1.05, 46000, 3072, 1024; PROBE = ARG[0] == 'probe'; GROSS, GROSS_FORT = (1024, 512) if PROBE else (GROSS, GROSS_FORT)
+FEIN, DREIECKE, GROSS, GROSS_FORT = 1.05, 46000, 3072, 2048; PROBE = ARG[0] == 'probe'; GROSS, GROSS_FORT = (1024, 512) if PROBE else (GROSS, GROSS_FORT)
 D = np.load(os.path.join(ZW, 'vorlage.npz')); T0 = time.time()
 sag = lambda *a: print(f'[{time.time() - T0:5.0f} s]', *a, flush=True)
 lin = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
@@ -86,7 +86,15 @@ def schicht(b, feld):
     i = np.clip(np.searchsorted(GRENZE, b), 1, 418); u = b - GRENZE[i - 1]; o = GRENZE[i] - b; w0, w1 = 0.5 * glatt(0.35, 0, u), 0.5 * glatt(0.35, 0, o); e = (lambda a: a[..., None]) if feld.ndim == 2 else (lambda a: a); return feld[i] * e(1 - w0 - w1) + feld[i - 1] * e(w0) + feld[i + 1] * e(w1)
 
 
-MASKE = {k: D['m_' + k][::1].astype(np.float32) / 255 for k in ('asphalt', 'pflaster', 'weg', 'gruen')}            # Straße, Pflaster, Wege, Bewuchs von colab/kueste_nazare.py, 25 cm je Punkt
+MASKE = {k: D['m_' + k][::1].astype(np.float32) / 255 for k in ('asphalt', 'pflaster', 'weg', 'gruen')}
+if os.path.exists(os.path.join(ZW, 'orte.npz')):                        # Matten der Mittagsblume: Kreise um ihre Orte, der Rand franst im Stoff aus
+    M0 = MASKE['weg']; m = np.zeros_like(M0); d0 = (FELD[2] - FELD[0]) / M0.shape[1]; i0, j0 = np.mgrid[-8:9, -8:9]
+    for x, y, _, a, *_ in np.load(os.path.join(ZW, 'orte.npz'))['pflanzen']:
+        i, j = int((y - FELD[1]) / d0), int((x - FELD[0]) / d0)
+        if a == 7 and 8 <= i < m.shape[0] - 9 and 8 <= j < m.shape[1] - 9: q = (slice(i - 8, i + 9), slice(j - 8, j + 9)); m[q] = np.maximum(m[q], np.clip(1.25 - np.hypot(i0, j0) * d0 / 1.3, 0, 1))
+    MASKE['matten'] = m
+else: MASKE['matten'] = np.zeros_like(MASKE['weg'])
+# Straße, Pflaster, Wege, Bewuchs von colab/kueste_nazare.py, 25 cm je Punkt
 def maske(k, x, y):
     m = MASKE[k]; d = (FELD[2] - FELD[0]) / m.shape[1]; i = np.clip((y - FELD[1]) / d - 0.5, 0, m.shape[0] - 1.001); j = np.clip((x - FELD[0]) / d - 0.5, 0, m.shape[1] - 1.001); a, b = i.astype(int), j.astype(int); u, v = i - a, j - b; return (m[a, b] * (1 - v) + m[a, b + 1] * v) * (1 - u) + (m[a + 1, b] * (1 - v) + m[a + 1, b + 1] * v) * u
 
@@ -150,12 +158,13 @@ def felsstoff():
     # Straße, Pflaster, Wege und Bewuchs scharf aus den Masken, sonst wären sie so grob wie das Netz
     from mathutils import Vector
     def tafel(name, kanaele): a = np.dstack([MASKE[k] for k in kanaele] + [np.ones_like(MASKE['weg'])] * (4 - len(kanaele))); im = bpy.data.images.new(name, a.shape[1], a.shape[0], float_buffer=True, alpha=False); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(a.astype(np.float32).ravel()); im.pack(); k = n('ShaderNodeTexImage'); k.image = im; k.extension = 'EXTEND'; l(lage.outputs[0], k.inputs['Vector']); q = n('ShaderNodeSeparateColor'); l(k.outputs['Color'], q.inputs[0]); return q.outputs
-    v1 = n('ShaderNodeVectorMath'); v1.operation = 'SUBTRACT'; v1.inputs[1].default_value = (FELD[0], FELD[1], 0); l(ort, v1.inputs[0]); lage = n('ShaderNodeVectorMath'); lage.operation = 'MULTIPLY'; lage.inputs[1].default_value = (1 / (FELD[2] - FELD[0]), 1 / (FELD[3] - FELD[1]), 0); l(v1.outputs[0], lage.inputs[0]); eins, zwei = tafel('decke', ('asphalt', 'pflaster', 'weg')), tafel('bewuchs', ('gruen',)); eben = attr('eben').outputs['Fac']
+    v1 = n('ShaderNodeVectorMath'); v1.operation = 'SUBTRACT'; v1.inputs[1].default_value = (FELD[0], FELD[1], 0); l(ort, v1.inputs[0]); lage = n('ShaderNodeVectorMath'); lage.operation = 'MULTIPLY'; lage.inputs[1].default_value = (1 / (FELD[2] - FELD[0]), 1 / (FELD[3] - FELD[1]), 0); l(v1.outputs[0], lage.inputs[0]); eins, zwei = tafel('decke', ('asphalt', 'pflaster', 'weg')), tafel('bewuchs', ('gruen', 'matten')); eben = attr('eben').outputs['Fac']
     def mische(a, c, w): k = n('ShaderNodeMix'); k.data_type = 'RGBA'; l(a, k.inputs[6]); (l(c, k.inputs[7]) if hasattr(c, 'links') else setattr(k.inputs[7], 'default_value', (*c, 1))); l(w, k.inputs['Factor']); return k.outputs[2]
+    def gruenton(): k = n('ShaderNodeRGB'); k.outputs[0].default_value = (.140, .160, .058, 1); return k.outputs[0]
     def stufe(w, a, c, hoechst=1.0): k = n('ShaderNodeMapRange'); k.interpolation_type = 'SMOOTHSTEP'; k.inputs['From Min'].default_value, k.inputs['From Max'].default_value, k.inputs['To Max'].default_value = a, c, hoechst; l(w, k.inputs['Value']); return k.outputs['Result']
     def rauschen(skala, detail): k = n('ShaderNodeTexNoise'); k.inputs['Scale'].default_value = skala; k.inputs['Detail'].default_value = detail; l(ort, k.inputs['Vector']); return k.outputs['Fac']
     fein, grob = rauschen(0.9, 5), rauschen(0.16, 4); wiese = n('ShaderNodeRGB'); wiese.outputs[0].default_value = (.128, .118, .054, 1); wiese = mische(mische(wiese.outputs[0], (.235, .192, .102), stufe(grob, 0.50, 0.66, 0.85)), (.058, .064, .029), stufe(fein, 0.50, 0.64, 0.8))
-    farbe = mische(attr('farbe').outputs['Color'], wiese, rechne('MULTIPLY', rechne('MULTIPLY', stufe(rechne('ADD', zwei[0], rechne('MULTIPLY', rechne('SUBTRACT', fein, 0.5), 1.1)), 0.25, 0.70), eben), 0.92)); farbe = mische(farbe, (.455, .350, .228), rechne('MULTIPLY', rechne('MULTIPLY', eins[2], eben), 0.62)); farbe = mische(farbe, (.355, .325, .275), rechne('MULTIPLY', eins[1], eben)); teer = n('ShaderNodeRGB'); teer.outputs[0].default_value = (.112, .108, .103, 1); farbe = mische(farbe, mische(teer.outputs[0], (.185, .172, .150), stufe(grob, 0.48, 0.70, 0.8)), rechne('MULTIPLY', eins[0], eben)); hart = rechne('MULTIPLY', rechne('ADD', eins[0], rechne('MULTIPLY', eins[1], 0.7)), eben); hell = rechne('ADD', rechne('MULTIPLY', hell, rechne('SUBTRACT', 1.0, rechne('MULTIPLY', hart, 0.75))), rechne('MULTIPLY', hart, 0.75))
+    farbe = mische(attr('farbe').outputs['Color'], wiese, rechne('MULTIPLY', rechne('MULTIPLY', stufe(rechne('ADD', zwei[0], rechne('MULTIPLY', rechne('SUBTRACT', fein, 0.5), 1.1)), 0.25, 0.70), eben), 0.92)); farbe = mische(farbe, (.455, .350, .228), rechne('MULTIPLY', rechne('MULTIPLY', eins[2], eben), 0.62)); farbe = mische(farbe, (.355, .325, .275), rechne('MULTIPLY', eins[1], eben)); teer = n('ShaderNodeRGB'); teer.outputs[0].default_value = (.112, .108, .103, 1); farbe = mische(farbe, mische(teer.outputs[0], (.185, .172, .150), stufe(grob, 0.48, 0.70, 0.8)), rechne('MULTIPLY', eins[0], eben)); matte = stufe(rechne('ADD', zwei[1], rechne('MULTIPLY', rechne('SUBTRACT', rauschen(2.6, 4), 0.5), 1.5)), 0.30, 0.52); farbe = mische(farbe, mische(gruenton(), (.300, .125, .060), stufe(rauschen(1.3, 3), 0.50, 0.68, 0.75)), rechne('MULTIPLY', matte, 0.94)); hart = rechne('MULTIPLY', rechne('ADD', eins[0], rechne('MULTIPLY', eins[1], 0.7)), eben); hell = rechne('ADD', rechne('MULTIPLY', hell, rechne('SUBTRACT', 1.0, rechne('MULTIPLY', hart, 0.75))), rechne('MULTIPLY', hart, 0.75))
     f = n('ShaderNodeVectorMath'); f.operation = 'SCALE'; l(farbe, f.inputs[0]); l(hell, f.inputs['Scale']); l(f.outputs[0], b.inputs['Base Color'])
     hoehe = rechne('ADD', rechne('MULTIPLY', rau, 1.3), rechne('MULTIPLY_ADD', bank, 1.5, rechne('MULTIPLY', kluft, 0.35))); bu = n('ShaderNodeBump'); bu.inputs['Strength'].default_value = 0.85; bu.inputs['Distance'].default_value = 1.0; l(rechne('MULTIPLY', hoehe, rechne('SUBTRACT', 1.0, rechne('MULTIPLY', rechne('MAXIMUM', hart, rechne('MULTIPLY', eben, 0.55)), 0.9))), bu.inputs['Height']); l(bu.outputs[0], b.inputs['Normal']); return m
 
@@ -180,6 +189,26 @@ class Bau:
         p = np.array(p, float); p = p if np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]) > 0 else p[::-1]; n = len(p); u = np.roll(p, -1, 0) - p; u /= np.linalg.norm(u, axis=1)[:, None]; aus = np.stack([u[:, 1], -u[:, 0]], 1); vor = np.roll(aus, 1, 0); g = aus + vor; g /= np.maximum(np.sum(g * aus, 1), 0.35)[:, None]; r = lambda d: p + g * d; q = lambda a, z: (a[0], a[1], z); m = lambda d, z: [q(a, z) for a in r(d)]
         ring = lambda A, B, art=1, c=farbe, nur=range(n): [s.vier([A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]], c, art) for i in nur]; kopf = oben + brust; ring(m(neigung * (oben - tief), tief), m(0, oben - 0.5)); si = tuple(1.18 * x for x in farbe); ring(m(0, oben - 0.5), m(0.18, oben - 0.42), 2, si); ring(m(0.18, oben - 0.42), m(0.18, oben - 0.2), 2, si); ring(m(0.18, oben - 0.2), m(0, oben - 0.12), 2, si); zu = [i for i in range(n) if i not in offen]
         ring(m(0, oben - 0.12), m(0, kopf), 1, farbe, zu); ring(m(0, kopf), m(-dick, kopf), 2, si, zu); ring(m(-dick, kopf), m(-dick, oben), 1, farbe, zu); ecke = m(-0.02, oben); s.flaeche(ecke, boden)
+    def wagen(s, x, y, r, art, farbe, gr):
+        """Auto oder Kastenwagen, steht mit allen vier Rädern auf dem Boden. Formen erfunden, keine bestimmte Marke."""
+        bus = art == 'bus'; w, rad, ax = (1.0, 0.34, 1.75) if bus else (0.89, 0.31, 1.28); c, k = math.cos(r), math.sin(r); boden = {(i, j): gr(x + i * ax * c - j * w * k, y + i * ax * k + j * w * c) for i in (-1, 1) for j in (-1, 1)}; h = sum(boden.values()) / 4; nu = (boden[1, -1] + boden[1, 1] - boden[-1, -1] - boden[-1, 1]) / (4 * ax); nv = (boden[1, 1] + boden[-1, 1] - boden[1, -1] - boden[-1, -1]) / (4 * w)
+        U, V = np.array([c, k, nu]), np.array([-k, c, nv]); U /= np.linalg.norm(U); V /= np.linalg.norm(V); W = np.cross(U, V); p = lambda u, v, z: tuple(np.array([x, y, h - 0.03]) + U * u + V * v + W * z); glas, gummi = (.035, .045, .052), (.018, .018, .018)
+        def huelle(kette, unten, breit, farben, seite):                 # Seitenansicht von hinten nach vorn, Breite je Punkt
+            for (u0, z0), (u1, z1), b0, b1, f, g in zip(kette[:-1], kette[1:], breit[:-1], breit[1:], farben, seite):
+                s.vier([p(u0, -b0, z0), p(u1, -b1, z1), p(u1, b1, z1), p(u0, b0, z0)], f)
+                if g is not None and abs(u1 - u0) > 0.02: q = breit[0]; s.vier([p(u0, -q, unten), p(u1, -q, unten), p(u1, -b1, z1), p(u0, -b0, z0)], g); s.vier([p(u1, q, unten), p(u0, q, unten), p(u0, b0, z0), p(u1, b1, z1)], g)
+        if bus:
+            K = [(-2.72, .34), (-2.76, 1.25), (-2.66, 2.34), (-2.45, 2.44), (1.35, 2.44), (1.62, 2.30), (2.12, 1.42), (2.66, 1.18), (2.80, .75), (2.76, .34)]; huelle(K, .34, [w] * len(K), [farbe] * 5 + [glas] + [farbe] * 3, [farbe] * 9)
+            for v in (-1, 1): q = [(.95, 1.35), (1.92, 1.35), (1.50, 2.08), (.95, 2.08)]; e = [p(u, v * (w + .012), z) for u, z in q]; s.vier(e if v < 0 else e[::-1], glas)
+        else:
+            K = [(-2.08, .26), (-2.14, .62), (-2.02, .90), (-1.70, .97), (.92, .96), (1.92, .80), (2.10, .60), (2.08, .26)]; huelle(K, .26, [w] * len(K), [farbe] * 7, [farbe] * 7)
+            huelle([(-1.72, .95), (-1.30, 1.40), (-1.05, 1.45), (.10, 1.46), (.34, 1.40), (1.06, .95)], .95, [w - .05, w - .20, w - .22, w - .22, w - .20, w - .05], [glas, farbe, farbe, farbe, glas], [glas] * 5)
+            for v in (-1, 1): e = [p(-.42, v * (w - .035), .95), p(-.34, v * (w - .035), .95), p(-.34, v * (w - .205), 1.45), p(-.42, v * (w - .205), 1.45)]; s.vier(e if v < 0 else e[::-1], farbe)
+        for i in (-1, 1):
+            for j in (-1, 1):
+                for a in range(10):
+                    t0, t1 = 2 * math.pi * a / 10, 2 * math.pi * (a + 1) / 10; q = lambda t, v, g=1.0: p(i * ax + g * rad * math.cos(t), j * v, rad + g * rad * math.sin(t)); lauf = [q(t0, w + .02), q(t1, w + .02), q(t1, w - .2), q(t0, w - .2)]; s.vier(lauf if j > 0 else lauf[::-1], gummi)
+                    for g0, g1, f, aus in ((1.0, .62, gummi, .02), (.62, .02, (.30, .30, .30), .024)): e = [q(t0, w + aus, g0), q(t1, w + aus, g0), q(t1, w + aus, g1), q(t0, w + aus, g1)]; s.vier(e if j < 0 else e[::-1], f)
     def flaeche(s, e, farbe):
         """Vieleck in Dreiecke (Ohren abschneiden), als Vierecke mit doppelter Ecke."""
         k = list(range(len(e))); P = np.array(e)[:, :2]; kr = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -204,7 +233,6 @@ def fort():
         A, B = np.array(A), np.array(B); L = np.linalg.norm(B - A); u = (B - A) / L; aus = np.array([-u[1], u[0]]); aus = aus if aus @ ((A + B) / 2 - np.array([14., 2.])) > 0 else -aus
         for t in np.arange(2.8, L - 1.5, 4.2):
             q = A + u * t; z = DACH - 2.6; h = 0.07 * (DACH - z) + 0.05; F = [(*(q - u * 0.28 + aus * h), z), (*(q + u * 0.28 + aus * h), z), (*(q + u * 0.28 + aus * h), z + 0.9), (*(q - u * 0.28 + aus * h), z + 0.9)]; nrm = np.cross(np.subtract(F[1], F[0]), np.subtract(F[3], F[0])); b.vier(F if nrm[:2] @ aus > 0 else F[::-1], (.03, .026, .022))
-    for x, y in ((9, 3.5), (20, 8.5)): b.kasten((x, y, DACH + 0.45), (1.1, 1.1, 0.9), (.30, .16, .09))
     # Leuchtturm: ganz rot, runder Körper, Umgang mit Geländer, verglaste Laterne, Kuppel mit Kugel und Wetterfahne
     z = DACH; b.dreh([(2.0, z - 0.3), (2.0, z + 0.55), (0.1, z + 0.55)], (.42, .36, .28), 24, art=2); z += 0.55; b.dreh([(1.98, z), (1.98, z + 0.14), (1.1, z + 0.14)], rot, 24); b.dreh([(1.16, z + 0.14), (1.16, z + 2.05), (1.24, z + 2.09), (1.24, z + 2.2), (1.02, z + 2.2)], rot, 24); b.dreh([(1.02, z + 2.2), (1.02, z + 3.55)], glas, 24); b.dreh([(1.3, z + 3.55), (1.42, z + 3.62), (1.30, z + 3.80), (1.05, z + 4.12), (0.70, z + 4.38), (0.30, z + 4.50), (0.22, z + 4.72)], rot, 24); b.dreh([(1.02, z + 3.55), (1.3, z + 3.55)], (.3, .02, .015), 24); b.dreh([(0.05, z + 4.68), (0.24, z + 4.76), (0.30, z + 4.95), (0.24, z + 5.14), (0.05, z + 5.22)], rot, 12)
     for i in range(8): a = 2 * math.pi * i / 8 + 0.2; c, k = math.cos(a), math.sin(a); b.stab((1.06 * c, 1.06 * k, z + 2.2), (1.06 * c, 1.06 * k, z + 3.6), 0.045, rot, 4); b.stab((1.88 * c, 1.88 * k, z + 0.14), (1.88 * c, 1.88 * k, z + 1.28), 0.04, rot, 4)
@@ -214,8 +242,8 @@ def fort():
     # Masten, Kastenwagen und Autos auf dem Platz (geschätzt)
     for x, y, h in ((44, 4, 7), (52, 16, 7), (66, 9, 7.5), (92, 17, 7.5)): b.stab((x, y, GRUND - 1), (x, y, GRUND + h), 0.12, (.22, .17, .12), 5)
     gr = lambda x, y: float(D['kopf'][int(round(y - D['kopf_lage'][1])), int(round(x - D['kopf_lage'][0]))])
-    for x, y, r, g, f in ((47, 9, .5, (5.6, 2.1, 2.5), (.62, .61, .58)), (51, 5.5, .4, (4.3, 1.8, 1.45), (.05, .055, .06)), (55, 11.5, .6, (4.4, 1.8, 1.5), (.45, .45, .46)), (60, 5.5, .3, (4.2, 1.8, 1.5), (.28, .025, .02)), (72, 10, .35, (6.2, 2.3, 2.9), (.60, .58, .55)), (80, 14, .4, (4.4, 1.8, 1.5), (.08, .10, .16))):
-        h = min(gr(x, y), GRUND + 2 + 0.05 * max(0, x - 60)); b.kasten((x, y, h + 0.3 + g[2] * 0.3), (g[0], g[1], g[2] * 0.62), f, 0, r); b.kasten((x, y, h + 0.25 + g[2] * 0.78), (g[0] * 0.62 if g[2] < 2 else g[0] * 0.98, g[1] * 0.9, g[2] * 0.42), (.06, .07, .08) if g[2] < 2 else f, 0, r)
+    if os.path.exists(os.path.join(ZW, 'oben.npz')): ob = np.load(os.path.join(ZW, 'oben.npz')); gr = lambda x, y: float(ob['z'][int(round((y - float(ob['y0'])) / float(ob['d']))), int(round((x - float(ob['x0'])) / float(ob['d'])))])
+    for x, y, r, art, f in ((47, 9, .5, 'bus', (.60, .59, .56)), (51, 5.5, .4, 'auto', (.055, .06, .065)), (55, 11.5, .6, 'auto', (.42, .42, .43)), (60, 5.5, .3, 'auto', (.28, .025, .02)), (72, 10, .35, 'bus', (.58, .56, .53)), (80, 14, .4, 'auto', (.07, .10, .17))): b.wagen(x, y, r, art, f, gr)
     o = netz('fort', b.v, b.f, bauStoff(), farbe=np.array(b.c), art=np.array(b.a, float)); sag('Fort:', len(b.f), 'Vierecke'); return o
 
 
@@ -292,11 +320,12 @@ def schattenwerfer():
         for _ in range(n): a, q, t = rng.uniform(0, 6.3), rng.normal(0, breit * .28, 2), rng.uniform(0, .8); e = np.array([math.cos(a) * t, math.sin(a) * t, 1]); w = np.array([-math.sin(a), math.cos(a), 0]) * dick; p = np.array([*q, 0]); b.vier([p - w, p + w, p + e * hoch * rng.uniform(.5, 1) + w * .4, p + e * hoch * rng.uniform(.5, 1) - w * .4], (0, 0, 0))
         return b
     baum = lambda z, r, h: kugeln([(0, 0, z * .5, .13, z * .6)] + [(*rng.normal(0, r * .5, 2), z + rng.uniform(-.6, .8) * h, r * rng.uniform(.35, .6), h * rng.uniform(.4, .7)) for _ in range(9)])
-    form = dict(seekiefer=(baum(6.2, 3.0, 1.6), 8.65), kiefer=(baum(8.0, 3.0, 2.2), 10.7), jung=(kugeln([(0, 0, .9 + .55 * k, 1.75 - .22 * k, .6) for k in range(7)]), 5.2), mastix=(kugeln([(*rng.uniform(-1.3, 1.3, 2), .35, .75, rng.uniform(.6, 1.3)) for _ in range(9)]), 1.9), ginster=(halme(150, 1.6, 1.5, .045), 1.64), schilf=(halme(120, 3.0, 4.0, .035), 4.15), gras=(halme(60, 1.1, .6, .012), .77), mittagsblume=(kugeln([(0, 0, 0, 1.0, .2)]), .61)); mensch = kugeln([(-.09, 0, .42, .085, .45), (.09, 0, .42, .085, .45), (0, 0, 1.12, .23, .36), (0, 0, 1.63, .105, .13)]); netze = {k: netz('s_' + k, b.v, b.f, st) for k, (b, _) in form.items()}; netze['mensch'] = netz('s_mensch', mensch.v, mensch.f, st); stein = kugeln([(0, 0, .15, 1, .6)]); netze['stein'] = netz('s_stein', stein.v, stein.f, st)
+    form = dict(seekiefer=(baum(6.2, 3.0, 1.6), 8.65), kiefer=(baum(8.0, 3.0, 2.2), 10.7), jung=(kugeln([(0, 0, .9 + .55 * k, 1.75 - .22 * k, .6) for k in range(7)]), 5.2), mastix=(kugeln([(*rng.uniform(-1.2, 1.2, 2), 1.15, .70, rng.uniform(.5, .75)) for _ in range(9)]), 1.9), ginster=(halme(150, 1.6, 1.5, .045), 1.64), schilf=(halme(120, 3.0, 4.0, .035), 4.15), gras=(halme(60, 1.1, .6, .012), .77), mittagsblume=(kugeln([(0, 0, 0, 1.0, .2)]), .61)); mensch = kugeln([(-.09, 0, .42, .085, .45), (.09, 0, .42, .085, .45), (0, 0, 1.12, .23, .36), (0, 0, 1.63, .105, .13)]); netze = {k: netz('s_' + k, b.v, b.f, st) for k, (b, _) in form.items()}; netze['mensch'] = netz('s_mensch', mensch.v, mensch.f, st); stein = kugeln([(0, 0, .15, 1, .6)]); netze['stein'] = netz('s_stein', stein.v, stein.f, st)
     def setze(k, x, y, z, b, h): q = bpy.data.objects.new('s', netze[k].data); q.location = (x, y, z); q.scale = (b, b, h); q.rotation_euler = (0, 0, rng.uniform(0, 6.3)); bpy.context.collection.objects.link(q)
     x0, y0, x1, y1 = FELD; z = 0; T = {'gras': 1.55, 'mittagsblume': 2.38, 'mastix': 4.46, 'ginster': 2.26, 'schilf': 4.68, 'seekiefer': 6.77, 'kiefer': 7.48, 'jung': 4.67}
     for x, y, h, a, ho, br, _ in o['pflanzen']:
         k = namen[int(a)]
+        if k == 'mittagsblume': continue                                # liegt als Matte flach auf, siehe felsstoff
         if x0 < x < x1 and y0 < y < y1: setze(k, x, y, h, br / T[k], ho / form[k][1]); z += 1
     for x, y, h, a, g, _ in o['leute']: setze('mensch', x, y, h, 1, g if a != 15 else 0.5)
     for x, y, h, r, _ in o['steine']: setze('stein', x, y, h, r * .85, r * .8)
