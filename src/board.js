@@ -2,6 +2,7 @@
 // Bild und Physik benutzen also dieselben Maße.
 import * as THREE from 'three';
 import { shape } from './boards.js';
+import { NAME } from './sprache.js';
 
 // Gruppe, in der immer nur das gewählte Brett steckt. Modelle werden beim ersten Gebrauch gebaut.
 export function createBoard() {
@@ -63,6 +64,6 @@ function graphic(look) {
   // Pad am Heck
   if (look.pad) { x.fillStyle = '#23272b'; x.fillRect(86, 1640, 160, 270); x.fillRect(266, 1640, 160, 270); x.fillStyle = '#343a40'; }
   if (look.pad) for (let py = 1650; py < 1900; py += 16) for (let px = 94; px < 420; px += 16) if (px < 238 || px > 270) x.fillRect(px, py, 9, 9);
-  x.save(); x.translate(400, 1180); x.rotate(-Math.PI / 2); x.fillStyle = 'rgba(29,74,87,.9)'; x.font = '700 92px Georgia, serif'; x.fillText('szurf', 0, 0); x.restore();
+  x.save(); x.translate(400, 1180); x.rotate(-Math.PI / 2); x.fillStyle = 'rgba(29,74,87,.9)'; x.font = '700 92px Georgia, serif'; x.fillText(NAME, 0, 0); x.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }

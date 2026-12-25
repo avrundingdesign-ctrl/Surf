@@ -4,6 +4,7 @@
 // Aus echten Regeln: die zwei besten Wellen, schwierige Manöver zählen mehr, Abwechslung auch, und wer dabei stürzt,
 // bekommt das letzte Manöver nicht. Angepasst nach Augenmaß: alle Punktwerte unten.
 import { clamp, smooth } from './profile.js';
+import { t, zahl } from './sprache.js'; export { zahl };
 
 export const WERT = {
   tube: (e) => 1.0 + 1.15 * Math.min(e.dur, 6),
@@ -20,15 +21,28 @@ export const REGEL = {
   oben: 0.6, turnMin: 8, // ein Turn zählt ab dieser Höhe auf der Wand und diesem Druck, m/s²
 };
 const STUFE = [[8, 'überragend'], [6, 'sehr gut'], [4, 'gut'], [2, 'ordentlich'], [0, 'schwach']];
-export const wort = (note) => STUFE.find(([ab]) => note >= ab)[1];
-export const zahl = (x) => x.toFixed(1).replace('.', ',');
+export const wort = (note) => t(STUFE.find(([ab]) => note >= ab)[1]);
 
 // manoever: [{ art, wert }], zeit in s, tempo im Mittel in m/s
-export function note(manoever, zeit, tempo) {
+export function summe(manoever, zeit, tempo) {
   const da = {}; let summe = 1.2 * Math.min(1, zeit / 10) * smooth(5, 8.5, tempo);
   [...manoever].sort((a, b) => b.wert - a.wert).forEach((m, i) => { summe += m.wert * REGEL.rang ** i * REGEL.gleich ** (da[m.art] ?? 0); da[m.art] = (da[m.art] ?? 0) + 1; });
-  return Math.round(Math.min(10, 10.6 * (1 - Math.exp(-((summe / 7) ** 1.25)))) * 10) / 10;
+  return summe;
 }
+export const note = (...a) => Math.round(Math.min(10, 10.6 * (1 - Math.exp(-((summe(...a) / 7) ** 1.25)))) * 10) / 10;
+
+// --- Punkte für die Online-Bestenliste ---
+// Die Note endet bei 10, die Punkte nicht. Eine Liste je Welle, darum gibt es für schwerere Stufen einen Bonus (Augenmaß, mit dem Autopiloten abgestimmt).
+// Der Server (TRIN-Repo, src/lib/surf-game-score.ts) rechnet genau dasselbe. Beide prüfen sich an derselben Datei surf-it-beispiele.json.
+export const FASSUNG = '1', BONUS = { stufe: { leicht: 1, mittel: 1.15, schwer: 1.3 }, riesig: 1 };
+const FELDER_JE = { tube: { dur: 2 }, air: { dur: 2, deg: 0, height: 2 }, cutback: { w: 2 }, slide: { deg: 0 }, turn: { druck: 2 } }, rund = (x, n) => Math.round((x ?? 0) * 10 ** n) / 10 ** n + 0;
+// Was von einer Welle übertragen wird. Gerundet, damit beide Seiten mit denselben Zahlen rechnen
+export function fahrt(w, { spot, stufe, riesig, brett }) {
+  return { spot, stufe, riesig, brett, zeit: rund(w.zeit, 2), tempo: rund(w.tempo, 2), manoever: w.manoever.map((m) => ({ art: m.art, t: rund(m.t, 2), ...Object.fromEntries(Object.entries(FELDER_JE[m.art]).map(([k, n]) => [k, rund(m[k], n)])) })), version: FASSUNG };
+}
+const roh = (f) => summe(f.manoever.map((m) => ({ art: m.art, wert: WERT[m.art](m) })), f.zeit, f.tempo);
+export const punkteVon = (f) => Math.round(100 * roh(f) * BONUS.stufe[f.stufe] * (f.riesig ? BONUS.riesig : 1));
+export const noteVon = (f) => note(f.manoever.map((m) => ({ art: m.art, wert: WERT[m.art](m) })), f.zeit, f.tempo);
 
 export class Wertung {
   constructor() { this.neu(); }
@@ -50,7 +64,7 @@ export class Wertung {
   // sturz: Was in der letzten Sekunde kam, ist nicht gestanden und zählt nicht
   ende(s, { grund = '', sturz = false } = {}) {
     const L = this.lauf; this.lauf = null; if (!L || s.time < REGEL.kurz) return null;
-    const m = sturz ? L.manoever.filter((e) => e.t <= s.time - REGEL.halt) : L.manoever, w = { nr: this.wellen.length + 1, note: note(m, s.time, L.tempo / Math.max(1, L.n)), zeit: s.time, grund, sturz, manoever: m, tube: Math.max(0, ...m.filter((e) => e.art === 'tube').map((e) => e.dur)) };
+    const m = sturz ? L.manoever.filter((e) => e.t <= s.time - REGEL.halt) : L.manoever, w = { nr: this.wellen.length + 1, note: note(m, s.time, L.tempo / Math.max(1, L.n)), zeit: s.time, tempo: L.tempo / Math.max(1, L.n), grund, sturz, manoever: m, tube: Math.max(0, ...m.filter((e) => e.art === 'tube').map((e) => e.dur)) };
     this.wellen.push(w); return w;
   }
   get beste() { return [...this.wellen].sort((a, b) => b.note - a.note).slice(0, 2); }
@@ -60,9 +74,9 @@ export class Wertung {
 // „Tube 6,0 s, 2 Cutbacks, 5 Turns, 49 Sekunden"
 const NAMEN = { cutback: ['Cutback', 'Cutbacks'], air: ['Air', 'Airs'], slide: ['Tailslide', 'Tailslides'], turn: ['Turn', 'Turns'] };
 export function liste(w) {
-  const o = w.tube ? [`Tube ${zahl(w.tube)} s`] : [];
-  for (const [art, [eins, viele]] of Object.entries(NAMEN)) { const n = w.manoever.filter((m) => m.art === art).length; if (n) o.push(`${n} ${n === 1 ? eins : viele}`); }
-  return [...o, `${Math.round(w.zeit)} Sekunden`].join(', ');
+  const o = w.tube ? [t('Tube {0} s', zahl(w.tube))] : [];
+  for (const [art, [eins, viele]] of Object.entries(NAMEN)) { const n = w.manoever.filter((m) => m.art === art).length; if (n) o.push(`${n} ${t(n === 1 ? eins : viele)}`); }
+  return [...o, t('{0} Sekunden', Math.round(w.zeit))].join(', ');
 }
 
 // Rekorde je Spot und Stufe. lager: etwas mit getItem und setItem, im Browser localStorage

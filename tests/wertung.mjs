@@ -4,7 +4,8 @@ import { buildProfile } from '../src/profile.js';
 import { Surfer } from '../src/surfer.js';
 import { Autopilot } from '../src/autopilot.js';
 import { STUFEN } from '../src/stufen.js';
-import { Wertung, Rekorde, note, liste, wort, WERT, REGEL } from '../src/wertung.js';
+import { readFileSync } from 'node:fs';
+import { Wertung, Rekorde, note, noteVon, punkteVon, liste, wort, WERT, REGEL } from '../src/wertung.js';
 import { Lernen, SCHRITTE } from '../src/lernen.js';
 
 const P = buildProfile(), DT = 1 / 240, NICHTS = { steer: 0, back: false, crouch: false }, SEEDS = [1, 2, 3, 4, 5, 6];
@@ -46,4 +47,7 @@ check('Kaputter oder gesperrter Speicher stört nicht', [lager({ 'szurf.rekorde'
 // Einführung: ein guter Fahrer hat sie auf der ersten Welle durch, sie merkt sich den Stand, und wer nichts tut, bleibt beim ersten Schritt
 const E = lager(), einf = new Lernen(E); fahrt(1, RUHIG, { lernen: einf }); check('Einführung ist auf einer guten Welle zu schaffen', einf.fertig && new Lernen(E).fertig, `${einf.nr} von ${SCHRITTE.length}`);
 const faul = new Lernen(lager()); fahrt(1, null, { lernen: faul }); check('Wer nichts tut, bleibt beim ersten Schritt', faul.nr === 0, faul.nr);
+// Dieselben Beispiele rechnet auch der Server der Bestenliste nach (TRIN-Repo). Neu schreiben: node werkzeug/beispiele.mjs schreiben
+const B = JSON.parse(readFileSync(new URL('./surf-it-beispiele.json', import.meta.url), 'utf8')); check('Punkte für die Online-Liste stimmen mit den gemeinsamen Beispielen überein', B.length >= 12 && B.every((b) => punkteVon(b.fahrt) === b.punkte && noteVon(b.fahrt) === b.note), B.length);
+check('Höhere Stufe, mehr Punkte für dieselbe Fahrt', punkteVon({ ...B[0].fahrt, stufe: 'schwer' }) > punkteVon({ ...B[0].fahrt, stufe: 'mittel' }) && punkteVon({ ...B[0].fahrt, stufe: 'mittel' }) > punkteVon({ ...B[0].fahrt, stufe: 'leicht' }));
 console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);

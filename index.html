@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="de">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Szurf</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Surf It</title>
+<meta name="description" content="Surfspiel aus deinen Augen, kostenlos im Browser. By TRIN."><meta name="theme-color" content="#06222b"><meta name="robots" content="noindex"><link rel="canonical" href="https://www.trin-clothing.de/surf-it">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306222b'/%3E%3Cpath d='M3 25c8 0 11-3 12-9 1-7 8-10 14-6-5 0-8 3-8 7s3 6 8 6v3H3z' fill='%237fe3d0'/%3E%3C/svg%3E">
 <style>
   :root { --ink:#f4efe4; --deep:#06222b; --coral:#ff6a45; }
@@ -49,21 +50,39 @@
   @media (max-height:940px) { h1 { font-size:clamp(48px,11vh,96px); margin-bottom:16px } dl { gap:6px 20px; margin-bottom:18px } #menu { padding-bottom:4vh } }
   @media (max-height:720px) and (min-width:1080px) { #spot { top:2vh; padding:12px 18px } #spot p { margin-bottom:8px; font-size:16px } #spot div { margin-bottom:5px } #spot small { font-size:11px; margin-top:6px } }
   #spot a, #andere a { color:inherit; text-decoration:none; padding:3px 12px; border:1.5px solid rgba(244,239,228,.45); border-radius:6px } #spot a:hover, #andere a:hover { border-color:var(--ink) } #spot a.an, #andere a.an { background:var(--ink); color:var(--deep); border-color:var(--ink) }
+  .titel { display:flex; flex-wrap:wrap; align-items:flex-end; gap:0 22px; margin:0 0 26px } .titel h1 { margin-bottom:0 } #marke { display:flex; align-items:center; gap:8px; color:inherit; text-decoration:none; font-weight:600; font-size:18px; padding:4px 0; border-radius:6px } #marke:hover span { text-decoration:underline; text-underline-offset:4px } #marke:focus-visible, #andere a:focus-visible, #spot a:focus-visible, .tafel a:focus-visible { outline:3px solid var(--coral); outline-offset:3px }
+  .logo { display:inline-block; height:58px; aspect-ratio:6/5; background:currentColor; -webkit-mask:url(trin-logo.svg) center/contain no-repeat; mask:url(trin-logo.svg) center/contain no-repeat }
+  @media (max-height:940px) { .titel { margin-bottom:16px } } @media (max-height:740px) { .titel { margin-bottom:8px } .logo { height:42px } }
+  #andere #sprache { border-color:transparent; text-decoration:underline; text-underline-offset:4px } #spot small a { padding:0; border:0; text-decoration:underline }
+  .ruhig, .ruhig * { cursor:none !important } button:disabled { opacity:.6; cursor:default }
+  #karte .online:empty { display:none }
+  /* Bestenliste */
+  #tabelle { display:grid; place-items:center; overflow-y:auto; padding:16px; opacity:0; visibility:hidden; transition:opacity .2s, visibility .2s; background:rgba(4,26,34,.5) } #tabelle.on { opacity:1; visibility:visible; pointer-events:auto } #tabelle .tafel { width:min(620px,100%); background:rgba(4,26,34,.95) } #tabelle h2 { margin-bottom:4px } #tabelle .wo { margin:0 0 16px; font-size:18px }
+  #tabelle table { width:100%; border-collapse:collapse } #tabelle td { padding:7px 8px; border-top:1px solid rgba(244,239,228,.18) } #tabelle td:first-child { width:2.6em; font:600 18px "Bahnschrift","Segoe UI",sans-serif; font-variant-numeric:tabular-nums } #tabelle td:nth-child(2) { font-weight:600; overflow-wrap:anywhere } #tabelle td:nth-child(3) { font-size:14px; opacity:.8 } #tabelle td:last-child { text-align:right; font-weight:600; font-variant-numeric:tabular-nums } #tabelle .ich td { background:rgba(127,227,208,.18) }
+  #tabelle p { margin:0 0 10px } #tabelle p:empty { display:none } #tabelle .eigen { margin-top:14px; font-weight:600 } #tabelle .unten { margin-top:18px } #tabelle .gast strong { display:block; font-size:18px } #tabelle a.knopf { text-decoration:none } #tabelle .reihe { margin-bottom:14px }
+  #tabelle form label { display:block; font-weight:600; margin-bottom:6px } #tabelle form input { font:inherit; color:var(--deep); background:var(--ink); border:0; border-radius:6px; padding:8px 12px; width:14em; max-width:100% } #tabelle form input:focus-visible { outline:3px solid var(--coral); outline-offset:3px } #tabelle form small { display:block; margin:6px 0 14px; opacity:.85 } #tabelle .fehler { color:#ffb59f; font-weight:600 }
+  /* Laden, Handy, Fehler. Liegt über allem, bis das Spiel bereit ist */
+  #laden { position:fixed; inset:0; z-index:9; display:grid; place-content:center; justify-items:start; gap:0; padding:24px; background:var(--deep); transition:opacity .5s, visibility .5s } #laden.weg { opacity:0; visibility:hidden } #laden > * { width:min(26em,calc(100vw - 48px)) } #laden h2 { font-size:26px; line-height:1.2; margin:0 0 10px } #laden p { margin:0 0 20px; font-size:18px }
+  #laden .name { font:italic 700 clamp(56px,10vw,104px)/.9 Georgia,"Times New Roman",serif; letter-spacing:-.045em; margin:0 0 26px -.04em; width:auto } #laden .balken { height:4px; border-radius:2px; background:rgba(244,239,228,.22); overflow:hidden } #laden .balken i { display:block; height:100%; background:#7fe3d0; transform-origin:0 50%; transform:scaleX(0); transition:transform .2s } #laden .stand { margin:12px 0 0; font-size:16px; font-variant-numeric:tabular-nums } #laden .knopf { padding:10px 18px; text-decoration:none }
   #fps { position:absolute; right:14px; top:10px; font:12px Consolas,monospace; opacity:.75; display:none }
 </style>
 </head>
 <body>
+<div id="laden" role="status"><div class="name" data-fest>Surf It</div>
+  <div class="lauf"><div class="balken"><i></i></div><p class="stand" data-fest>&nbsp;</p></div>
+  <div class="halt" hidden><h2 data-fest></h2><p data-fest></p><div class="reihe"></div></div>
+</div>
 <canvas id="c"></canvas>
 <div class="layer" id="wipe"></div>
 <div class="layer" id="hud">
-  <div id="tip"></div><div id="gain"></div><div id="speed"><span>0</span><small>km/h</small></div>
+  <div id="tip"></div><div id="gain"></div><div id="speed"><span>0</span><small data-fest>km/h</small></div>
   <div id="weg"><i></i><span></span></div>
   <div id="next"></div><div id="line"><div class="bar"></div><i></i><div class="t"><span>Weißwasser</span><span>Pocket</span><span>Schulter</span></div></div>
   <div id="stand"></div>
-  <div id="karte"><span class="note"></span><span class="wort"></span><p class="was"></p><p class="rekord"></p><p class="leise"><kbd>V</kbd> von außen ansehen &nbsp; <kbd>P</kbd> Pause</p></div>
+  <div id="karte"><span class="note"></span><span class="wort"></span><p class="was"></p><p class="rekord"></p><p class="online"></p><p class="leise"><kbd>V</kbd> von außen ansehen &nbsp; <kbd>P</kbd> Pause</p></div>
 </div>
 <div class="layer" id="menu">
-  <h1>Szurf</h1>
+  <div class="titel"><h1>Surf It</h1><a id="marke" data-fest href="/surf-it" aria-label="Zurück zu TRIN"><span>by</span><i class="logo"></i></a></div>
   <dl>
     <dt>Im Wasser</dt><dd><kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, <kbd>Leertaste</kbd> aufstehen</dd>
     <dt>Auf der Welle</dt><dd><kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> beim Runterfahren halten, unten loslassen: das gibt Tempo</dd>
@@ -73,8 +92,8 @@
   <p id="rekord"></p>
   <div id="boards"></div>
   <button id="go">Ins Line-up</button>
-  <div id="ein"><label>Ton <input id="ton" type="range" min="0" max="100" step="5"></label><button type="button" id="hinweise"></button><button type="button" id="koerper" hidden></button><button type="button" id="mehrTasten">Alle Tasten</button></div>
-  <nav id="andere"><a href="?">Übungswelle</a> <a href="?spot=saint-leu">Saint-Leu</a> <a href="?spot=pipeline">Pipeline</a></nav>
+  <div id="ein"><label><span>Ton</span> <input id="ton" type="range" min="0" max="100" step="5"></label><button type="button" id="hinweise"></button><button type="button" id="koerper" hidden></button><button type="button" id="voll">Vollbild <kbd>F</kbd></button><button type="button" id="mehrTasten">Alle Tasten</button><button type="button" id="liste" hidden>Bestenliste <kbd>L</kbd></button></div>
+  <nav id="andere"><a data-spot="">Übungswelle</a> <a data-spot="saint-leu">Saint-Leu</a> <a data-spot="pipeline">Pipeline</a> <a id="sprache" data-fest></a></nav>
 </div>
 <div class="layer" id="end" role="dialog" aria-label="Pause"><div class="tafel">
   <h2>Pause</h2>
@@ -86,7 +105,7 @@
   </div><div><section id="pWind"></section><section id="pEin"></section></div></div>
 </div></div>
 <div class="layer" id="film"><div class="oben"><span class="note"></span><p class="was"></p></div><div class="jetzt"></div>
-  <div class="unten"><div class="leiste"><div><i></i></div></div><div class="reihe"><button type="button" class="knopf" id="fHalt">Anhalten <kbd>Leertaste</kbd></button><button type="button" class="knopf" id="fLangsam">Zeitlupe <kbd>S</kbd></button><button type="button" class="knopf" id="fKamera">Kamera <kbd>V</kbd></button><button type="button" class="knopf" id="fZurueck">Zurück <kbd>P</kbd></button><span><kbd>←</kbd> <kbd>→</kbd> 3 Sekunden springen</span></div></div>
+  <div class="unten"><div class="leiste"><div><i></i></div></div><div class="reihe"><button type="button" class="knopf" id="fHalt">Anhalten <kbd>Leertaste</kbd></button><button type="button" class="knopf" id="fLangsam">Zeitlupe <kbd>S</kbd></button><button type="button" class="knopf" id="fKamera">Kamera <kbd>V</kbd></button><button type="button" class="knopf" id="fZurueck">Zurück <kbd>P</kbd></button><button type="button" class="knopf" id="fVoll">Vollbild <kbd>F</kbd></button><span><kbd>←</kbd> <kbd>→</kbd> 3 Sekunden springen</span></div></div>
 </div>
 <div class="layer" id="tasten" role="dialog" aria-label="Alle Tasten"><div class="tafel">
   <h2>Alle Tasten</h2>
@@ -106,15 +125,26 @@
     <dt><kbd>W</kbd></dt><dd>umschauen</dd>
   </dl><h3>Jederzeit</h3><dl>
     <dt>Maus</dt><dd>Taste halten und ziehen: umsehen, auch nach unten auf Beine und Brett</dd>
-    <dt><kbd>P</kbd> oder <kbd>Esc</kbd></dt><dd>Pause</dd>
+    <dt><kbd>P</kbd> oder <kbd>Esc</kbd></dt><dd>anhalten</dd>
     <dt><kbd>R</kbd></dt><dd>zurück ins Line-up</dd>
     <dt><kbd>V</kbd></dt><dd>auf der Welle von außen fahren, im Wasser die letzte Welle ansehen</dd>
+    <dt><kbd>F</kbd></dt><dd>Vollbild an und aus</dd>
     <dt><kbd>H</kbd> <kbd>K</kbd> <kbd>M</kbd></dt><dd>Hinweise, Körper und Ton an und aus</dd>
     <dt><kbd>1</kbd> bis <kbd>4</kbd></dt><dd>Brett, in Menü und Pause. Stufe mit <kbd>↑</kbd> <kbd>↓</kbd></dd>
   </dl></div></div>
   <div class="reihe"><button type="button" class="knopf voll" id="tastenZu">Schließen</button><button type="button" class="knopf" id="nochmal">Einführung noch einmal</button></div>
 </div></div>
+<div class="layer" id="tabelle" role="dialog" aria-label="Bestenliste"><div class="tafel">
+  <h2>Bestenliste</h2><p class="wo" data-fest></p>
+  <table><tbody></tbody></table><p class="leer">Noch steht hier niemand. Die erste Welle ist Platz 1.</p><p class="eigen" data-fest></p>
+  <div class="unten">
+    <div class="gast"><p><strong>Leg ein Konto an, um deinen Highscore online zu speichern.</strong></p><p class="gemerkt" data-fest></p><div class="reihe"><a class="knopf voll neu">Konto anlegen</a><a class="knopf alt">Anmelden</a></div></div>
+    <form hidden autocomplete="off"><label for="surfername">Wähle deinen Surfernamen</label><div class="reihe"><input id="surfername" type="text" maxlength="20" spellcheck="false"><button class="knopf voll">Speichern</button></div><p class="fehler" role="alert" data-fest></p><small>3 bis 20 Zeichen. Der Name steht mit deinen Punkten öffentlich in der Liste, dein echter bleibt privat.</small></form>
+    <p class="post">Bestätige noch deine E-Mail-Adresse, dann stehst du in der Liste.</p>
+  </div>
+  <div class="reihe"><button type="button" class="knopf" id="tabelleZu">Schließen</button></div>
+</div></div>
 <div class="layer" id="fps"></div>
-<script type="module" src="/src/main.js"></script>
+<script type="module" src="/src/start.js"></script>
 </body>
 </html>

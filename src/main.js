@@ -5,7 +5,12 @@ import { Surfer } from './surfer.js';
 import { Autopilot, PaddelPilot } from './autopilot.js';
 import { Ablauf } from './ablauf.js';
 import { Rig } from './rig.js';
-import { Input, lockKeys, beschrifte, HOCKE_NAME } from './input.js';
+import { Input, beschrifte, HOCKE_NAME } from './input.js';
+import { SPRACHE, t, tausend, zahl } from './sprache.js';
+import { atmen, hole } from './laden.js';
+import { beiVollbild, imVollbild, kannVollbild, vollbildAn, vollbildAus } from './vollbild.js';
+import { Online, holeFahrt } from './online.js';
+import { auspacken, packen } from './paket.js';
 import { Sound } from './audio.js';
 import { rippleTexture, foamTexture } from './textures.js';
 import { createSky, SUN } from './sky.js';
@@ -21,7 +26,7 @@ import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
 import { WindMenu, windWunsch } from './windmenu.js'; import { RiesenMenu } from './riesenmenu.js';
 import { ladeFigur } from './figur.js'; import { Eintauchen } from './eintauchen.js';
-import { Wertung, Rekorde, liste, wort, zahl } from './wertung.js';
+import { Wertung, Rekorde, fahrt, liste, punkteVon, wort } from './wertung.js';
 import { Lernen } from './lernen.js';
 import { Aufnahme, Abspieler } from './aufnahme.js';
 import { Regie, KAMERAS, REIHE } from './kamera.js';
@@ -35,6 +40,12 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(78, 1, 0.08, 4000);
 const aniso = Math.min(+(opt.get('aniso') || 2), renderer.capabilities.getMaxAnisotropy());
 
+// Die beiden großen Dateien gleich anfordern, sie laden neben allem anderen her
+const pakete = { figur: opt.get('figur') === 'aus' ? null : hole('surfer.glb'), schaum: opt.get('schaum') === 'alt' ? null : hole('weisswasser.bin') };
+for (const p of Object.values(pakete)) p?.catch(() => {});      // geht etwas schief, meldet es sich unten beim Abholen
+// ?fahrt=12 spielt eine Fahrt aus der Bestenliste ab (nur Admin). Spot, Swell, Wind und Stufe stehen in der Aufnahme
+const gast = opt.has('fahrt') ? await holeFahrt(opt.get('fahrt')).then(async (r) => ({ ...r, auf: await auspacken(r.aufnahme) })) : null;
+if (gast) for (const [k, v] of Object.entries(gast.auf.lage)) opt.set(k, v);
 // ?welle=colab nimmt die simulierte Wellenform, ohne Angabe gilt die von Hand geformte
 const sim = opt.get('welle') === 'colab' ? await fetch('welle_colab.bin').then((r) => (r.ok && !r.headers.get('content-type')?.includes('html') ? r.arrayBuffer().then(readSim) : null)).catch(() => null) : null;
 if (opt.has('welle') && !sim) console.warn('Keine simulierte Welle gefunden: erst node colab/einlesen.mjs szurf_test.szurf ausführen');
@@ -52,14 +63,15 @@ const land = spot && createLand(spot.land, shared, spot.ort); if (land) scene.ad
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
 const rig = new Rig(camera, board); rig.maus = input.maus;
 // Der Körper des Surfers. ?figur=aus lässt ihn weg, ohne die Datei läuft das Spiel wie früher
-const figur = opt.get('figur') === 'aus' ? null : await ladeFigur(shared); if (figur) {
+const figur = await ladeFigur(shared, await pakete.figur); if (figur) {
   scene.add(figur, sun.target); figur.userData.kopf(false);
   // Schatten nur für Figur und Brett: ein kleines Bild, das mitfährt
   if (opt.get('schatten') !== 'aus') { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const c = sun.shadow.camera; c.left = c.bottom = -1.5; c.right = c.top = 1.5; c.near = 0.5; c.far = 9; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.006; sun.shadow.radius = 2.5; }
 }
 const nass = new Eintauchen(spray, shared.uHand.value);
-const wwDaten = opt.get('schaum') === 'alt' ? null : await ladeWeisswasser(), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
+const wwDaten = await ladeWeisswasser(await pakete.schaum), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
+await atmen();
 { const m = water.material, [loch, fleck] = water.userData.stoffe; for (const k of [loch, m]) { water.material = k; fleck.visible = nachbarn.children[0].visible = k === loch; renderer.compile(scene, camera); } }      // alles vorab übersetzen, sonst hakt es beim ersten Paddeln
 
 // --- Wind und Riesenswell ---
@@ -76,10 +88,10 @@ const windmenu = new WindMenu(wind, { lauf: spot ? wave.lauf(wave.ende / 2) : nu
 windPlatz(); fuelleUniforms(shared, wind);
 // Riesenswell: die Wahl gilt wie die Stufe ab dem nächsten Start, im Menü sieht man sie sofort
 const riesen = new RiesenMenu(windmenu.el, lager, opt.has('riesig') ? opt.get('riesig') !== '0' : null, () => { if (mode === 'menu') restart('menu'); else zeigePause(); zeigeRiesig(); });
-const spaeter = 'Gilt ab dem nächsten Start im Line-up. Dann beginnt auch eine neue Runde.';
+const spaeter = t('Gilt ab dem nächsten Start im Line-up. Dann beginnt auch eine neue Runde.');
 function zeigeRiesig() {
   const plus = riesen.an ? RIESIG : 0, hoch = spot ? spotHoehe(spot.swell, plus) : zahl(Math.max(...TYPES.map((T) => T.H)) + plus); if (spot) $('#spot .hoch').textContent = hoch;
-  riesen.sage(`bis ${hoch} m${plus && spot ? ', angepasst' : ''}`, riesen.an !== riesig ? spaeter : !riesig ? '' : spot ? `${RIESIG} m höher als gerechnet. Wo sie bricht, bleibt wie beim gewählten Swell.` : 'Höher, schneller und länger. Eigene Rekorde.');
+  riesen.sage(t('bis {0} m', hoch) + (plus && spot ? t(', angepasst') : ''), riesen.an !== riesig ? spaeter : !riesig ? '' : spot ? t('{0} m höher als gerechnet. Wo sie bricht, bleibt wie beim gewählten Swell.', RIESIG) : t('Höher, schneller und länger. Eigene Rekorde.'));
 }
 riesig = riesen.an; neueForm(); zeigeRiesig();
 
@@ -88,14 +100,14 @@ riesig = riesen.an; neueForm(); zeigeRiesig();
 const LAENGE = 260;                                             // Übungswelle, m
 let mode = 'menu', oz = 0, acc = 0, last = 0, hints = lager.getItem('szurf.hinweise') !== 'aus', external = null, forced = null, forcedW = null, landE = 0, secAt = null, teppich = 0;
 const DT = 1 / 240, lauf = new Ablauf(wave, surfer), inSee = () => lauf.modus === 'paddeln';
-const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), ORT = () => (spot ? opt.get('spot') : 'uebung') + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle'].some((k) => opt.has(k));
+const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), HIER = spot ? opt.get('spot') : 'uebung', ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt'].some((k) => opt.has(k)), online = new Online(lager);
 const stufeId = () => STUFEN_IDS.find((i) => STUFEN[i] === surfer.stufe);
 // Die Schwierigkeit gilt ab dem nächsten Start im Line-up, denn die Welle selbst ändert sich mit. Das Startbild fährt immer leicht
-const frei = () => (mode === 'menu' || mode === 'pause') && !$('#tasten').classList.contains('on');
+const offen = () => $('#tasten.on, #tabelle.on'), frei = () => (mode === 'menu' || mode === 'pause') && !offen();
 const stufen = new StufenMenu($('#stufen'), opt.get('stufe'), frei, () => { zeigeRekord(); zeigePause(); }, !!spot);
 // m: menu = Autopilot auf der Welle, paddeln = im Line-up, ride = gleich stehend auf der Welle (für die Werkzeuge)
 function restart(m, seed = Math.floor(Math.random() * 1e6)) {
-  if (film) filmAus(); if (wertung.lauf && mode !== 'menu') welleFertig('Abgebrochen', false);                      // R mitten auf der Welle: was gestanden ist, zählt
+  if (film) filmAus(); if (wertung.lauf && mode !== 'menu') welleFertig(t('Abgebrochen'), false);                      // R mitten auf der Welle: was gestanden ist, zählt
   const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; if (m === 'menu' || stufe !== surfer.stufe || riesen.an !== riesig) { wertung.neu(); wertung.lauf = null; } surfer.setStufe(stufe);
   if (riesen.an !== riesig) { riesig = riesen.an; clearTimeout(formT); neueForm(); zeigeRiesig(); }
   mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo }); wave.time = Math.random() * 40; secAt = null;
@@ -104,45 +116,58 @@ function restart(m, seed = Math.floor(Math.random() * 1e6)) {
 }
 function stelleBrett(b) { board.set(b); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
 // Körper ein- und ausblenden: mit dem Knopf oder mit K, die Wahl bleibt gespeichert. Aus kostet er auch keine Rechenzeit
-function koerperAn(an) { figur.userData.zeigen(an); sun.shadow.intensity = an ? 1 : 0; renderer.shadowMap.autoUpdate = an; schalter('#koerper', 'Körper', an); $('#koerper').hidden = false; lager.setItem('szurf.koerper', an ? 'an' : 'aus'); }
+function koerperAn(an) { figur.userData.zeigen(an); sun.shadow.intensity = an ? 1 : 0; renderer.shadowMap.autoUpdate = an; schalter('#koerper', t('Körper'), an); $('#koerper').hidden = false; lager.setItem('szurf.koerper', an ? 'an' : 'aus'); }
 if (figur) koerperAn(lager.getItem('szurf.koerper') !== 'aus');
 const boards = new BoardMenu($('#boards'), opt.get('brett'), frei, (b) => { lauf.setBoard(b); stelleBrett(b); if (mode === 'menu') restart('menu'); else zeigePause(); });
 lauf.setBoard(boards.board); stelleBrett(boards.board);
 
 // --- Knöpfe und Tasten ---
-function schalter(q, name, an) { const k = $(q); k.textContent = `${name}: ${an ? 'an' : 'aus'}`; k.setAttribute('aria-pressed', an); }
-function hinweise(an) { hints = an; schalter('#hinweise', 'Hinweise', an); lager.setItem('szurf.hinweise', an ? 'an' : 'aus'); }
-function ton(laut) { sound.laut = laut; $('#ton').value = Math.round(laut * 100); $('#ton').setAttribute('aria-valuetext', laut ? Math.round(laut * 100) + ' %' : 'aus'); lager.setItem('szurf.ton', String(laut)); }
+function schalter(q, name, an) { const k = $(q); k.textContent = `${name}: ${t(an ? 'an' : 'aus')}`; k.setAttribute('aria-pressed', an); }
+function hinweise(an) { hints = an; schalter('#hinweise', t('Hinweise'), an); lager.setItem('szurf.hinweise', an ? 'an' : 'aus'); }
+function ton(laut) { sound.laut = laut; $('#ton').value = Math.round(laut * 100); $('#ton').setAttribute('aria-valuetext', laut ? Math.round(laut * 100) + ' %' : t('aus')); lager.setItem('szurf.ton', String(laut)); }
 hinweise(hints); { const l = lager.getItem('szurf.ton'); ton(l !== null && Number.isFinite(+l) ? clamp(+l) : 0.7); }
 let vorStumm = sound.laut || 0.7;
 const knopf = (q, fn) => $(q).addEventListener('click', (e) => { e.stopPropagation(); if (e.detail) e.currentTarget.blur(); fn(); });      // mit der Maus geklickt: den Knopf gleich wieder loslassen, sonst nimmt er die Leertaste weg
 // Stufe, Wind, Ton und Schalter gibt es nur einmal: Sie ziehen zwischen Menü und Pause um
 function platz(menu) { if (menu) { $('#rekord').before(stufen.el); $('#andere').before($('#ein')); windPlatz(); } else { $('#pStufe').prepend(stufen.el); $('#pEin').append($('#ein')); $('#pWind').append(windmenu.el); } }
 
-async function go() { if (mode !== 'menu') return; sound.start(); restart('paddeln'); vollbild(); }
-const vollbild = () => { if (!opt.has('fenster')) lockKeys(); };
-function pausiere() { if (mode !== 'spiel') return; mode = 'pause'; tipT = 0; elT.classList.remove('on'); zeigePause(); pauseBild(true); }
+// Zuerst das Vollbild, dann rechnen: Browser erlauben es nur kurz nach dem Klick
+function go() { if (mode !== 'menu') return; vollbild(); sound.start(); restart('paddeln'); }
+// Vollbild ist voreingestellt. Wer es mit F oder dem Knopf verlässt, spielt ab dann im Fenster, das merkt sich der Browser
+let vollWunsch = lager.getItem('szurf.vollbild') !== 'aus', vollSelbst = false, vollGesagt = false;
+async function vollbild() { if (opt.has('fenster') || !vollWunsch) return; if (!(await vollbildAn()) && !vollGesagt) { vollGesagt = true; melde(t('Vollbild geht hier nicht. Blende die Leisten im Browser von Hand aus.'), 4); } }
+async function vollUm() {
+  const an = !imVollbild(); vollWunsch = an; lager.setItem('szurf.vollbild', an ? 'an' : 'aus'); if (!an) { vollSelbst = true; await vollbildAus(); return; }
+  if (!(await vollbildAn())) { melde(t('Hier ohne Vollbild'), 3); for (const k of vollKnoepfe) { k.disabled = true; k.textContent = t('Hier ohne Vollbild'); } }
+}
+const vollKnoepfe = [$('#voll'), $('#fVoll')], zeigeVoll = () => { for (const k of vollKnoepfe) { k.hidden = !kannVollbild(); k.setAttribute('aria-pressed', imVollbild()); } }; zeigeVoll();
+function pausiere() { if (mode !== 'spiel') return; mode = 'pause'; tipT = meldeT = 0; elT.classList.remove('on'); zeigePause(); pauseBild(true); }
 const pauseBild = (an) => { $('#end').classList.toggle('on', an); $('#hud').classList.toggle('on', !an); };
 function weiter() { if (mode !== 'pause') return; mode = 'spiel'; pauseBild(false); document.activeElement?.blur?.(); vollbild(); }
 function tasten(an) { $('#tasten').classList.toggle('on', an); if (an) $('#tastenZu').focus(); else if ($('#tasten').contains(document.activeElement)) document.activeElement.blur(); }
-$('#menu').addEventListener('click', go); $('#andere').addEventListener('click', (e) => e.stopPropagation()); $(`#andere a[href="${spot ? '?spot=' + opt.get('spot') : '?'}"]`).className = 'an';
+$('#menu').addEventListener('click', go); $('#andere').addEventListener('click', (e) => e.stopPropagation()); for (const a of document.querySelectorAll('#andere a[data-spot]')) { const q = new URLSearchParams(a.dataset.spot && { spot: a.dataset.spot }); for (const k of ['lang', 'fenster', 'skala']) if (opt.has(k)) q.set(k, opt.get(k)); a.href = '?' + q; if (a.dataset.spot === (spot ? HIER : '')) a.className = 'an'; }
+{ const q = new URLSearchParams(location.search); q.set('lang', SPRACHE === 'de' ? 'en' : 'de'); Object.assign($('#sprache'), { href: '?' + q, textContent: SPRACHE === 'de' ? 'English' : 'Deutsch', lang: SPRACHE === 'de' ? 'en' : 'de' }); $('#marke').href = SPRACHE === 'de' ? '/surf-it' : '/en/surf-it'; $('#marke').addEventListener('click', (e) => e.stopPropagation()); }
 $('#ein').addEventListener('click', (e) => e.stopPropagation()); $('#ein').addEventListener('keydown', (e) => { if (e.code.startsWith('Arrow')) e.stopPropagation(); });      // sonst startet das Spiel oder das Brett wechselt
 $('#ton').addEventListener('input', () => ton($('#ton').value / 100)); $('#ton').addEventListener('pointerup', () => $('#ton').blur());
-knopf('#koerper', () => koerperAn(!figur.userData.an)); knopf('#hinweise', () => hinweise(!hints)); knopf('#mehrTasten', () => tasten(true)); knopf('#tastenZu', () => tasten(false)); knopf('#nochmal', () => { lernen.neu(); hinweise(true); tasten(false); });
+knopf('#koerper', () => koerperAn(!figur.userData.an)); knopf('#hinweise', () => hinweise(!hints)); knopf('#voll', vollUm); knopf('#fVoll', vollUm); knopf('#mehrTasten', () => tasten(true)); knopf('#tastenZu', () => tasten(false)); knopf('#nochmal', () => { lernen.neu(); hinweise(true); tasten(false); });
 $('#tasten').addEventListener('click', (e) => { if (e.target === e.currentTarget) tasten(false); });
 knopf('#weiter', weiter); knopf('#lineup', () => { restart('paddeln'); vollbild(); }); knopf('#zumMenue', () => restart('menu')); knopf('#letzte', () => filmAn(wertung.wellen.at(-1))); knopf('#beste', () => filmAn(wertung.beste[0]));
 
-let vollT = -1e4; document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { vollT = performance.now(); pausiere(); } });      // Esc verlässt das Vollbild, das heißt auch: kurz anhalten
-const melde = (text) => { if (mode !== 'spiel') return; elT.textContent = text; elT.classList.add('on'); tipT = 1.4; };
+// Esc verlässt das Vollbild, wo der Browser die Taste nicht hergibt. Das heißt auch: kurz anhalten
+let vollT = -1e4; beiVollbild((an) => { zeigeVoll(); if (an) return; if (vollSelbst) { vollSelbst = false; return; } vollT = performance.now(); pausiere(); });
+// Der Mauszeiger verschwindet beim Spielen, sobald er still liegt
+let mausT = 0; const zeiger = () => { document.body.classList.remove('ruhig'); clearTimeout(mausT); mausT = setTimeout(() => { if (mode === 'spiel' || mode === 'film') document.body.classList.add('ruhig'); }, 2200); }; addEventListener('pointermove', zeiger); addEventListener('pointerdown', zeiger);
+const melde = (text, sekunden = 1.4) => { if (mode !== 'spiel') return; elT.textContent = text; elT.classList.add('on'); tipT = meldeT = sekunden; };
 Object.assign(input.on, {
-  Enter: () => (mode === 'menu' ? go() : film && filmAus()),
-  Escape: () => { if ($('#tasten').classList.contains('on')) tasten(false); else if (film) filmAus(); else if (mode === 'spiel') pausiere(); else if (mode === 'pause' && performance.now() - vollT > 500) weiter(); },
-  KeyR: () => (mode === 'spiel' || mode === 'pause') && restart('paddeln'),
-  KeyP: () => (film ? filmAus() : mode === 'spiel' ? pausiere() : weiter()),
-  KeyV: () => { if (film) return filmKamera(); if (mode === 'pause' || (mode === 'spiel' && inSee())) return filmAn(wertung.wellen.at(-1)); if (mode === 'spiel') { aussen = !aussen; live.neu(); melde(aussen ? 'Von außen' : 'Aus deinen Augen'); } },
-  KeyH: () => { hinweise(!hints); melde(hints ? 'Hinweise an' : 'Hinweise aus'); },
-  KeyK: () => { if (!figur) return; koerperAn(!figur.userData.an); melde(figur.userData.an ? 'Körper an' : 'Körper aus'); },
-  KeyM: () => { if (sound.laut) { vorStumm = sound.laut; ton(0); } else ton(vorStumm); melde(sound.laut ? 'Ton an' : 'Ton aus'); },
+  Enter: () => (offen() ? 0 : mode === 'menu' ? go() : film && filmAus()),
+  Escape: () => { if ($('#tasten.on')) tasten(false); else if ($('#tabelle.on')) tabelle(false); else if (film) filmAus(); else if (mode === 'spiel') pausiere(); else if (mode === 'pause' && performance.now() - vollT > 500) weiter(); },
+  KeyR: () => (mode === 'spiel' || mode === 'pause') && !offen() && restart('paddeln'),
+  KeyF: () => vollUm(), KeyL: () => tabelle(!$('#tabelle.on')),
+  KeyP: () => offen() ? 0 : (film ? filmAus() : mode === 'spiel' ? pausiere() : weiter()),
+  KeyV: () => { if (offen()) return; if (film) return filmKamera(); if (mode === 'pause' || (mode === 'spiel' && inSee())) return filmAn(wertung.wellen.at(-1)); if (mode === 'spiel') { aussen = !aussen; live.neu(); melde(t(aussen ? 'Von außen' : 'Aus deinen Augen')); } },
+  KeyH: () => { hinweise(!hints); melde(t(hints ? 'Hinweise an' : 'Hinweise aus')); },
+  KeyK: () => { if (!figur) return; koerperAn(!figur.userData.an); melde(t(figur.userData.an ? 'Körper an' : 'Körper aus')); },
+  KeyM: () => { if (sound.laut) { vorStumm = sound.laut; ton(0); } else ton(vorStumm); melde(t(sound.laut ? 'Ton an' : 'Ton aus')); },
   KeyS: () => film && filmLangsam(), Space: () => film && filmHalt(), ArrowLeft: () => film && filmSprung(-3), ArrowRight: () => film && filmSprung(3),
   blur: () => !opt.has('fenster') && pausiere(),
 });
@@ -150,7 +175,7 @@ Object.assign(input.on, {
 // --- Wertung ---
 let auf = null, aufN = 0, eingabe = { steer: 0, back: false, crouch: false }, karteT = 0;
 function verfolge() {                                            // nach jedem Rechenschritt im Spiel
-  if (lauf.modus === 'ride') { if (!wertung.lauf) { wertung.beginn(surfer); auf = new Aufnahme(wave, surfer); aufN = 0; live.neu(); } wertung.step(surfer); if (aufN++ % 4 === 0) auf.nimm(surfer, eingabe); }
+  if (lauf.modus === 'ride') { if (!wertung.lauf) { wertung.beginn(surfer); if (ZAEHLT) online.beginn(); auf = new Aufnahme(wave, surfer); aufN = 0; live.neu(); } wertung.step(surfer); if (aufN++ % 4 === 0) auf.nimm(surfer, eingabe); }
   else if (wertung.lauf) welleFertig(lauf.meldung.grund, lauf.meldung.sturz);
 }
 // Andere Wellenform (Wind, Riesenswell): alte Aufnahmen passen nicht mehr zum Wasser. Läuft gerade eine Welle, beginnt ihre Aufnahme neu
@@ -160,18 +185,58 @@ function welleFertig(grund, sturz) {
   const w = wertung.ende(surfer, { grund, sturz }); if (!w) return; w.auf = auf; auf = null;
   for (const x of wertung.wellen) if (x !== w && x !== wertung.beste[0]) x.auf = null;                              // nur die letzte und die beste lassen sich ansehen
   const neu = ZAEHLT ? rekorde.melde(ORT(), stufeId(), { welle: w.note, zwei: wertung.wellen.length > 1 ? wertung.zwei : 0, tube: w.tube }) : [];
-  $('#karte .note').textContent = zahl(w.note); $('#karte .wort').textContent = wort(w.note); $('#karte .was').textContent = liste(w); $('#karte .rekord').textContent = neu.length ? `Neuer Rekord: ${neu.map((f) => REKORD[f]).join(', ')}` : ''; karteT = 9; zeigeStand();
+  $('#karte .note').textContent = zahl(w.note); $('#karte .wort').textContent = wort(w.note); $('#karte .was').textContent = liste(w); $('#karte .rekord').textContent = neu.length ? t('Neuer Rekord: {0}', neu.map((f) => t(REKORD[f])).join(', ')) : ''; sende(w); karteT = 9; zeigeStand();
 }
-function zeigeStand() { const n = wertung.wellen.length; $('#stand').textContent = n > 1 ? `Beste zwei: ${zahl(wertung.zwei)} von 20` : n ? `Erste Welle: ${zahl(wertung.zwei)}` : ''; }
-const satz = (r) => `beste Welle ${zahl(r.welle)}${r.zwei ? `, beste zwei ${zahl(r.zwei)}` : ''}${r.tube ? `, längste Tube ${zahl(r.tube)} s` : ''}`;
-function zeigeRekord() { const r = rekorde.lies(ORT(), stufen.id); $('#rekord').textContent = r ? `Dein Rekord hier: ${satz(r)}` : 'Noch kein Rekord auf dieser Welle und Stufe'; }
+function zeigeStand() { const n = wertung.wellen.length; $('#stand').textContent = n > 1 ? t('Beste zwei: {0} von 20', zahl(wertung.zwei)) : n ? t('Erste Welle: {0}', zahl(wertung.zwei)) : ''; }
+const satz = (r) => t('beste Welle {0}', zahl(r.welle)) + (r.zwei ? t(', beste zwei {0}', zahl(r.zwei)) : '') + (r.tube ? t(', längste Tube {0} s', zahl(r.tube)) : '');
+function zeigeRekord() { const r = rekorde.lies(ORT(), stufen.id); $('#rekord').textContent = r ? t('Dein Rekord hier: {0}', satz(r)) : t('Noch kein Rekord auf dieser Welle und Stufe'); }
 function zeigePause() {
   if (mode !== 'pause') return; const W = wertung.wellen, b = wertung.beste, r = rekorde.lies(ORT(), stufeId());
-  $('#runde').innerHTML = W.length ? `<div class="noten">${W.slice(-8).map((w) => `<span${b.includes(w) ? ' class="zaehlt"' : ''}>${zahl(w.note)}</span>`).join('')}</div><p>${W.length > 1 ? `Die zwei besten: <strong>${zahl(wertung.zwei)}</strong> von 20` : 'Es zählen die zwei besten Wellen'}</p>` : '<p>Noch keine Welle gefahren. Es zählen die zwei besten.</p>';
-  if (r) $('#runde').insertAdjacentHTML('beforeend', `<p class="leise">Dein Rekord hier auf ${surfer.stufe.name}${riesig ? ', riesig' : ''}: ${satz(r)}</p>`);
+  $('#runde').innerHTML = W.length ? `<div class="noten">${W.slice(-8).map((w) => `<span${b.includes(w) ? ' class="zaehlt"' : ''}>${zahl(w.note)}</span>`).join('')}</div><p>${W.length > 1 ? t('Die zwei besten: <strong>{0}</strong> von 20', zahl(wertung.zwei)) : t('Es zählen die zwei besten Wellen')}</p>` : `<p>${t('Noch keine Welle gefahren. Es zählen die zwei besten.')}</p>`;
+  if (r) $('#runde').insertAdjacentHTML('beforeend', `<p class="leise">${t('Dein Rekord hier auf {0}{1}: {2}', t(surfer.stufe.name), riesig ? t(', riesig') : '', satz(r))}</p>`);
+  if (letzteOnline && W.length) $('#runde').insertAdjacentHTML('beforeend', `<p>${letzteOnline}</p>`);
   const l = W.at(-1), B = b[0]; $('#letzte').hidden = !l?.auf?.bilder.length; $('#beste').hidden = !B?.auf || B === l; boards.zeile($('#pBrett'));
   $('#pStufe small').textContent = surfer.stufe === stufen.stufe ? '' : spaeter;
 }
+
+// --- Online-Bestenliste ---
+// Beim Laden und in der Tabelle holen wir den Stand. Gibt es die Seite nicht (zu Hause), bleibt alles verborgen
+const ORTE = { uebung: 'Übungswelle', 'saint-leu': 'Saint-Leu', pipeline: 'Pipeline' }, elO = $('#karte .online'), meineLage = () => ({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), wind: wind.kmh, weht: wind.grad, riesig: riesig ? 1 : 0, stufe: stufeId(), brett: boards.id });
+const FEHLER = { gesperrt: 'Dein Konto ist für die Bestenliste gesperrt.', 'name-ungueltig': 'Bitte 3 bis 20 Zeichen: Buchstaben, Zahlen, Leerzeichen, Punkt und Bindestrich.', 'name-vergeben': 'Den Namen hat schon jemand. Nimm einen anderen.', 'zu-oft': 'Zu viele Versuche. Warte kurz.' }, NICHT = 'Das konnte nicht gespeichert werden.';
+let letzteOnline = '';
+async function onlineAn() {
+  await online.lies(HIER); $('#liste').hidden = !online.da; if (!online.da) return;
+  const nach = await online.nachtragen(); if (nach[HIER]) { letzteOnline = antwort(nach[HIER]); await online.lies(HIER); tabelle(true); }
+}
+// Was nach einer Welle auf der Karte und in der Pause steht
+function antwort(r) {
+  if (r.fehler) return t(FEHLER[r.fehler] ?? NICHT); const p = tausend(r.punkte);
+  if (!r.angemeldet) return `${t('{0} Punkte, das wäre Platz {1}.', p, tausend(r.platz))} ${t('Leg ein Konto an, um deinen Highscore online zu speichern: <kbd>L</kbd>')}`;
+  const b = r.beste, erst = r.neueBeste ? t('{0} Punkte, deine beste Welle hier.', p) : t('{0} Punkte. Deine beste hier: {1}.', p, tausend(b.punkte));
+  return `${erst} ${!r.name ? t('Wähle einen Surfernamen, dann stehst du in der Liste: <kbd>L</kbd>') : r.mailOffen ? t('Bestätige noch deine E-Mail-Adresse, dann stehst du in der Liste.') : t('Platz {0} in der Bestenliste.', tausend(b.platz))}`;
+}
+async function sende(w) {
+  elO.innerHTML = ''; if (!online.da || !ZAEHLT) return; const f = fahrt(w, { spot: HIER, stufe: stufeId(), riesig, brett: boards.id }), lage = meineLage(), auf = w.auf; elO.textContent = t('{0} Punkte', tausend(punkteVon(f)));
+  const r = await online.melde(f, () => packen(auf, lage)); if (w !== wertung.wellen.at(-1)) return; elO.innerHTML = letzteOnline = r ? antwort(r) : `${t('{0} Punkte', tausend(punkteVon(f)))}. ${t(NICHT)}`; zeigePause();
+}
+const zelle = (art, text) => Object.assign(document.createElement(art), { textContent: text });
+async function tabelle(an) {
+  const T = $('#tabelle'); if (!an) { T.classList.remove('on'); if (T.contains(document.activeElement)) document.activeElement.blur(); return; } if (!online.da) return; if (film) filmAus(); pausiere(); tasten(false);
+  zeigeTabelle(); T.classList.add('on'); if (await online.lies(HIER) && T.classList.contains('on')) zeigeTabelle(); if (!T.querySelector('input:not([hidden])')) $('#tabelleZu').focus({ preventScroll: true });
+}
+function zeigeTabelle() {
+  const { liste: L, ich } = online.stand, g = online.gemerkt[HIER], weg = encodeURIComponent(location.pathname + '?' + new URLSearchParams({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), lang: SPRACHE })), q = (s) => $(`#tabelle ${s}`);
+  q('.wo').textContent = t(ORTE[HIER]); q('.leer').hidden = L.length > 0;
+  q('tbody').replaceChildren(...L.map((e) => { const z = document.createElement('tr'); if (e.ich) z.className = 'ich'; z.append(zelle('td', e.platz), zelle('td', e.name), zelle('td', t(STUFEN[e.stufe]?.name ?? '') + (e.riesig ? t(', riesig') : '')), zelle('td', tausend(e.punkte))); return z; }));
+  const da = ich?.beste && !ich.mailOffen && ich.name; q('.eigen').textContent = !ich?.beste ? '' : da ? t('Du: Platz {0} mit {1} Punkten', tausend(ich.beste.platz), tausend(ich.beste.punkte)) : t('Deine beste Welle: {0} Punkte', tausend(ich.beste.punkte));
+  q('.gast').hidden = !!ich; q('.gemerkt').textContent = g ? t('Deine Welle mit {0} Punkten ist gemerkt und wird dann eingetragen.', tausend(g.punkte)) : ''; const S = SPRACHE === 'de' ? ['/registrieren', '/anmelden'] : ['/en/register', '/en/login']; q('.neu').href = `${S[0]}?weiter=${weg}`; q('.alt').href = `${S[1]}?weiter=${weg}`;
+  q('form').hidden = !ich || !!ich.name; q('.post').hidden = !ich?.name || !ich.mailOffen;
+}
+$('#tabelle form').addEventListener('submit', async (e) => {
+  e.preventDefault(); const feld = $('#surfername'), m = $('#tabelle .fehler'), k = $('#tabelle form button'); m.textContent = ''; k.disabled = true; const r = await online.nenne(feld.value); k.disabled = false;
+  if (r.fehler) { m.textContent = t(FEHLER[r.fehler] ?? NICHT); feld.focus(); return; } letzteOnline = ''; await online.lies(HIER); zeigeTabelle(); zeigePause(); $('#tabelleZu').focus();
+});
+$('#tabelle').addEventListener('click', (e) => { e.stopPropagation(); if (e.target === e.currentTarget) tabelle(false); }); knopf('#liste', () => tabelle(true)); knopf('#tabelleZu', () => tabelle(false));
 
 // --- Von außen: beim Fahren (V) und als Wiederholung ---
 const live = new Regie(), regie = new Regie(), abspieler = new Abspieler(wave); let aussen = false, film = null; live.neu('verfolger');
@@ -192,7 +257,7 @@ function filmen(dt, vor = false) {
   $('#film i').style.transform = `scaleX(${abspieler.t / Math.max(0.01, w0())})`; const e = film.w.auf.ereignisse.findLast((x) => x.bei <= abspieler.t); $('#film .jetzt').textContent = e && abspieler.t - e.bei < 1.6 ? toast(e) : ''; sound.update(g, blick(), tempo > 0, tempo);
 }
 const w0 = () => film.w.auf.dauer;
-function filmZeile() { const id = regie.id; $('#fKamera').firstChild.textContent = id === 'regie' ? 'Kamera: Automatik ' : `Kamera: ${KAMERAS[id].name} `; $('#fHalt').firstChild.textContent = film.ende ? 'Noch einmal ' : film.halt ? 'Weiter ' : 'Anhalten '; $('#fLangsam').setAttribute('aria-pressed', film.langsam); }
+function filmZeile() { const id = regie.id; $('#fKamera').firstChild.textContent = t('Kamera: {0}', t(id === 'regie' ? 'Automatik' : KAMERAS[id].name)) + ' '; $('#fHalt').firstChild.textContent = t(film.ende ? 'Noch einmal' : film.halt ? 'Weiter' : 'Anhalten') + ' '; $('#fLangsam').setAttribute('aria-pressed', film.langsam); }
 function filmKamera() { regie.neu(REIHE[(REIHE.indexOf(regie.id) + 1) % REIHE.length]); filmZeile(); }
 function filmLangsam() { film.langsam = !film.langsam; filmZeile(); }
 function filmHalt() { if (film.ende) return filmZu(0); film.halt = !film.halt; filmZeile(); }
@@ -246,11 +311,12 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : 0;
 }
 
-const sec = (t) => zahl(t) + ' s';
-function toast(e) { return e.type === 'slide' ? 'Tailslide' : e.type === 'tube' ? `Tube, ${sec(e.dur)}` : e.type === 'air' ? (e.deg >= 180 ? `Air ${e.deg}` : `Air, ${sec(e.dur)}`) : 'Cutback'; }
+const sec = (x) => zahl(x) + ' s';
+function toast(e) { return e.type === 'slide' ? t('Tailslide') : e.type === 'tube' ? t('Tube, {0}', sec(e.dur)) : e.type === 'air' ? (e.deg >= 180 ? t('Air {0}', e.deg) : t('Air, {0}', sec(e.dur))) : t('Cutback'); }
 const elN = $('#next'), elS = $('#speed span'), elG = $('#gain'), elI = $('#line i'), elT = $('#tip');
-let shown = 0, tipT = 0;
-function zeige(tip, dt) { tip = beschrifte(tip); tipT = tip ? 0.5 : tipT - dt; if (tip && elT.innerHTML !== tip) elT.innerHTML = tip; elT.classList.toggle('on', tipT > 0); }
+let shown = 0, tipT = 0, meldeT = 0;                             // meldeT: so lange hat eine Meldung (Ton aus, kein Vollbild) Vorrang vor den Hinweisen
+// fertig: der Text ist schon übersetzt
+function zeige(tip, dt, fertig = false) { if ((meldeT -= dt) > 0) return; tip = beschrifte(fertig ? tip : t(tip)); tipT = tip ? 0.5 : tipT - dt; if (tip && elT.innerHTML !== tip) elT.innerHTML = tip; elT.classList.toggle('on', tipT > 0); }
 function hud(cmd, dt) {
   if (mode !== 'spiel') return;
   $('#hud').classList.toggle('see', inSee()); karteT -= dt; $('#karte').classList.toggle('on', karteT > 0 && inSee()); $('#stand').classList.toggle('on', karteT <= 0 && inSee()); if (inSee()) return hudSee(dt);
@@ -258,11 +324,11 @@ function hud(cmd, dt) {
   const s = surfer; shown += (s.w * 3.6 - shown) * (1 - Math.exp(-dt * 8)); elS.textContent = Math.round(shown);
   elG.style.opacity = clamp(1.3 - s.pumpAge); if (s.pumpAge < 0.05) elG.textContent = `+${(s.lastPump * 3.6).toFixed(1)}`;
   const nah = s.f.s / wave.Z; elI.style.left = clamp((3 - nah) / 36) * 100 + '%';
-  let tip = '';
+  let tip = '', fertig = false;
   const next = wave.ahead(s.z), hier = wave.idAt(s.z), drin = hier === 'hohl' || hier === 'zu', id = drin ? hier : next?.id, dist = drin ? 0 : next?.dist ?? 99;
   const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : '';
-  elN.textContent = what && dist < 40 ? (dist < 1 ? what : `${what} in ${Math.round(dist)} m`) : ''; elN.classList.toggle('hot', !!what && dist < 9);
-  if (s.event && s.time - s.event.t < 1.7) tip = toast(s.event);
+  elN.textContent = what && dist < 40 ? (dist < 1 ? t(what) : t('{0} in {1} m', t(what), Math.round(dist))) : ''; elN.classList.toggle('hot', !!what && dist < 9);
+  if (s.event && s.time - s.event.t < 1.7) { tip = toast(s.event); fertig = true; }
   else if (hints) {
     if (s.air && s.popped) tip = s.v[1] < 1 ? '<kbd>Strg</kbd> zum Landen' : '';
     else if (s.inTube) tip = s.f.s + (s.stufe.bremse && s.stall > 0.5 ? 0.4 * Math.max(0, s.naeher) : 0) > 1.5 ? '<kbd>S</kbd> loslassen, raus aus der Tube' : '';      // wer noch bremst, braucht den Hinweis früher
@@ -276,7 +342,7 @@ function hud(cmd, dt) {
     else if (s.schwer > 0.4) tip = 'Du verlierst Schwung: runter mit <kbd>Strg</kbd>, unten loslassen';
     else if (s.time < 22 && s.pumpAge > 6) tip = s.v[1] < -0.8 && s.hf > 0.45 ? '<kbd>Strg</kbd> halten' : s.hf < 0.35 && s.crouch > 0.5 ? '<kbd>Strg</kbd> loslassen und <kbd>A</kbd>' : '';
   }
-  zeige(tip, dt);
+  zeige(tip, dt, fertig);
 }
 
 // Im Wasser: wo geht es zum Line-up, was kommt, was ist jetzt zu tun?
@@ -286,8 +352,8 @@ function hudSee(dt) {
   // Pfeil: in welche Richtung paddeln? Am Riff entlang zählt jeder Meter mehrfach
   const vz = dz / 5, w = Math.atan2(vz, de - steig * vz), n = L.kommt(p.x), zeit = n ? Math.max(0, (n.dist - 6) / WAVE.c) : 99, set = n?.welle, strand = Math.cos(p.psi) > 0.3;
   elP.style.transform = `rotate(${(dreh(w - (rig.yaw - Math.PI / 2)) * 57.3).toFixed(0)}deg)`; elP.style.opacity = da ? 0 : 1;
-  elW.textContent = da ? 'Im Line-up' : `Line-up ${Math.round(Math.hypot(dz, de))} m, ${p.z < wave.ende - 10 ? 'du bist im Kanal' : e > 3 ? 'du bist in der Bruchzone' : e > ziel - 6 * wave.L ? 'du bist an der Bruchlinie' : 'du bist draußen'}`;
-  elN.textContent = zeit < 12 && set ? `Welle ${set.nr} von ${set.von}${zeit > 0.5 ? ` in ${Math.round(zeit)} s` : ''}` : ''; elN.classList.toggle('hot', zeit < 4);
+  elW.textContent = da ? t('Im Line-up') : t('Line-up {0} m, {1}', Math.round(Math.hypot(dz, de)), t(p.z < wave.ende - 10 ? 'du bist im Kanal' : e > 3 ? 'du bist in der Bruchzone' : e > ziel - 6 * wave.L ? 'du bist an der Bruchlinie' : 'du bist draußen'));
+  elN.textContent = zeit < 12 && set ? t('Welle {0} von {1}', set.nr, set.von) + (zeit > 0.5 ? t(' in {0} s', Math.round(zeit)) : '') : ''; elN.classList.toggle('hot', zeit < 4);
   const neu = lauf.meldung, ev = p.event, jetzt = p.time; let tip = '';
   if (neu && wave.time - neu.t < 4) tip = neu.grund;
   else if (ev && jetzt - ev.t < 2.2) tip = ev.text ?? TEXT[ev.type];
@@ -296,7 +362,7 @@ function hudSee(dt) {
     if (p.gleitet) tip = '<kbd>Leertaste</kbd> aufstehen!';
     else if (p.zustand === 'tauchen') tip = p.weg ? '' : 'Unten bleiben, bis es über dir durch ist';
     else if (zeit < 2.6 && bricht && !strand) tip = zeit < 1.0 ? '<kbd>Strg</kbd> halten: tauchen!' : 'Gleich mit <kbd>Strg</kbd> untertauchen';
-    else if (!p.sperre && [0.4, 0.65, 0.9].some((t) => p.kabbel(t))) tip = 'Kabbelwelle: kurz mit <kbd>Strg</kbd> drunter durch';
+    else if (!p.sperre && [0.4, 0.65, 0.9].some((x) => p.kabbel(x))) tip = 'Kabbelwelle: kurz mit <kbd>Strg</kbd> drunter durch';
     else if (da && zeit < 14 && !strand) tip = 'Umdrehen: <kbd>S</kbd> halten und <kbd>A</kbd> oder <kbd>D</kbd>';
     else if (da && strand && zeit < 3.6) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel: anpaddeln!';
     else if (da && strand) tip = 'Etwas schräg stellen und warten. <kbd>W</kbd> schaut nach hinten';
@@ -358,9 +424,9 @@ function frame(now) {
 }
 // Zugriff für Tests: Zeit von Hand weiterdrehen und Einzelbilder ansehen
 window.__szurf = {
-  manual: false, shared, figur, wertung, rekorde, regie, abspieler, sound, filmAn, filmAus, filmZu, wind: windmenu, riesen, get riesig() { return riesig; }, neueForm, pilot, pilotW, lauf, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, get film() { return film; }, set aussen(an) { aussen = an; live.neu(); }, input,
+  manual: false, shared, figur, wertung, rekorde, online, regie, abspieler, sound, filmAn, filmAus, filmZu, wind: windmenu, riesen, get riesig() { return riesig; }, neueForm, pilot, pilotW, lauf, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, get film() { return film; }, set aussen(an) { aussen = an; live.neu(); }, input,
   // cmdW: Eingabe im Wasser, ohne Angabe paddelt der Autopilot
   run(sec, cmd, ext, cmdW) { this.manual = true; forcedW = cmdW || null; forced = typeof cmd === 'function' ? cmd : cmd ? () => ({ steer: 0, back: false, crouch: false, ...cmd }) : null; external = ext || null; for (let t = 0; t < sec; t += 1 / 60) advance(1 / 60); renderer.render(scene, camera); const s = surfer; return { status: s.status, reason: s.reason, s: +s.f.s.toFixed(1), y: +s.p[1].toFixed(2), w: +s.w.toFixed(1), kmh: +s.kmh.toFixed(0), cut: s.cutbacks }; },
   play() { this.manual = false; forced = forcedW = null; external = null; last = performance.now(); naechstes(); },
 };
-restart('menu'); last = performance.now(); naechstes();
+restart('menu'); last = performance.now(); naechstes(); onlineAn(); if (gast) filmAn({ ...gast.fahrt, note: gast.note, tube: Math.max(0, ...gast.fahrt.manoever.map((m) => (m.art === 'tube' ? m.dur : 0))), auf: Object.assign(gast.auf, { wave, brett: boards.board }) });

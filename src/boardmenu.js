@@ -2,6 +2,7 @@
 // Bringt sein CSS selbst mit, in index.html stehen nur <div id="stufen"> und <div id="boards">.
 import { BOARDS, BOARD_IDS, rideValues, shape, traits } from './boards.js';
 import { STUFEN, STUFEN_IDS } from './stufen.js';
+import { t } from './sprache.js';
 
 const CSS = `
   #stufen { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 14px; cursor:default; justify-self:start; max-width:100% }
@@ -40,11 +41,11 @@ export class BoardMenu {
     this.id = [wanted, saved, BOARD_IDS[0]].find((i) => BOARDS[i]);
     document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
     const max = Math.max(...BOARD_IDS.map((i) => BOARDS[i].length));
-    el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', 'Brett');
+    el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', t('Brett'));
     this.cards = BOARD_IDS.map((id, n) => {
       const b = BOARDS[id], T = rideValues(b), c = document.createElement('button'); c.type = 'button'; c.setAttribute('role', 'radio');
-      c.innerHTML = `${outline(b, max)}<b>${b.name}</b><small>${feet(b.length)}" × ${inch(b.width)} × ${inch(b.thick)}</small><small>${Math.round(T.measured.vol * 1000)} Liter, ${b.finSet}</small>`;
-      c.title = `Taste ${n + 1}`; c.addEventListener('click', () => this.pick(id)); el.append(c); return c;
+      c.innerHTML = `${outline(b, max)}<b>${t(b.name)}</b><small>${feet(b.length)}" × ${inch(b.width)} × ${inch(b.thick)}</small><small>${t('{0} Liter, {1}', Math.round(T.measured.vol * 1000), b.finSet)}</small>`;
+      c.title = t('Taste {0}', n + 1); c.addEventListener('click', () => this.pick(id)); el.append(c); return c;
     });
     this.info = document.createElement('div'); this.info.className = 'info'; el.append(this.info);
     el.addEventListener('click', (e) => e.stopPropagation());            // ein Klick ins Menü startet sonst die Welle
@@ -64,11 +65,11 @@ export class BoardMenu {
   }
   show() {
     this.cards.forEach((c, i) => c.setAttribute('aria-checked', BOARD_IDS[i] === this.id));
-    const t = traits(rideValues(this.board));
-    this.info.innerHTML = `<p>${this.board.text}</p>` + Object.entries(t).map(([k, v]) => `<div>${k}<i style="--v:${Math.round(v * 100)}%"></i></div>`).join('');
+    const werte = traits(rideValues(this.board));
+    this.info.innerHTML = `<p>${t(this.board.text)}</p>` + Object.entries(werte).map(([k, v]) => `<div>${t(k)}<i style="--v:${Math.round(v * 100)}%"></i></div>`).join('');
   }
   // Zeile für die Pause, el wird neu gefüllt
-  zeile(el) { el.replaceChildren(...BOARD_IDS.map((id) => { const c = document.createElement('button'); c.type = 'button'; c.textContent = BOARDS[id].name; c.setAttribute('aria-pressed', id === this.id); c.addEventListener('click', () => this.pick(id)); return c; })); }
+  zeile(el) { el.replaceChildren(...BOARD_IDS.map((id) => { const c = document.createElement('button'); c.type = 'button'; c.textContent = t(BOARDS[id].name); c.setAttribute('aria-pressed', id === this.id); c.addEventListener('click', () => this.pick(id)); return c; })); }
 }
 
 // Leicht, mittel, schwer. Pfeil hoch und runter wechselt, auch in der Pause
@@ -78,8 +79,8 @@ export class StufenMenu {
     this.el = el; this.free = free; this.onPick = onPick; this.echterSpot = echterSpot;
     let saved = null; try { saved = localStorage.getItem('szurf.stufe'); } catch { /* gesperrter Speicher: dann eben ohne */ }
     this.id = [wanted, saved, 'mittel'].find((i) => Object.hasOwn(STUFEN, i ?? ''));
-    el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', 'Schwierigkeit'); el.append(Object.assign(document.createElement('b'), { textContent: 'Schwierigkeit' }));
-    this.knoepfe = STUFEN_IDS.map((id) => { const c = document.createElement('button'); c.type = 'button'; c.setAttribute('role', 'radio'); c.textContent = STUFEN[id].name; c.addEventListener('click', () => this.pick(id)); el.append(c); return c; });
+    el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', t('Schwierigkeit')); el.append(Object.assign(document.createElement('b'), { textContent: t('Schwierigkeit') }));
+    this.knoepfe = STUFEN_IDS.map((id) => { const c = document.createElement('button'); c.type = 'button'; c.setAttribute('role', 'radio'); c.textContent = t(STUFEN[id].name); c.addEventListener('click', () => this.pick(id)); el.append(c); return c; });
     this.text = document.createElement('span'); el.append(this.text);
     el.addEventListener('click', (e) => e.stopPropagation());            // ein Klick ins Menü startet sonst die Welle
     addEventListener('keydown', (e) => {
@@ -94,5 +95,5 @@ export class StufenMenu {
     this.id = id; try { localStorage.setItem('szurf.stufe', id); } catch { /* siehe oben */ }
     this.show(); this.onPick(this.stufe);
   }
-  show() { this.knoepfe.forEach((c, i) => c.setAttribute('aria-checked', STUFEN_IDS[i] === this.id)); const s = this.stufe; this.text.textContent = s.welle && !this.echterSpot ? `${s.text}. ${s.welle}` : s.text; }
+  show() { this.knoepfe.forEach((c, i) => c.setAttribute('aria-checked', STUFEN_IDS[i] === this.id)); const s = this.stufe; this.text.textContent = s.welle && !this.echterSpot ? `${t(s.text)}. ${t(s.welle)}` : t(s.text); }
 }

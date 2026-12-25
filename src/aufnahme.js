@@ -5,7 +5,9 @@ import { Surfer } from './surfer.js';
 
 const ZAHL = ['u', 'z', 'w', 'lean', 'steer', 'weight', 'stall', 'idle', 'crouch', 'leg', 'legV', 'load', 'side', 'slip', 'dir', 'skid', 'climb', 'hf', 'airTime', 'tube', 'roof', 'spin', 'yawV', 'time', 'pumpAge', 'impact', 'tief'],
   JA = ['air', 'popped', 'inTube'], VEKTOR = ['p', 'v', 'h', 'nb', 'right'], WELLE = ['time', 'prog', 'zBreak'], TASTE = ['back', 'crouch'];
-const BREIT = ZAHL.length + JA.length + VEKTOR.length * 3 + WELLE.length + 2 + 1 + TASTE.length, VON_JA = ZAHL.length, VON_V = VON_JA + JA.length, VON_W = VON_V + VEKTOR.length * 3, VON_M = VON_W + WELLE.length, VON_T = VON_M + 2;
+export const BREIT = ZAHL.length + JA.length + VEKTOR.length * 3 + WELLE.length + 2 + 1 + TASTE.length, VON_JA = ZAHL.length, VON_V = VON_JA + JA.length, VON_W = VON_V + VEKTOR.length * 3, VON_M = VON_W + WELLE.length, VON_T = VON_M + 2;
+// Spalten, zwischen denen nicht überblendet wird: Schalter, Fahrtrichtung und Tasten
+export const HART = new Set([ZAHL.indexOf('dir'), ...JA.map((_, i) => VON_JA + i), VON_T, ...TASTE.map((_, i) => VON_T + 1 + i)]);
 // Gehört zur Form der Welle und nicht zur einzelnen Fahrt: bleibt, wie es gerade ist
 const FORM = new Set(['P', 'typen', 'wind', 'muster', ...WELLE]);
 const lage = (wave) => Object.fromEntries(Object.entries(wave).filter(([k]) => !FORM.has(k)));

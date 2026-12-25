@@ -71,8 +71,9 @@ function stoff(alt, art, shared, ao) {
 }
 
 const KOPF = ['kopf', 'haare', 'augen', 'brauen'];
-export async function ladeFigur(shared, datei = 'surfer.glb') {
-  const g = await new GLTFLoader().loadAsync(datei).catch(() => null); if (!g) return null;
+// datei: der Inhalt von surfer.glb, null wenn es sie nicht gibt
+export async function ladeFigur(shared, datei) {
+  const g = datei && await new GLTFLoader().parseAsync(datei, '').catch(() => null); if (!g) return null;
   const figur = new THREE.Group(), netze = {}; figur.add(g.scene);
   g.scene.traverse((o) => { if (o.isSkinnedMesh) netze[o.name] = o; });
   for (const [n, o] of Object.entries(netze)) { o.material = stoff(o.material, n === 'kopf' ? n : o.material.name || n, shared, !!o.geometry.attributes.color); o.frustumCulled = false; o.renderOrder = -3; }      // vor dem Wasser zeichnen: verdecktes Wasser kostet dann nichts

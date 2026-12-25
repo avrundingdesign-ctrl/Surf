@@ -17,9 +17,9 @@ const DZ = 0.22, VOR = 1.6;                           // Netz: Meter je Reihe, B
 const REIHE = []; for (let j = 0; j < 300; j += j < 92 ? 1 : j < 172 ? 2 : 4) REIHE.push(j);
 const ROWS = REIHE.length;
 
-export async function ladeWeisswasser(url = 'weisswasser.bin') {
-  const r = await fetch(url).catch(() => null); if (!r?.ok || r.headers.get('content-type')?.includes('html')) return null;
-  let b = await r.arrayBuffer(); if (new Uint8Array(b, 0, 2)[0] === 0x1f) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+// b: der Inhalt von weisswasser.bin, null wenn es die Datei nicht gibt
+export async function ladeWeisswasser(b) {
+  if (!b) return null; if (new Uint8Array(b, 0, 2)[0] === 0x1f) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(b).getUint32(0, true), k = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), a = k.nv * k.nt * 4, c = k.nv * k.nz * k.nt * 4; let o = 4 + n;                      // nt zählt alle Aufnahmen zusammen, sie liegen in der Zeit hintereinander
   const C = new Float32Array(b, o, a); o += a * 4; const G = new Int16Array(b, o, k.nt * k.ng * 6); o += G.byteLength; return { ...k, C, G, ...leseFelder(new Uint8Array(b, o, c * 2), k.nv, k.nz, k.nt) };
 }

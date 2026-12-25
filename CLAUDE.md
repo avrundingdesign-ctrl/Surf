@@ -4,6 +4,7 @@ Surfdemo aus der Ich-Perspektive im Browser: Three.js, eigene GLSL-Shader, reine
 
 ## Starten und prüfen
 
+- Das Spiel heißt nach außen „Surf It“ (by TRIN), im Code weiter `szurf`
 - `npm install`, dann `npm run dev` (http://localhost:5173), `npm test`, `npm run build`
 - Adresszusätze: `?spot=saint-leu` echter Spot, dazu `&hoehe=1|1.8|2.8&richtung=200|215|235&periode=12|16&stand=-0.3|0.1|0.5`. `?spot=pipeline` mit `&hoehe=1|1.4|1.8&richtung=285|300|310&periode=13|17&stand=-0.3|0|0.3`. `?nur=hohl|steil|zu|weich` hält eine Sektion fest, `?skala=0.75` feste Auflösung, `?schaum=alt` altes Weißwasser, `?fenster=1` kein Vollbild, `?stufe=leicht|mittel|schwer`, `?riesig` jede Welle 2 m höher (`?riesig=0` normal), `?wind=0…60&weht=ablandig|cross|auflandig` oder ein Winkel in Grad (0 = zum Strand, 180 = aufs Meer). Dazu `?fps` für die Bildrate, `?brett=shortboard|fish|longboard|fishdick` und `?form=hand` (echter Spot ohne gerechnete Wellenformen), `?figur=aus` ohne Körper, `?schatten=aus` ohne Schatten von Figur und Brett
 - `werkzeug/` fernsteuert ein unsichtbares Chrome: `koerper.mjs` (der Körper im Spiel: unten, hocke, turn, zug, seite, zurueck, liegen, sitzen, tauchen, pop, aussen, zugaussen), `figur.mjs` (die Figur allein), `bilder.mjs` (welle, fahrt, tube, paddel, uebergang), `bildrate.mjs`, `weisspruefen.mjs`, `notebook_probe.py`. Aufruf steht jeweils oben in der Datei, die Adresse des Spiels in der Variablen `SPIEL`
@@ -38,6 +39,15 @@ Drumherum: `P` oder `Esc` Pause, `R` zurück ins Line-up, `V` auf der Welle von 
 - `boards.js` rechnet Fahrwerte aus den Maßen, `boardmenu.js` ist die Auswahl
 - `stufen.js`: Schwierigkeitsgrade, gewählt im Menü oder in der Pause mit Pfeil hoch/runter, gültig ab dem nächsten Start im Line-up (`R`). „mittel" ist voreingestellt. Ab „mittel" holt einen nach `D` nichts mehr in die Wand zurück (`echt` in `surfer.js`), und die Übungswelle bricht schneller (`tempo` auf `k`, `WAVE.peel` bleibt 5,2). An den echten Spots ändern sich nur die Fahrhilfen
 - Tests: `ride.mjs` Übungswelle, `stufen.mjs` die Schwierigkeitsgrade, `spot.mjs [pipeline]` alle 54 Swells eines Spots, `paddel.mjs [pipeline]` Paddeln, Tauchen und Rückweg, `boards.mjs` die Bretter, `wind.mjs` Fahrt und Kreislauf bei Wind, `wertung.mjs` Punkte, Rekorde und Einführung, `riesen.mjs` der Riesenswell, `aufnahme.mjs [pipeline]` ob die Wiederholung genau die gefahrene Welle zeigt, `figur.mjs` der Körper über den ganzen Kreislauf (Füße auf dem Brett, nichts springt, Hände nicht im Brett, aber im Wasser)
+
+## Online (trin-clothing.de)
+
+- **Stand 25.12.2026: gebaut und lokal geprüft, noch nicht live.** Das Spiel gehört unter `/surf-it/play/` auf die TRIN-Seite, die Seite davor und die Bestenliste liegen im TRIN-Repo („Avrunding SIte“, `/surf-it` und `/api/surf-it/…`). Hochladen: `werkzeug/hochladen.sh`, ohne `live` zeigt es nur an. **Live geht nur etwas auf ausdrückliches Wort des Nutzers**
+- `start.js` ist der Einstieg (Sprache, Handy-Hinweis, WebGL, Ladeanzeige) und holt erst dann `main.js`. `laden.js` lädt mit Fortschritt, `vollbild.js` Vollbild und Tastensperre
+- Texte: im Code steht Deutsch, `t('…')` übersetzt, Tabelle in `englisch.js`. Neuer Text heißt neuer Eintrag, `tests/sprache.mjs` findet fehlende. `?lang=de|en`
+- Bestenliste (`online.js`): eine Liste je Welle, Punkte nach oben offen (`punkteVon` in `wertung.js`). Der Server rechnet nach, **dieselbe Formel steht im TRIN-Repo in `src/lib/surf-game-score.ts`**. Wer sie oder die Fahrphysik ändert: `node werkzeug/beispiele.mjs schreiben`, Datei `tests/surf-it-beispiele.json` in beide Repos, Formel in beiden ändern, `FASSUNG` erhöhen. Gibt es den Server nicht, spielt es sich wie bisher
+- `paket.js` verkleinert die Aufnahme, der Admin sieht sie mit `?fahrt=ID`. Schummeln ist erschwert, aber nicht ausgeschlossen: Preise nie automatisch vergeben
+- Beides zusammen lokal: TRIN bauen und starten, `npm run build`, `TRIN_URL=http://localhost:3300 node werkzeug/vorschau.mjs 5178`. Prüfen mit `werkzeug/vollbild.mjs` und `werkzeug/online.mjs`
 
 ## Colab
 

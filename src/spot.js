@@ -9,6 +9,8 @@
 // 3 m Wandhöhe abgestimmt, gerechnet sind es über dem Riff je nach Swell etwa 4 bis 7 m/s.
 import { Wave } from './wave.js';
 import { leseLand } from './land.js';
+import { alsText, brauche } from './laden.js';
+import { t, zahl as komma } from './sprache.js';
 import { TYPES, TYPE, WAVE, buildProfile, clamp, fallTime, leseFormen, lerp, massstab, smooth, tempoZu } from './profile.js';
 
 // So weit weicht das Spiel von den gerechneten Wellenformen ab, damit die Tube fahrbar ist. Von uns gesetzt, nicht gemessen:
@@ -105,11 +107,11 @@ export function waehlen(daten, { hoehe = 1.8, periode = 16, richtung = 215, stan
 }
 
 // --- Laden und Menü (nur im Browser) ---
-const komma = (x) => x.toFixed(1).replace('.', ','), WAHL = [['hoehe', 'Swell', (v) => komma(v) + ' m'], ['richtung', 'Richtung', (v) => v + '°'], ['periode', 'Periode', (v) => v + ' s'], ['stand', 'Wasserstand', (v) => komma(v) + ' m']];
+const WAHL = [['hoehe', 'Swell', (v) => komma(v) + ' m'], ['richtung', 'Richtung', (v) => v + '°'], ['periode', 'Periode', (v) => v + ' s'], ['stand', 'Wasserstand', (v) => komma(v) + ' m']];
 
 export async function ladeSpot(opt) {
   const ort = SPOTS[opt.get('spot')]; if (!ort) return null;
-  const roh = (n) => fetch(n).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(n + ' fehlt')))), [daten, land, formen] = await Promise.all([fetch(ort.datei + '.json').then((r) => r.json()), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
+  const roh = brauche, [daten, land, formen] = await Promise.all([roh(ort.datei + '.json').then((b) => JSON.parse(alsText(b))), roh(ort.datei + '-land.bin').then(leseLand), roh(ort.datei + '-formen.bin').then(leseFormen)]), wunsch = { ...ort.vorgabe };
   for (const [k] of WAHL) if (opt.has(k) && Number.isFinite(+opt.get(k))) wunsch[k] = +opt.get(k);
   const swell = waehlen(daten, wunsch); return { ort, daten, land, swell, typen: (wind, plus) => typenFuer(swell, opt.get('form') === 'hand' ? null : formen, ort.passung, wind, plus), wave: baueSpot(swell, { formen: opt.get('form') === 'hand' ? null : formen, passung: ort.passung }) };
 }
@@ -125,8 +127,8 @@ export const spotHoehe = (swell, plus = 0) => komma(Math.max(...swell.teile.map(
 export function spotMenue({ ort, daten, swell, land }, vor) {
   const box = document.createElement('div'), zu = (k, v) => { const q = new URLSearchParams(location.search); for (const [n] of WAHL) q.set(n, n === k ? v : swell[n]); return '?' + q; };
   box.id = 'spot'; box.addEventListener('click', (e) => e.stopPropagation());
-  box.innerHTML = `<p><b>${ort.name}.</b> ${swell.laenge} m ${ort.weg}, Wellen bis <span class="hoch">${spotHoehe(swell)}</span> m.</p>`
-    + WAHL.map(([k, name, wort]) => `<div><span>${name}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ?? wort(v)}</a>`).join('')}</div>`).join('')
-    + `<small>${daten.quelle}. ${land.kopf.quelle}. ${ort.fuss}</small>`;
+  box.innerHTML = `<p><b>${t(ort.name)}.</b> ${t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), `<span class="hoch">${spotHoehe(swell)}</span>`)}</p>`
+    + WAHL.map(([k, name, wort]) => `<div><span>${t(name)}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ? t(ort.wort[k][v]) : wort(v)}</a>`).join('')}</div>`).join('')
+    + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
   vor.before(box);
 }
