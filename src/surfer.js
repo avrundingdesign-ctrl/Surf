@@ -27,6 +27,10 @@ export const TUNE = {
   greif: [4, 7],       // [Gefühl] ohne Fahrt greift die Kante dort unten nicht, m/s
   oben: [4, 6.5],      // [Gefühl] ohne Fahrt hilft auch oben an der Kante niemand, m/s
   lahm: 5.5, lahmT: 0.35, hinten: 1.6,    // langsamer als das vor der Lippe: getroffen, m/s und s. So lange hinter dem Kamm: hinten herunter, s
+  neben: 0.5, daneben: 1.5, // [m] so weit neben dem Board darf die Fläche liegen, ohne dass noch einmal gesucht wird, und so weit gleitet das Board beim Aufsetzen höchstens hin. Liegt das Wasser weiter weg, ist es ein Sturz
+  // Closeout [Gefühl]: s, in dem ein Turn oben als Schlag auf die fallende Lippe zählt, m, sein Mindestdruck, m/s², und so lange nach dem Kippen zählt der Druck noch, s. Wer erst ab dem dritten Wert herunterkommt, war zu spät. So lange kommt man danach mit der Lippe herunter, dann ist die Welle fertig, s
+  schlag: [-5, 0.8, 3.5], schlagDruck: 8, schlagT: 0.4, nachSchlag: 1.3,
+  vorn: [3.8, 8.5], nase: 0.3,     // vorn raus: Fällt die Lippe, ist man so weit vor dem Kamm, m, und die Nase zeigt so weit zum Strand. Sie schlägt 2,7 m davor ein, dazu kommt ein halbes Brett. Ab dem zweiten Wert ist man auch vorher schon draußen
   stand: 1.42, crouch: 0.84, // Augenhöhe über dem Board, m
 };
 
@@ -63,6 +67,7 @@ export class Surfer {
     this.tube = 0; this.tubeOut = 0; this.roof = Infinity; this.headHit = 0; this.inTube = false;
     this.airs = 0; this.tubeBest = 0; this.airBest = 0; this.event = null; this.hf = 0.6; this.climb = 0;
     this.skid = 0; this.skidT = 0; this.skidMax = 0; this.slides = 0; this.tap = 0; this.arm = 0; this.cock = 0; this.push = 0; this.over = 0; this.rest = null; this.ruhe = 0; this.schwer = 0; this.netto = 0; this.naeher = 0; this.haltT = 0; this.gebremst = 9; this.lahmT = 0; this.hintenT = 0;
+    this.oben = null; this.nachT = 0;
   }
 
   // Pop-up: übernimmt Ort, Tempo und Richtung vom liegenden Surfer. Er kommt aus der Hocke hoch
@@ -233,7 +238,7 @@ export class Surfer {
     this.climb = dot(this.v, f.up);
     if (this.leap(released, hf, f)) return;
     const vx = this.v[0] - f.pt[0] - f.pz[0] * this.v[2], vy = this.v[1] - f.pt[1] - f.pz[1] * this.v[2];
-    this.u = clamp(this.u + ((vx * f.up[0] + vy * f.up[1]) / f.lu) * dt, 45, W.P.nu - 45);
+    this.u = clamp(this.u + ((vx * f.up[0] + vy * f.up[1]) / f.lu) * dt, 45, W.P.nu - 12);
     this.z += this.v[2] * dt;
     const sVor = f.s; f = this.f = W.frame(this.u, this.z);
     this.naeher += ((f.s - sVor) / dt - this.naeher) * (1 - Math.exp(-dt / 0.15));      // so schnell kommt der Einschlag näher, m/s
@@ -246,6 +251,7 @@ export class Surfer {
     this.p = [f.x, f.y, this.z];
     if (this.rest) { this.rest = this.rest.map((c) => c * Math.exp(-dt / 0.09)); this.p = add(this.p, this.rest); if (len(this.rest) < 0.01) this.rest = null; }
     this.barrel(dt);
+    if (W.zu) this.schluss(dt);
     this.check(dt);
   }
 
@@ -292,6 +298,21 @@ export class Surfer {
     this.popped = true; this.popQ = q; this.want = 0; this.late = 0;
   }
 
+  // Closeout: Das letzte Stück bricht auf ganzer Länge. Wer hoch geht und oben mit Druck herumzieht, während die Lippe fällt, kommt mit ihr
+  // herunter. Das zählt als Manöver, und danach ist die Welle zu Ende. Wer rechtzeitig zum Strand dreht, fährt vorn heraus
+  schluss(dt) {
+    const f = this.f, { L, Z } = this.wave, s = f.s / Z, druck = this.steer > 0.2 ? Math.abs(this.side) : 0;      // nur wer selbst herumzieht
+    if (this.nachT > 0) { if ((this.nachT -= dt) <= 0) this.fall('Letzter Turn auf dem Closeout', true); return; }
+    if (!this.wave.machtZu(this.z)) { this.oben = null; return; }
+    if (this.hf > 0.6) { if (s > TUNE.schlag[0] && s < TUNE.schlag[1] && (this.oben || this.climb > 0.8)) this.oben = { druck: Math.max(this.oben?.druck ?? 0, druck), s, ab: 0 }; }
+    else if (this.oben) {
+      const o = this.oben; o.druck = Math.max(o.druck, druck); o.ab += dt;
+      if (o.druck >= TUNE.schlagDruck && this.climb < -0.5 && s < TUNE.schlag[2]) { this.oben = null; this.nachT = this.grace = TUNE.nachSchlag * Z; this.event = { type: 'closeout', t: this.time, druck: o.druck, spaet: smooth(TUNE.schlag[0], -1, o.s) }; return; }
+      if (o.ab > TUNE.schlagT) this.oben = null;
+    }
+    if (this.h[0] > TUNE.nase && s < 3 && f.x > TUNE.vorn[s > -0.5 ? 0 : 1] * L) this.fall('Rechtzeitig vorn raus', true);
+  }
+
   // Unter der Lippe: Zeit zählen, Kopf einziehen
   barrel(dt) {
     const f = this.f, W = this.wave;
@@ -305,7 +326,7 @@ export class Surfer {
       this.tube = 0; this.inTube = false;
     }
     this.headHit = inside && f.y + this.leg * 0.92 + 0.12 > roof ? this.headHit + dt : Math.max(0, this.headHit - dt * 2);
-    if (this.headHit > 0.32) this.fall('Von der Lippe erwischt');
+    if (this.headHit > 0.32 && !this.nachT) this.fall('Von der Lippe erwischt');
   }
 
   fly(dt, input) {
@@ -320,8 +341,9 @@ export class Surfer {
     // Kurz abgehoben, ohne Absprung: das Board setzt wieder auf der Wand auf, nicht unter der Lippe
     if (!this.popped && this.airTime < 0.6) for (let i = 0; i < 60 && f.n[1] < 0.08 && this.u > W.P.uFace; i++) { this.u -= 1.5; f = this.f = W.frame(this.u, this.z); }
     let d = (this.p[0] - f.x) * f.n[0] + (this.p[1] - f.y) * f.n[1];
-    if (d > 0 && this.p[1] < -0.35) {                                  // unter der Lippe durchgetaucht: Wellental zählt
-      this.u = W.P.uTrough; f = this.f = W.frame(this.u, this.z); d = 0;
+    // Unter der Lippe, auf der Rückseite und oben im Schaum bleibt diese Suche an der falschen Fläche hängen. Dann zählt die Stelle, die dem Board wirklich am nächsten ist
+    if (d > 0 ? this.p[1] < -0.35 : Math.hypot(this.p[0] - f.x, this.p[1] - f.y) > TUNE.neben) {
+      const q = W.ueberall(this.p[0], this.p[1], this.z); d = q.nass ? -q.weit : q.weit; this.u = q.u; f = this.f = W.frame(this.u, this.z);
     }
     if (this.popped && (f.n[1] < 0.2 || this.v[1] > 0)) d = Math.max(d, 0.01);   // an der Lippe vorbei nach oben
     // Board dreht mit A/D. Ohne Taste richtet es sich zur Landung aus.
@@ -350,8 +372,9 @@ export class Surfer {
     this.air = false; this.v = add(this.v, f.n, -vn); this.h = h; this.nb = f.n; this.right = cross(h, f.n);
     this.load = G + this.impact * 4; this.legV -= this.impact * 0.35;
     // An der Kante liegt die Wand beim Aufsetzen manchmal ein Stück neben dem Board: hingleiten statt hinspringen
-    const weg = add(this.p, [f.x, f.y, this.z], -1); this.rest = len(weg) > 0.12 && len(weg) < 2 ? weg : null; if (!this.rest) this.p = [f.x, f.y, this.z];
+    const weg = add(this.p, [f.x, f.y, this.z], -1), weit = len(weg) > TUNE.daneben; this.rest = len(weg) > 0.12 && !weit ? weg : null; if (!this.rest && !weit) this.p = [f.x, f.y, this.z];
     this.hold = 0; this.commit = 0; this.yawV = 0;
+    if (weit) return this.fall('Im Flug das Board verloren');
     if (f.n[1] < -0.25) return this.fall('Kopfüber gelandet');
     if (this.airTime > 0.45 && off > 1.2) return this.fall('Quer gelandet');
     if (this.impact > (soft ? 11.5 : 7.2)) return this.fall(soft ? 'Hart gelandet' : 'Hart gelandet: beim Aufkommen in die Knie');
@@ -373,6 +396,7 @@ export class Surfer {
       this.hintenT = !this.air && !this.grace && this.u > this.wave.P.uCrest + 10 && f.x < -1 && f.s < 0 ? this.hintenT + dt : 0;
     }
     if (this.stufe.bremse && this.stall > 0.5 && f.white > 0.45 && !this.grace && !this.air) this.foamT += dt * (2 / TUNE.schluck - 1);
+    if (this.nachT > 0) return;                                          // kommt gerade mit der Lippe herunter
     if (this.foamT > 2.0) this.fall('Vom Weißwasser geholt');
     else if (this.lahmT > TUNE.lahmT) this.fall('Zu langsam, die Lippe erwischt dich');
     else if (this.hintenT > TUNE.hinten) this.fall('Hinten von der Welle gefallen', true);
@@ -387,6 +411,7 @@ export class Surfer {
   fall(reason, sanft = false) {
     if (this.status !== 'ride') return;
     if (this.stufe.bremse && !sanft && !this.air && this.gebremst < 0.8 && this.f.s > 1) reason = 'Zu lange gebremst, die Tube hat dich verschluckt';
+    if (this.wave.machtZu(this.z) && this.f.s > -8 * this.wave.Z && !this.air) reason = !sanft ? 'Vom Closeout erwischt' : /^Hinten/.test(reason) ? 'Rechtzeitig hinten raus' : /^Zu weit vor/.test(reason) ? 'Durch den Schaum nach vorn raus' : reason;
     this.status = 'wipeout'; this.reason = reason; this.sanft = sanft;
   }
 

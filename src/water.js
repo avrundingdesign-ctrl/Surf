@@ -98,7 +98,7 @@ export function createWater(profile, shared, step = 2) {
 
   const uniforms = {
     ...shared, tA: { value: mk(A) }, tB: { value: mk(B) }, uTab: { value: new THREE.Vector4(nu, ns, sMin, ds) },
-    uGridZ: { value: 0 }, uVor: { value: 0 }, uRand: { value: 0 }, uRest: { value: 0 }, uLoch: { value: new THREE.Vector3() }, tS: { value: mk(new Float32Array(SEC_N * 4), SEC_N, 1) }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) },
+    uGridZ: { value: 0 }, uVor: { value: 0 }, uRand: { value: 0 }, uRest: { value: 0 }, uLoch: { value: new THREE.Vector3() }, tS: { value: null }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) },
   };
   const mat = new THREE.ShaderMaterial({ ...MARKE,
     uniforms, side: THREE.DoubleSide,
@@ -243,7 +243,12 @@ export function createWater(profile, shared, step = 2) {
         #include <colorspace_fragment>
       }`,
   });
+  // Zwei Sektionstabellen: eine für Wellen, die im Kanal auslaufen, eine für den Closeout (wave.js). Jede Welle liest ihre eigene, die Formeln sind dieselben.
+  // Feines Netz und 3D-Weißwasser gehören immer zur Bezugswelle und lesen denselben Verweis uniforms.tS
+  const sek = [0, 1].map(() => mk(new Float32Array(SEC_N * 4), SEC_N, 1)); uniforms.tS.value = sek[0];
   const mesh = new THREE.Mesh(g, mat);
+  mesh.userData.sektionen = (wave, oz) => sek.forEach((t, zu) => { if (zu && !wave.bahnen) return; wave.fill(oz, t.image.data, !!zu); t.needsUpdate = true; });
+  mesh.userData.sek = sek; mesh.userData.welle = (zu) => { uniforms.tS.value = sek[zu ? 1 : 0]; };
   mesh.frustumCulled = false;
   mesh.userData.tris = idx.length / 3;
   // Solange man im Wasser liegt, bekommt das große Netz ein Loch und darin liegt ein feines, das mit dem Brett mitgeht
@@ -277,9 +282,9 @@ export function createNachbarn(profile, water, anzahl = 4) {
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); const gruppe = new THREE.Group(), m0 = water.material;
   for (let k = 0; k < anzahl; k++) {
-    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: 0.06 } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
+    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: 0.06 }, tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
     m.frustumCulled = false; m.visible = false; gruppe.add(m);
   }
-  gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; } });
+  gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; m.material.uniforms.tS.value = water.userData.sek[w.zu ? 1 : 0]; } });
   return gruppe;
 }

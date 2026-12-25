@@ -16,7 +16,7 @@ import { rippleTexture, foamTexture } from './textures.js';
 import { createSky, SUN } from './sky.js';
 import { createWater, createNachbarn } from './water.js';
 import { createBoard } from './board.js';
-import { BoardMenu, StufenMenu } from './boardmenu.js';
+import { BOARDS } from './boards.js'; import { BoardMenu, StufenMenu } from './boardmenu.js';
 import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
@@ -26,6 +26,7 @@ import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
 import { WindMenu, windWunsch } from './windmenu.js'; import { RiesenMenu } from './riesenmenu.js';
 import { ladeFigur } from './figur.js'; import { Eintauchen } from './eintauchen.js';
+import { Linse } from './linse.js';
 import { Wertung, Rekorde, fahrt, liste, punkteVon, wort } from './wertung.js';
 import { Lernen } from './lernen.js';
 import { Aufnahme, Abspieler } from './aufnahme.js';
@@ -40,8 +41,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(78, 1, 0.08, 4000);
 const aniso = Math.min(+(opt.get('aniso') || 2), renderer.capabilities.getMaxAnisotropy());
 
-// Die beiden großen Dateien gleich anfordern, sie laden neben allem anderen her
-const pakete = { figur: opt.get('figur') === 'aus' ? null : hole('surfer.glb'), schaum: opt.get('schaum') === 'alt' ? null : hole('weisswasser.bin') };
+// Die beiden großen Dateien und das Logo für die Bretter gleich anfordern, sie laden neben allem anderen her
+const pakete = { figur: opt.get('figur') === 'aus' ? null : hole('surfer.glb'), schaum: opt.get('schaum') === 'alt' ? null : hole('weisswasser.bin'), logo: hole('trin-logo.svg').catch(() => null) };
 for (const p of Object.values(pakete)) p?.catch(() => {});      // geht etwas schief, meldet es sich unten beim Abholen
 // ?fahrt=12 spielt eine Fahrt aus der Bestenliste ab (nur Admin). Spot, Swell, Wind und Stufe stehen in der Aufnahme
 const gast = opt.has('fahrt') ? await holeFahrt(opt.get('fahrt')).then(async (r) => ({ ...r, auf: await auspacken(r.aufnahme) })) : null;
@@ -55,9 +56,10 @@ const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Su
 const shared = {
   uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uUnter: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
-  uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, ...windUniforms(wave.wind),
+  uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uBrett: { value: new THREE.Vector2(1, 1) },      // Länge und Breite des Bretts, gemessen am Shortboard
+  uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, ...windUniforms(wave.wind),
 };
-const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(), spray = new Spray(wave), trail = new Trail(wave, shared);
+const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
 const land = spot && createLand(spot.land, shared, spot.ort); if (land) scene.add(land);
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
@@ -68,7 +70,7 @@ const figur = await ladeFigur(shared, await pakete.figur); if (figur) {
   // Schatten nur für Figur und Brett: ein kleines Bild, das mitfährt
   if (opt.get('schatten') !== 'aus') { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const c = sun.shadow.camera; c.left = c.bottom = -1.5; c.right = c.top = 1.5; c.near = 0.5; c.far = 9; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.006; sun.shadow.radius = 2.5; }
 }
-const nass = new Eintauchen(spray, shared.uHand.value);
+const nass = new Eintauchen(spray, shared.uHand.value), linse = new Linse(renderer, SUN);
 const wwDaten = await ladeWeisswasser(await pakete.schaum), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
 await atmen();
@@ -100,21 +102,23 @@ riesig = riesen.an; neueForm(); zeigeRiesig();
 const LAENGE = 260;                                             // Übungswelle, m
 let mode = 'menu', oz = 0, acc = 0, last = 0, hints = lager.getItem('szurf.hinweise') !== 'aus', external = null, forced = null, forcedW = null, landE = 0, secAt = null, teppich = 0;
 const DT = 1 / 240, lauf = new Ablauf(wave, surfer), inSee = () => lauf.modus === 'paddeln';
-const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), HIER = spot ? opt.get('spot') : 'uebung', ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt'].some((k) => opt.has(k)), online = new Online(lager);
+const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), HIER = spot ? opt.get('spot') : 'uebung', ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt', 'closeout'].some((k) => opt.has(k)), online = new Online(lager);
 const stufeId = () => STUFEN_IDS.find((i) => STUFEN[i] === surfer.stufe);
 // Die Schwierigkeit gilt ab dem nächsten Start im Line-up, denn die Welle selbst ändert sich mit. Das Startbild fährt immer leicht
 const offen = () => $('#tasten.on, #tabelle.on'), frei = () => (mode === 'menu' || mode === 'pause') && !offen();
 const stufen = new StufenMenu($('#stufen'), opt.get('stufe'), frei, () => { zeigeRekord(); zeigePause(); }, !!spot);
 // m: menu = Autopilot auf der Welle, paddeln = im Line-up, ride = gleich stehend auf der Welle (für die Werkzeuge)
+// ?closeout=0…1: so viele Wellen machen am Ende zu, statt der Vorgabe der Stufe
+const closeoutFuer = (stufe) => (opt.has('closeout') ? { ...STUFEN.mittel.closeout, anteil: +opt.get('closeout') } : stufe.closeout);
 function restart(m, seed = Math.floor(Math.random() * 1e6)) {
   if (film) filmAus(); if (wertung.lauf && mode !== 'menu') welleFertig(t('Abgebrochen'), false);                      // R mitten auf der Welle: was gestanden ist, zählt
   const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; if (m === 'menu' || stufe !== surfer.stufe || riesen.an !== riesig) { wertung.neu(); wertung.lauf = null; } surfer.setStufe(stufe);
   if (riesen.an !== riesig) { riesig = riesen.an; clearTimeout(formT); neueForm(); zeigeRiesig(); }
-  mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo }); wave.time = Math.random() * 40; secAt = null;
-  m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
+  mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo, closeout: m === 'menu' ? null : closeoutFuer(stufe) }); wave.time = Math.random() * 40; secAt = null;
+  m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); linse.neu(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
   platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') zeigeRekord();
 }
-function stelleBrett(b) { board.set(b); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
+function stelleBrett(b) { board.set(b); shared.uBrett.value.set(b.length / BOARDS.shortboard.length, b.width / BOARDS.shortboard.width); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
 // Körper ein- und ausblenden: mit dem Knopf oder mit K, die Wahl bleibt gespeichert. Aus kostet er auch keine Rechenzeit
 function koerperAn(an) { figur.userData.zeigen(an); sun.shadow.intensity = an ? 1 : 0; renderer.shadowMap.autoUpdate = an; schalter('#koerper', t('Körper'), an); $('#koerper').hidden = false; lager.setItem('szurf.koerper', an ? 'an' : 'aus'); }
 if (figur) koerperAn(lager.getItem('szurf.koerper') !== 'aus');
@@ -280,7 +284,7 @@ function advance(dt) {
   const rest = water.material.uniforms.uRest; rest.value *= Math.exp(-dt / 2.5); if (lauf.sprung) rest.value = Math.max(rest.value, teppich); teppich = see ? lauf.paddler.teppich() : 0;
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
   darstellen(dt, echt(cmd, cmdW === forcedW || selbst || forced ? {} : taste));
-  hud(cmd, dt);
+  linse.update(dt, see ? lauf.paddler : null, rig, camera); hud(cmd, dt);
   sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel');
 }
 // Der Stand des echten Spiels für darstellen()
@@ -302,7 +306,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   spray.update(dt, wer, oz); trail.update(dt, wer, oz);
   shared.uT.value = wave.time; shared.uXt.value = m[0]; shared.uOz.value = oz + m[1]; shared.uProg.value = wave.prog; shared.uEnde.value = Math.max(wave.ende, -1e6) - oz; shared.uCoastZ.value = wer.z; if (schaum) schaum.userData.mz = m[1];
   if (land) stelleLand(land, spot.land, wave, wer.z, oz, wer.p[0] - landE);
-  if (secAt !== oz) { secAt = oz; const t = water.material.uniforms.tS.value; wave.fill(oz, t.image.data); t.needsUpdate = true; }
+  if (secAt !== oz) { secAt = oz; water.userData.sektionen(wave, oz); } water.userData.welle(wave.zu);
   shared.uBoard.value.set(wer.p[0], wer.p[1], wer.p[2] - oz); shared.uBoardH.value.fromArray(wer.h);
   water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.sAt(wer.z), wave.typeAt(wer.z));
   shared.uUnter.value = see ? rig.unter : 0;
@@ -312,7 +316,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
 }
 
 const sec = (x) => zahl(x) + ' s';
-function toast(e) { return e.type === 'slide' ? t('Tailslide') : e.type === 'tube' ? t('Tube, {0}', sec(e.dur)) : e.type === 'air' ? (e.deg >= 180 ? t('Air {0}', e.deg) : t('Air, {0}', sec(e.dur))) : t('Cutback'); }
+function toast(e) { return e.type === 'slide' ? t('Tailslide') : e.type === 'tube' ? t('Tube, {0}', sec(e.dur)) : e.type === 'air' ? (e.deg >= 180 ? t('Air {0}', e.deg) : t('Air, {0}', sec(e.dur))) : e.type === 'closeout' ? t('Letzter Turn') : t('Cutback'); }
 const elN = $('#next'), elS = $('#speed span'), elG = $('#gain'), elI = $('#line i'), elT = $('#tip');
 let shown = 0, tipT = 0, meldeT = 0;                             // meldeT: so lange hat eine Meldung (Ton aus, kein Vollbild) Vorrang vor den Hinweisen
 // fertig: der Text ist schon übersetzt
@@ -325,14 +329,15 @@ function hud(cmd, dt) {
   elG.style.opacity = clamp(1.3 - s.pumpAge); if (s.pumpAge < 0.05) elG.textContent = `+${(s.lastPump * 3.6).toFixed(1)}`;
   const nah = s.f.s / wave.Z; elI.style.left = clamp((3 - nah) / 36) * 100 + '%';
   let tip = '', fertig = false;
-  const next = wave.ahead(s.z), hier = wave.idAt(s.z), drin = hier === 'hohl' || hier === 'zu', id = drin ? hier : next?.id, dist = drin ? 0 : next?.dist ?? 99;
-  const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : '';
-  elN.textContent = what && dist < 40 ? (dist < 1 ? t(what) : t('{0} in {1} m', t(what), Math.round(dist))) : ''; elN.classList.toggle('hot', !!what && dist < 9);
+  const next = wave.ahead(s.z), hier = wave.idAt(s.z), schluss = wave.machtZu(s.z), drin = schluss || hier === 'hohl' || hier === 'zu', id = schluss || (!drin && next?.closeout) ? 'closeout' : drin ? hier : next?.id, dist = drin ? 0 : next?.dist ?? 99;
+  const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : id === 'closeout' ? 'Closeout' : '';
+  elN.textContent = what && dist < (what === 'Closeout' ? 60 : 40) ? (dist < 1 ? t(what) : t('{0} in {1} m', t(what), Math.round(dist))) : ''; elN.classList.toggle('hot', !!what && dist < (what === 'Closeout' ? 20 : 9));
   if (s.event && s.time - s.event.t < 1.7) { tip = toast(s.event); fertig = true; }
   else if (hints) {
     if (s.air && s.popped) tip = s.v[1] < 1 ? '<kbd>Strg</kbd> zum Landen' : '';
     else if (s.inTube) tip = s.f.s + (s.stufe.bremse && s.stall > 0.5 ? 0.4 * Math.max(0, s.naeher) : 0) > 1.5 ? '<kbd>S</kbd> loslassen, raus aus der Tube' : '';      // wer noch bremst, braucht den Hinweis früher
     else if (!lernen.fertig && s.time > 0.6) tip = lernen.step(dt, s, cmd ?? eingabe);
+    else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 ? '' : dist > 0 || nah < -9 ? 'Gleich macht alles zu: raus mit <kbd>D</kbd> oder ein letzter Turn' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Hoch an die Lippe mit <kbd>A</kbd> oder raus mit <kbd>D</kbd>';
     else if (s.dir > 0 && what === 'Rampe' && dist < 9) tip = s.commit > 0.5 && s.hf > 0.6 ? '<kbd>Strg</kbd> an der Kante loslassen' : s.hf > 0.4 && s.climb < 1 ? 'Rampe: tief anfahren mit <kbd>D</kbd> + <kbd>Strg</kbd>' : 'Hoch mit <kbd>A</kbd>, <kbd>Strg</kbd> halten';
     else if (s.dir > 0 && what === 'Tube' && dist < 6) tip = nah < -2 ? 'Tube: geduckt bremsen mit <kbd>Strg</kbd> + <kbd>S</kbd>' : '<kbd>Strg</kbd> ducken';
     else if (s.dir < 0) tip = nah > -11 ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';
@@ -387,14 +392,16 @@ addEventListener('beforeunload', (e) => { if (mode === 'spiel' && !opt.has('fens
 // (Energiesparmodus, 30-Hz-Anzeige), bleibt das Bild scharf.
 // Die Grafikkarte misst selbst, wie lange sie an einem Bild arbeitet (load.gpu). Nur wo der Browser das nicht kann, wird geraten.
 const gl = renderer.getContext(), uhr = gl.getExtension('EXT_disjoint_timer_query_webgl2'); let frage = null;
+// Wasser auf der Linse gibt es nur aus den eigenen Augen, nicht von außen, in der Wiederholung oder im Menü
+const linseDrauf = () => { if (!film && mode !== 'menu' && !external && !vonAussen) linse.zeichne(); };
 function zeichne() {
   const neu = uhr && !frage; if (neu) { frage = gl.createQuery(); gl.beginQuery(uhr.TIME_ELAPSED_EXT, frage); }
-  renderer.render(scene, camera);
+  renderer.render(scene, camera); linseDrauf();
   if (neu) gl.endQuery(uhr.TIME_ELAPSED_EXT);
   else if (frage && gl.getQueryParameter(frage, gl.QUERY_RESULT_AVAILABLE)) { const t = gl.getQueryParameter(frage, gl.QUERY_RESULT) / 1e6; if (t > 0 && !gl.getParameter(uhr.GPU_DISJOINT_EXT)) load.gpu = load.gpu ? load.gpu + (t - load.gpu) * 0.15 : t; gl.deleteQuery(frage); frage = null; }
 }
 function adapt(ms) {
-  if (!auto || document.hidden || load.fixed) return;
+  if (!auto || document.hidden || load.fixed || linse.nass) return;      // die paar Sekunden mit nasser Linse sollen die Auflösung nicht dauerhaft drücken
   load.t += ms; if (++load.n < 45) return;
   const avg = load.t / load.n; load.t = load.n = 0;
   if (load.gpu) {
@@ -424,9 +431,9 @@ function frame(now) {
 }
 // Zugriff für Tests: Zeit von Hand weiterdrehen und Einzelbilder ansehen
 window.__szurf = {
-  manual: false, shared, figur, wertung, rekorde, online, regie, abspieler, sound, filmAn, filmAus, filmZu, wind: windmenu, riesen, get riesig() { return riesig; }, neueForm, pilot, pilotW, lauf, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, get film() { return film; }, set aussen(an) { aussen = an; live.neu(); }, input,
+  manual: false, shared, figur, wertung, rekorde, online, regie, abspieler, sound, filmAn, filmAus, filmZu, wind: windmenu, riesen, get riesig() { return riesig; }, neueForm, pilot, pilotW, lauf, linse, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, get film() { return film; }, set aussen(an) { aussen = an; live.neu(); }, input,
   // cmdW: Eingabe im Wasser, ohne Angabe paddelt der Autopilot
-  run(sec, cmd, ext, cmdW) { this.manual = true; forcedW = cmdW || null; forced = typeof cmd === 'function' ? cmd : cmd ? () => ({ steer: 0, back: false, crouch: false, ...cmd }) : null; external = ext || null; for (let t = 0; t < sec; t += 1 / 60) advance(1 / 60); renderer.render(scene, camera); const s = surfer; return { status: s.status, reason: s.reason, s: +s.f.s.toFixed(1), y: +s.p[1].toFixed(2), w: +s.w.toFixed(1), kmh: +s.kmh.toFixed(0), cut: s.cutbacks }; },
+  run(sec, cmd, ext, cmdW) { this.manual = true; forcedW = cmdW || null; forced = typeof cmd === 'function' ? cmd : cmd ? () => ({ steer: 0, back: false, crouch: false, ...cmd }) : null; external = ext || null; for (let t = 0; t < sec; t += 1 / 60) advance(1 / 60); renderer.render(scene, camera); linseDrauf(); const s = surfer; return { status: s.status, reason: s.reason, s: +s.f.s.toFixed(1), y: +s.p[1].toFixed(2), w: +s.w.toFixed(1), kmh: +s.kmh.toFixed(0), cut: s.cutbacks }; },
   play() { this.manual = false; forced = forcedW = null; external = null; last = performance.now(); naechstes(); },
 };
 restart('menu'); last = performance.now(); naechstes(); onlineAn(); if (gast) filmAn({ ...gast.fahrt, note: gast.note, tube: Math.max(0, ...gast.fahrt.manoever.map((m) => (m.art === 'tube' ? m.dur : 0))), auf: Object.assign(gast.auf, { wave, brett: boards.board }) });

@@ -1,8 +1,8 @@
 // Surfbretter: Gehen die Unterschiede in die richtige Richtung, und ist jedes Brett fahrbar?
 import { ride } from './ride.mjs';
-import { TUNE } from '../src/surfer.js';
 import { Autopilot } from '../src/autopilot.js';
-import { BOARDS, BOARD_IDS as ALL, rideValues, holdAt, dragRatio } from '../src/boards.js';
+import { BOARDS, BOARD_IDS as ALL, rideValues, holdAt, dragRatio, shape } from '../src/boards.js';
+import { readFileSync } from 'node:fs'; import { leseFormen } from '../src/profile.js'; import { SPOTS, baueSpot, waehlen } from '../src/spot.js'; import { Surfer, TUNE } from '../src/surfer.js';
 
 const BOARD_IDS = ALL.filter((id) => !BOARDS[id].trial);      // Versuchsbretter haben eigene Prüfungen
 let bad = 0;
@@ -15,8 +15,13 @@ console.log('--- Formeln ---');
 const old = { drag: 0.0175, turnDrag: 0.30, carveG: 19, carveR: 3.4, backG: 27, backR: 2.0, stall: 4.4, pump: 3.0, popUp: 1.0, popOut: 0.8, spin: 6.2, leanT: 0.15, leanBackT: 0.10, sideL: 1.15, vane: 1.4, slowV: 4.2, sinkV: 6.2, start: 9, lead: 0, rise: 1 };
 const off = Object.keys(old).filter((k) => S[k] !== old[k]);
 check('Shortboard fährt mit genau den bisherigen Werten', !off.length && S.dragK.every((k) => k === 1), off.join(' ') || 'alle gleich');
-const vol = BOARD_IDS.map((id) => T[id].measured.vol * 1000);
-check('Volumen passt zu echten Brettern', vol[0] > 27 && vol[0] < 33 && vol[1] > 30 && vol[1] < 37 && vol[2] > 62 && vol[2] < 80, vol.map((v) => f(v)).join(' / ') + ' Liter');
+const LITER = { shortboard: [27, 33], fish: [30, 37], midlength: [45, 51], longboard: [62, 80] }, vol = BOARD_IDS.map((id) => T[id].measured.vol * 1000);
+check('Volumen passt zu echten Brettern', BOARD_IDS.every((id, i) => vol[i] > LITER[id][0] && vol[i] < LITER[id][1]), vol.map((v) => f(v)).join(' / ') + ' Liter');
+const M = T.midlength, F = T.fish, L = T.longboard, dazwischen = { Radius: (t) => t.carveR, 'Radius hinten': (t) => t.backR, Kippen: (t) => t.leanT, 'Tempo zum Tragen': (t) => t.slowV, 'Widerstand bei 4 m/s': (t) => dragRatio(t, 4), Querkraft: (t) => t.carveG, Pumpen: (t) => t.pump, Halt: (t) => holdAt(t, 11) };
+const daneben = Object.entries(dazwischen).filter(([, g]) => (g(M) - g(F)) * (g(M) - g(L)) >= 0).map(([k]) => k);
+check('Das Midlength fährt zwischen Fish und Longboard', !daneben.length, daneben.join(', ') || `Radius ${[F, M, L].map((t) => f(t.carveR)).join(' / ')} m, trägt ab ${[F, M, L].map((t) => f(t.slowV)).join(' / ')} m/s`);
+const um = shape(BOARDS.midlength), rand = [0, 0.004, 0.02, 0.06, 0.1, 0.2, 0.46].map((x) => um.width(x));
+check('Runder Tail: läuft ohne Kante rund zusammen', rand[0] === 0 && rand.every((w, i) => !i || w > rand[i - 1]) && rand[2] > 0.13 && Math.abs(um.width(0.3048 / 2.134) - BOARDS.midlength.tail) < 0.002, rand.map((w) => f(w * 100, 0)).join(' / ') + ' cm breit');
 
 // Ein Maß am Shortboard ändern, alles andere bleibt: So muss es sich auswirken
 const b0 = BOARDS.shortboard, alter = (o) => rideValues({ ...b0, ...o });
@@ -62,12 +67,12 @@ check('Das Rutschen bleibt unter 60 Grad', BOARD_IDS.every((id) => tapped[id].sl
 const fat = move('fishdick', 11, hard(1, false)), tf = rideValues(BOARDS.fishdick);
 check('Fish 3× dick: rutscht nicht mehr von selbst, bei Tempo weitere Bögen, trägt früher', !fat.skid && tf.carveG < T.fish.carveG * 0.8 && tf.slowV < T.fish.slowV * 0.6, `Querkraft ${f(tf.carveG)} statt ${f(T.fish.carveG)} m/s², ${f(tf.measured.vol * 1000, 0)} Liter`);
 const spin = per((id) => move(id, 8, () => ({ steer: 1, back: true })).turn);
-check('Longboard braucht länger zum Umdrehen', spin.longboard > spin.shortboard * 1.25 && spin.longboard < 2, BOARD_IDS.map((id) => f(spin[id], 2)).join(' / ') + ' s bis quer');
+check('Longboard braucht länger zum Umdrehen, das Midlength liegt dazwischen', spin.longboard > spin.shortboard * 1.25 && spin.longboard < 2 && spin.midlength > spin.shortboard && spin.midlength < spin.longboard, BOARD_IDS.map((id) => f(spin[id], 2)).join(' / ') + ' s bis quer');
 const edge = per((id) => { const r = move(id, 8, () => ({ steer: 1 }), 0.15); return r.s.lean; });
-check('Longboard legt sich träger auf die Kante', edge.longboard < edge.shortboard * 0.75, BOARD_IDS.map((id) => f(edge[id], 2)).join(' / ') + ' nach 0,15 s');
+check('Longboard legt sich träger auf die Kante, das Midlength etwas träger', edge.longboard < edge.shortboard * 0.75 && edge.midlength < edge.shortboard && edge.midlength > edge.longboard, BOARD_IDS.map((id) => f(edge[id], 2)).join(' / ') + ' nach 0,15 s');
 const speed = (id, w, only) => { const m = move(id, w, () => ({}), 1.0, only); return m.r.rows.at(-1).w; };
 const slow = per((id) => speed(id, 4, 'weich')), fast = per((id) => speed(id, 13, 'steil'));
-check('Langsam in weicher Welle: Longboard kommt zuerst in Fahrt, dann Fish', slow.longboard > slow.fish && slow.fish > slow.shortboard, BOARD_IDS.map((id) => f(slow[id], 2)).join(' / ') + ' m/s nach 1 s, gestartet mit 4');
+check('Langsam in weicher Welle: Longboard kommt zuerst in Fahrt, dann Midlength, dann Fish', slow.longboard > slow.midlength && slow.midlength > slow.fish && slow.fish > slow.shortboard, BOARD_IDS.map((id) => f(slow[id], 2)).join(' / ') + ' m/s nach 1 s, gestartet mit 4');
 check('Schnell auf steiler Welle: Longboard verliert, Fish hält Tempo', fast.longboard < fast.shortboard && fast.fish > fast.shortboard, BOARD_IDS.map((id) => f(fast[id], 2)).join(' / ') + ' m/s nach 1 s, gestartet mit 13');
 
 console.log('--- Ganze Wellen mit 90 ms Reaktionszeit ---');
@@ -91,5 +96,19 @@ for (const id of ALL) {
   if (id === 'shortboard') check('Shortboard rutscht im normalen Fahren nie von selbst', sum('slides') === 0, sum('slides') + ' Rutscher');
   const rows = w.flatMap((r) => r.rows);
   check(`${BOARDS[id].name}: keine unmöglichen Werte`, rows.every((r) => Number.isFinite(r.x + r.y + r.w + r.load) && r.w < 20 && r.y > -1.5 && r.y < 8), `max ${f(rows.reduce((m, r) => Math.max(m, r.w), 0))} m/s`);
+}
+
+// Wie in spot.mjs zählt die ruhige Linie. Mit Manövern sucht der Autopilot in Saint-Leu am Anfang die Tube und kommt dort je nach Swell mit keinem Brett heraus
+console.log('--- Midlength an den echten Spots, im Stehen gestartet ---'); const LINIE = { tube: false, air: false, cutback: false };
+const datei = (n) => { const b = readFileSync(new URL('../public/' + n, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+for (const S of Object.values(SPOTS)) {
+  const sw = waehlen(JSON.parse(readFileSync(new URL(`../public/${S.datei}.json`, import.meta.url), 'utf8')), S.vorgabe), w = baueSpot(sw, { formen: leseFormen(datei(S.datei + '-formen.bin')), passung: S.passung });
+  const los = (pilot) => {
+    const s = new Surfer(w, BOARDS.midlength), a = new Autopilot(pilot); w.reset(); s.reset(); let i, n = 0, sprung = 0, p = null, v = 0, luft = false, heil = true;
+    while (s.time < 90 && s.status === 'ride' && s.z > w.ende) { if (n++ % 4 === 0) i = a.read(s, 1 / 60); w.step(1 / 240); s.step(1 / 240, i); const q = Math.hypot(...s.v); if (p && !(luft && !s.air)) sprung = Math.max(sprung, Math.hypot(...s.p.map((c, k) => c - p[k])) - Math.max(q, v) / 240); p = [...s.p]; v = q; luft = s.air; heil &&= [...s.p, ...s.v, s.load].every(Number.isFinite); }
+    return { weit: Math.min(1, s.z / w.ende) * 100, t: s.time, sprung, heil };
+  };
+  const m = los(LINIE), k = los({});
+  check(`${S.name}: ganz durchgefahren, nichts springt`, m.weit > 95 && m.heil && k.heil && Math.max(m.sprung, k.sprung) < 0.25, `${f(m.weit, 0)} % der Welle in ${f(m.t, 0)} s, größter Sprung ${f(Math.max(m.sprung, k.sprung), 2)} m, mit Manövern ${f(k.weit, 0)} %`);
 }
 process.exit(bad ? 1 : 0);
