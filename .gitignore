@@ -4,6 +4,6 @@ dist/
 __pycache__/
 .claude/worktrees/
 .claude/settings.local.json
-daten/
+daten
 STAND.md
 .DS_Store
