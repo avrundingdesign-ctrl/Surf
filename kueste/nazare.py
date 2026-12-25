@@ -1,5 +1,6 @@
 # Baut die Landspitze von Nazaré: Fels mit Schichten, Fort São Miguel, roter Leuchtturm. Licht und Farbe werden fertig ins Bild gerechnet.
 #   /Applications/Blender.app/Contents/MacOS/Blender --background --disable-autoexec --python kueste/nazare.py -- ansicht     schnelle Bilder zum Prüfen
+#   … -- probe             wie backen, aber halb so groß und verrauscht, wenige Sekunden Grafikkarte
 #   … -- backen            rechnet daten/nazare/kueste/fels.npz, fort.npz und die beiden Farbbilder, danach colab/kueste_nazare.py packen
 # Vorher: SPOT=nazare python colab/kueste_nazare.py
 #
@@ -10,10 +11,10 @@ import bpy, math, os, sys, time
 import numpy as np
 WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); ZW = os.path.join(WURZEL, 'daten', 'nazare', 'kueste'); ARG = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ['ansicht']
 BILDER = ARG[1] if len(ARG) > 1 else ZW
-SONNE, HIMMEL, UNTEN = (2.1, 1.75, 1.32), (0.30, 0.36, 0.46), (0.13, 0.14, 0.13)       # wie licht() in src/land.js, unten das Rücklicht von Meer und Sand
-FELD = (-108, -128, 560, 402)                                                          # Ausschnitt des Fels: x0, y0, x1, y1
+SONNE, HIMMEL, UNTEN = (2.1, 1.75, 1.32), (0.34, 0.41, 0.52), (0.24, 0.25, 0.25)       # wie licht() in src/land.js, Himmel etwas heller. Unten das Rücklicht: Vor der Klippe liegt an großen Tagen alles voll weißem Schaum
+FELD = (-108, -128, 632, 402)                                                          # Ausschnitt des Fels: x0, y0, x1, y1
 DACH, BLOCK, VORWERK, GRUND = 46.8, 45.9, 42.6, 40.6                                   # Fort: obere Plattform, Block am Tor, Vorwerk zum Meer, Boden davor. Geschätzt, Leuchtfeuer laut Verzeichnis auf rund 50 m
-FEIN, DREIECKE, GROSS, GROSS_FORT = 1.05, 46000, 2048, 1024
+FEIN, DREIECKE, GROSS, GROSS_FORT = 1.05, 46000, 2048, 1024; PROBE = ARG[0] == 'probe'; GROSS, GROSS_FORT = (1024, 512) if PROBE else (GROSS, GROSS_FORT)
 D = np.load(os.path.join(ZW, 'vorlage.npz')); T0 = time.time()
 sag = lambda *a: print(f'[{time.time() - T0:5.0f} s]', *a, flush=True)
 lin = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
@@ -112,7 +113,7 @@ def fels():
     nass = glatt(10.5, 4.0, p[:, 2] + 2.6 * wolke(p, (9, 9, 9), 150, 3)); c = mix(c, 0.9 * nass, (.062, .050, .040)); sandig = (p[:, 0] > 95) & (p[:, 1] > 150)
     erde = np.array([.37, .255, .15]) * (0.85 + 0.3 * lin(-1, 1, wolke(p, (6, 6, 6), 160, 3)))[:, None]; ebene = glatt(0.62, 0.86, auf) * np.where(sandig, 1, glatt(11, 16, p[:, 2])); c = c * (1 - ebene[:, None]) + erde * ebene[:, None]
     gruen = ebene * glatt(9, 14, p[:, 2]) * glatt(-0.28, 0.22, wolke(p, (17, 17, 30), 170, 4) + 0.75 * lin(40, 170, p[:, 0] + 0.7 * np.maximum(p[:, 1], 0)) - 0.42); busch = wolke(p, (3.2, 3.2, 3.2), 180, 3); c = mix(c, 0.92 * gruen, np.array([.110, .115, .052])); c = mix(c, 0.7 * gruen * glatt(0.0, 0.5, busch), (.050, .058, .028)); c = mix(c, 0.5 * gruen * glatt(0.1, 0.6, -busch), (.21, .185, .10))
-    c = mix(c, np.where(sandig, glatt(8.2, 6.6, p[:, 2] + 0.7 * wolke(p, (5, 5, 5), 190, 2)) * glatt(0.55, 0.8, auf), 0), (.52, .405, .265))
+    c = mix(c, np.where(sandig, glatt(8.2, 6.6, p[:, 2] + 0.7 * wolke(p, (5, 5, 5), 190, 2)) * glatt(0.55, 0.8, auf), 0), (.52, .405, .265)); c = mix(c, np.where(sandig, 0.9 * glatt(2.7, 1.1, p[:, 2] + 0.4 * wolke(p, (40, 40, 40), 195, 2)), 0), (.27, .205, .135))
     for k, w in dict(farbe=c, bett=b, wand=np.maximum(wand, 1 - ebene) * (1 - gruen)).items():
         w = np.asarray(w, np.float32); at = o.data.attributes.new(k, 'FLOAT' if w.ndim == 1 else 'FLOAT_COLOR', 'POINT'); at.data.foreach_set('value' if w.ndim == 1 else 'color', w if w.ndim == 1 else np.c_[w, np.ones(len(w))].astype(np.float32).ravel())
     o.data.polygons.foreach_set('use_smooth', np.ones(len(o.data.polygons), bool)); o.data.materials.append(felsstoff()); o.name = 'fels_fein'; sag('Fels geformt'); return o
@@ -172,7 +173,7 @@ class Bau:
 
 
 def fort():
-    b = Bau(); stein, stein2, boden = (.47, .37, .255), (.40, .31, .215), (.37, .335, .275); rot, glas = (.56, .018, .014), (.20, .27, .33)
+    b = Bau(); stein, stein2, boden = (.52, .42, .30), (.46, .365, .26), (.40, .365, .30); rot, glas = (.56, .018, .014), (.20, .27, .33)
     P = [tuple(q) for q in D['fort'][:-1]] if np.allclose(D['fort'][0], D['fort'][-1]) else [tuple(q) for q in D['fort']]; inn, tor = (10.5, -4.8), (23.5, 0.8)            # P: Umriss ab der Nordostecke gegen den Uhrzeiger
     b.mauer([P[0], P[1], P[2], P[3], P[4], P[5], inn, tor, P[15], P[16]], DACH, 36.0, boden, stein, brust=0.6); b.mauer([P[8 + 1], P[10], P[11], P[12], P[13], P[14], P[15], tor, inn], BLOCK, 36.0, boden, stein2, brust=0.75); b.mauer([P[5], P[6], P[7], P[8], P[9], inn], VORWERK, 34.0, boden, stein2, brust=0.9)
     # Tor in der einspringenden Ecke, mit hellem Rahmen, dazu dunkle Schießscharten zum Meer hin (geschätzt)
@@ -250,7 +251,15 @@ def heraus(o, name, bild):
     np.savez_compressed(os.path.join(ZW, name + '.npz'), p=u[:, :3].astype(np.float32), uv=u[:, 3:].astype(np.float32), t=inv.reshape(-1, 3).astype(np.int32)); np.save(os.path.join(ZW, name + '.npy'), bild.astype(np.float16)); sag(name, len(u), 'Punkte,', len(tl) // 3, 'Dreiecke')
 
 
+def hoehen(a):
+    """Höhe der fertigen Oberfläche rund um das Fort, alle halben Meter: Darauf stehen die Zuschauer."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    v, _ = felder(a); b = BVHTree.FromPolygons(v.tolist(), dreiecke(a).tolist()); X, Y = np.arange(-30, 260, 0.5), np.arange(-30, 130, 0.5); np.savez_compressed(os.path.join(ZW, 'oben.npz'), x0=-30, y0=-30, d=0.5, z=np.array([[(b.ray_cast(Vector((x, y, 200)), Vector((0, 0, -1)))[0] or (0, 0, -9))[2] for x in X] for y in Y], np.float32)); sag('Höhen für die Zuschauer')
+
+
 def backen(a, b):
+    hoehen(a)
     g = a.copy(); g.data = a.data.copy(); g.name = 'fels_grob'; bpy.context.collection.objects.link(g); p, _ = felder(g); t = dreiecke(g); x0, y0, x1, y1 = FELD; mi = p[t].mean(1); gut = (mi[:, 2] > -2.4) & (mi[:, 0] > x0 + 0.8) & (mi[:, 0] < x1 - 0.8) & (mi[:, 1] > y0 + 0.8) & (mi[:, 1] < y1 - 0.8); t = t[gut]
     be, t = np.unique(t, return_inverse=True); p = p[be]; bpy.data.objects.remove(g); g = netz('fels_klein', p, t.reshape(-1, 3)); allein(g); d = g.modifiers.new('d', 'DECIMATE'); d.ratio = DREIECKE / len(t.reshape(-1, 3)); bpy.ops.object.modifier_apply(modifier='d'); sag('verkleinert:', len(g.data.polygons), 'Flächen')
     p, _ = felder(g); t = dreiecke(g); st, uv = teile(p, t); m = g.data; bpy.data.objects.remove(g); g = netz('fels_klein', p, t); m = g.data; m.uv_layers.new(name='uv'); m.uv_layers.active.data.foreach_set('uv', (uv / 1000).astype(np.float32).ravel()); sag('Stücke:', st.max() + 1)
@@ -258,9 +267,9 @@ def backen(a, b):
     # Stücke gelten beim Packen nur als getrennt, wenn ihre Kanten im Bild auseinanderliegen: jedes ein Stück versetzen
     bpy.ops.object.mode_set(mode='OBJECT'); uv = uv / 1000 + np.stack([(st % 40) * 1.5, (st // 40) * 1.5], 1)[:, None]; m.uv_layers.active.data.foreach_set('uv', uv.astype(np.float32).ravel()); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=0.0022, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT'); sag('gepackt')
     u = np.zeros(len(m.loops) * 2, np.float32); m.uv_layers.active.data.foreach_get('uv', u); u = u.reshape(-1, 3, 2); fl = 0.5 * np.abs(np.cross(u[:, 1] - u[:, 0], u[:, 2] - u[:, 0])).sum(); mass = np.median(np.linalg.norm(p[t[:, 1]] - p[t[:, 0]], axis=1)[:]) ; sag(f'Bild zu {100 * fl:.0f} % genutzt, Bereich {u.min():.3f} bis {u.max():.3f}')
-    x = bpy.data.materials.new('ziel'); x.use_nodes = True; m.materials.append(x); bi = bpy.data.images.new('fels', GROSS, GROSS, float_buffer=True, alpha=False); bildknoten(g, [x], bi); r = backe(bi, g, 128, a); sag('Fels gebacken'); heraus(g, 'fels', r); g.hide_render = True
+    x = bpy.data.materials.new('ziel'); x.use_nodes = True; m.materials.append(x); bi = bpy.data.images.new('fels', GROSS, GROSS, float_buffer=True, alpha=False); bildknoten(g, [x], bi); r = backe(bi, g, 16 if PROBE else 128, a); sag('Fels gebacken'); heraus(g, 'fels', r); g.hide_render = True
     allein(b); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.002, area_weight=0.0); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=0.0018, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
-    bi = bpy.data.images.new('fort', GROSS_FORT, GROSS_FORT, float_buffer=True, alpha=False); bildknoten(b, b.data.materials, bi); r = backe(bi, b, 256); sag('Fort gebacken'); heraus(b, 'fort', r)
+    bi = bpy.data.images.new('fort', GROSS_FORT, GROSS_FORT, float_buffer=True, alpha=False); bildknoten(b, b.data.materials, bi); r = backe(bi, b, 32 if PROBE else 256); sag('Fort gebacken'); heraus(b, 'fort', r)
 
 
 # ---- Prüfbilder ----
@@ -278,5 +287,5 @@ def ansicht(nur=None, proben=48):
 if __name__ == '__main__':
     s = leer(); a, b = fels(), fort()
     if ARG[0] == 'ansicht': ansicht(ARG[2:] or None)
-    elif ARG[0] == 'backen': backen(a, b)
+    elif ARG[0] in ('backen', 'probe'): backen(a, b)
     else: sys.exit('unbekannt: ' + ARG[0])

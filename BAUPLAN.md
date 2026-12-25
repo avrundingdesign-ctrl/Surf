@@ -18,7 +18,7 @@ Größen kommen aus reinen Kopfabfragen an die Server, geladen wurde nichts.
 | 1 | [`590_HR_Lidar_Centro.emo.zip`](https://downloads.emodnet-bathymetry.eu/high_resolution/590_HR_Lidar_Centro.emo.zip) | Instituto Hidrográfico, APA, IGP über EMODnet, [Datenblatt](https://sextant.ifremer.fr/geonetwork/srv/api/records/SDN_CPRD_590_HR_Lidar_Centro) | CC BY 4.0, „nicht für die Navigation“ | 22,9 MB | Sandbank und Strand, Raster rund 11 x 14 m, Laserscan 2011 | nein |
 | 2 | Ausschnitt aus dem [EMODnet-DTM](https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCapabilities) (Schicht `emodnet__mean`), 39,45 bis 39,75° N, 9,45 bis 9,05° W | EMODnet Bathymetry | CC BY 4.0 ([Katalog](https://emodnet.ec.europa.eu/geonetwork/srv/api/records/cf51df64-56f9-4a99-b1aa-36b8d7b743a1), nachgelesen) | rund 0,4 MB (gerechnet: 384 x 288 Punkte) | Canyon und tiefes Wasser, Raster rund 115 m | nein |
 | 3 | [`590_HR_Nazare.emo.zip`](https://downloads.emodnet-bathymetry.eu/high_resolution/590_HR_Nazare.emo.zip) | Instituto Hidrográfico über EMODnet | CC BY 4.0 | 1,8 MB | Canyonkopf und Bucht südlich der Landspitze, rund 22 x 29 m, Fächerlot 2011, reicht bis 450 m nördlich des Leuchtturms | nein |
-| 4a | [`mdt_2014_dados.zip`](https://gis.ciimar.up.pt/gisData/geral/costa/mdt_2014_dados.zip) | Kopie der Universität Porto (CIIMAR) vom 2-m-Küstenmodell 2014/2015 der DGT | DGT: CC BY 4.0. Inhalt der Kopie nicht geprüft | 157,8 MB (ganze Küste) | Klippe, Sítio, Dünen | nein |
+| 4a | [`mdt_2014_dados.zip`](https://gis.ciimar.up.pt/gisData/geral/costa/mdt_2014_dados.zip) | Kopie der Universität Porto (CIIMAR) vom 2-m-Küstenmodell 2014/2015 der DGT | DGT: CC BY 4.0. Inhalt der Kopie nicht geprüft | 157,8 MB (ganze Küste) | **unbrauchbar:** geladen, enthält nur 40,97 bis 41,92° N, also nicht Nazaré, wieder gelöscht. Das Land kommt jetzt aus Nr. 1 | nein |
 | 4b | statt 4a: 6 bis 8 Kacheln Gelände- und Oberflächenmodell 2024, 50 cm oder 2 m, aus dem [Datenzentrum der DGT](https://cdd.dgterritorio.gov.pt) | DGT | CC BY laut [dados.gov.pt](https://dados.gov.pt) und [lidar.pt](https://lidar.pt/) | je Kachel höchstens 1 MB (2 m) oder 16 MB (50 cm), gerechnet für 1 km Kantenlänge | dasselbe, zehn Jahre neuer, mit Häusern | **ja**, kostenloses [Konto mit E-Mail](https://www.generic-mapping-tools.org/GMTjl_doc/tutorials/dgt_lidar/tut_dgt_lidar_pt.html) |
 | 5 | [`Copernicus_DSM_COG_10_N39_00_W010_00_DEM.tif`](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N39_00_W010_00_DEM/Copernicus_DSM_COG_10_N39_00_W010_00_DEM.tif) | Copernicus GLO-30 | frei, auch Bearbeiten und Weitergeben, mit fester Nennung ([Lizenz](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf), nachgelesen) | 9,9 MB | ferne Hügel | nein |
 | 6 | Umrisse von Häusern, Wegen, Fort, etwa 3 x 5 km über die Overpass-Abfrage | OpenStreetMap | ODbL | 1 bis 3 MB (geschätzt) | Ort auf dem Sítio | nein |
@@ -40,7 +40,7 @@ Der Laserscan allein reicht also nicht. Das Fächerlot (Nr. 3) reicht aber viel 
 Verworfen: EMODnet-Kachel F6 (156,5 MB, der Ausschnitt Nr. 2 reicht), Gebäudekarte der DGT (751 MB, ganz Portugal), OSM-Auszug Portugal (432 MB), Küstenmodelle direkt von der DGT (nur per Kontaktformular, eventuell mit Kosten). Eine Vermessung des Praia do Norte mit Jetski oder Schnorchel habe ich nicht gefunden.
 
 Zu beachten:
-- **Bezugshöhen:** Der Boden zählt ab tiefster Gezeit (LAT), das Land ab Cascais 1938. Der Abstand der beiden muss vor dem Zusammensetzen belegt werden, er liegt in der Größenordnung von 2 m (Schätzung).
+- **Bezugshöhen:** Der Boden zählt ab tiefster Gezeit (LAT), das Land ab Cascais 1938. Belegt durch das Instituto Hidrográfico: Das Seekartennull liegt auf dem portugiesischen Festland 2,00 m unter Cascais 1938. Damit ist gerechnet.
 - **Alter:** Der Boden ist von 2011, Sandbänke wandern. Die Form der Bank am Tag einer echten Riesenwelle kennt niemand.
 - **Genauigkeit:** Eine [Arbeit von 2026](https://egusphere.copernicus.org/preprints/2026/egusphere-2026-2778/) bezweifelt selbst, dass die vorhandenen Tiefen genau genug sind.
 
@@ -65,6 +65,20 @@ Belege dafür:
 - Beim Hineinziehen, im Wasser, im Replay und vom Strand: im Bild
 
 Würde man doch die Rechte wollen, müsste die ganze Szene samt Bewegung an der z-Achse gespiegelt werden (Wasser, Körper, Tasten, Ton, Aufnahmen). Das wäre ein eigenes Projekt und ist hier nicht nötig.
+
+### Was die Rechnung ergeben hat (25.12.2026)
+
+18 Swells (5, 6,5 und 9 m draußen, 14 und 18 s, aus 285, 300 und 315°), Raster 10 m. Gerechnet mit einer Periode und einer Richtung je Swell. An der steilen Canyonwand ist das Verfahren nur eine Näherung.
+
+- Es brechen einzelne Spitzen nebeneinander, nicht eine lange Wand: Der Swell kreuzt sich mit dem Teil, den der Canyon ablenkt. Am Bruch 10 bis 18 m hoch, das 1,6- bis 2,4-fache der Höhe draußen
+- Die Linke läuft von der Spitze 90 bis 220 m nach Norden, 7 bis 20 s ab dem Einschlag. Mit dem Anlauf auf dem noch glatten Swell sind 15 bis 25 s eine echte Fahrt
+- Die drei Größen im Spiel (`public/nazare.json`, gebaut mit `colab/nazare.py spiel`):
+
+| Wand | Swell draußen | Start (Ost, Nord ab Leuchtturm) | ab Einschlag | über Grund | angepasst um | Boden dort |
+|---|---|---|---|---|---|---|
+| 12 m | 6,5 m, 18 s, 285° | −375, 345 | 13,5 s, 96 m | 45 bis 83 km/h | +3 % | Laser |
+| 15 m | 9 m, 14 s, 285° | −425, 79 | 14,6 s, 122 m | 53 bis 87 km/h | −3 % | halb vermessen, halb Modell |
+| 20 m | 9 m, 18 s, 315° | −840, 259 | 12 s, 172 m | 74 bis 91 km/h | −1 % | Fächerlot |
 
 ## 3. Was bei 15 bis 20 m bricht
 
@@ -181,9 +195,9 @@ Höhen: Sítio 110 m laut Porsche. Turm 26 und Licht 164 laut [Foghorn](https://
 
 ## 8. Was woher kommt
 
-- **Gemessen:** Meeresboden (2011), Gelände (2014/2015 oder 2024), Umrisse der Häuser
+- **Gemessen:** Meeresboden (2011), Gelände (Laser 2011, 11 x 14 m, dahinter Copernicus). **Kartiert:** Umrisse von Häusern und Fort, Klippenkanten, Höhle, Wege (OpenStreetMap)
 - **Gerechnet:** Bündelung durch den Canyon, Bruchstelle, Laufrichtung, Tempo, Form der Welle im Querschnitt
-- **Geschätzt:** Sandbank von heute, Haushöhen, Farben, Pflanzen, Zuschauer, Breite und Finnen des Bretts, Abläufe mit dem Jetski
+- **Geschätzt:** Steilheit und Schichten der Klippe, Höhen und Stufen des Forts, Sandbank von heute, Haushöhen, Farben, Pflanzen, Zuschauer, Breite und Finnen des Bretts, Abläufe mit dem Jetski
 - **Angepasst:** Höhe der Welle (auf 15 bis 20 m gesetzt, genannt wird, welcher Swell draußen dazu nötig wäre), Tempo des Brechens, Weißwasser aus den Aufnahmen für 3 m
 
 ## 9. Fragen an den Nutzer
