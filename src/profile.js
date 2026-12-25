@@ -156,7 +156,9 @@ function blendRiff(sim, q, { weit = 1, heb = 0, dehn = 1, ab = [-9, -4] }, s, nu
 }
 
 // typen: eigene Sektionstypen statt TYPES, zum Beispiel die eines echten Spots. L: Längenmaßstab der Welle für alles, was mit ihr wächst, 1 außer im Riesenswell
-export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim = null, only = null, typen = TYPES, L = 1 } = {}) {
+// gross: derselbe Maßstab noch einmal, aber nur für Wellen ab etwa 10 m (Nazaré). Dort wachsen auch Aussehen und Fahrhilfen mit, die im Riesenswell bleiben, wie sie sind
+export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim = null, only = null, typen = TYPES, L = 1, gross = 1 } = {}) {
+  const mz = Math.sqrt(gross); sMin *= mz; sMax *= mz;
   // u-Index -> Spline-Parameter
   const K = N_CTRL - 1, M = 4000, cum = [0], dens = curve(density);
   for (let i = 0; i < M; i++) cum.push(cum[i] + dens(((i + 0.5) / M) * K));
@@ -182,7 +184,7 @@ export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim =
     }
     if (sim && types[Math.floor(row / ns)] === typen[sim.type]) blendSim(sim, s, nu, px, py);
     if (T.sim) blendRiff(T.sim, T.H / T.sim.H, T, s, nu, px, py, kOf);
-    const tLip = clamp(1 + s / WAVE.peel / fallTime(T)), bore = boreW(s, T), white = smooth(-0.6, 1.6, s), hit = lipX(T) + 0.5;
+    const tLip = clamp(1 + s / WAVE.peel / fallTime(T)), bore = boreW(s, T), white = smooth(-0.6 * mz, 1.6 * mz, s), hit = lipX(T) + 0.5;
     let X0 = px[0];
     for (let i = 0; i < nu; i++) {
       const o = (j * nu + i) * 4, a = Math.max(0, i - 1), b = Math.min(nu - 1, i + 1), k = kOf[i];
@@ -220,5 +222,5 @@ export function buildProfile({ nu = 384, ns = 384, sMin = -120, sMax = 45, sim =
     }
   }
   const idx = (k) => { let i = 0; while (i < nu - 1 && kOf[i] < k) i++; return i; };
-  return { nu, ns, nt, L, typen: types, sMin, sMax, ds, A, B, uTrough: idx(iFace), uFace: idx(iFace + 3), uCrest: idx(iLip), uTip: idx(iLip + 4), uBack: idx(iBack) };
+  return { nu, ns, nt, L, gross, typen: types, sMin, sMax, ds, A, B, uTrough: idx(iFace), uFace: idx(iFace + 3), uCrest: idx(iLip), uTip: idx(iLip + 4), uBack: idx(iBack) };
 }

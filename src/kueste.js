@@ -12,6 +12,7 @@ import { SKY_GLSL } from './sky.js';
 import { clamp } from './profile.js';
 import { hole } from './laden.js';
 import { TIEFE, gelaende, zufall } from './land.js';
+import { createShorebreak, taktGlsl } from './shorebreak.js';
 
 const RAD = Math.PI / 180, SPALTEN = 8, WINKEL = 5;
 // Dunst: in der Ferne wie bisher, dazu Salz in der Luft dicht über dem Strand
@@ -82,13 +83,31 @@ function haeuser({ haus }, sonne, blocks) {
   return netz({ position: [new Float32Array(P), 3], uvw: [new Float32Array(U), 3], kachel: [new Float32Array(K), 4], ton: [new Float32Array(F), 4], sonnig: [sonnig, 1] }, ix);
 }
 
+// Beachbreak: Bei Ebbe reicht der Sand weiter hinaus. Bis zur letzten Flut ist er noch feucht (geschätzt), h ist die Höhe über dem Wasser
+const FEUCHT = 'c *= mix(vec3(1.), vec3(.74, .71, .68), smoothstep(uFlut + .35, uFlut - .25, h + n1 * .7));';
+
+// Der Schaum auf dem Sand kommt im Takt des Shorebreaks: Ist der gebrochen, läuft er hinauf und zieht sich langsam zurück
+const AUFLAUF = 'float zeit = takt(-vL.z); lauf = .06 + n1 * .26 + (texture2D(tFoam, q / 19.).a - .49) * .34 + (texture2D(tFoam, q / 5.3).b - .48) * .16 + .42 * smoothstep(.31, .50, zeit) * (1. - smoothstep(.55, 1., zeit)); ';
+
+// Was hängt bei diesem Wasserstand zusammen? Kuppen, die nicht am Strand hängen, bleiben knapp unter Wasser, sonst stünden sie wie Boote darin.
+// offen: 1, wo Wasser oder flacher Sand Verbindung zum Meer hat. Nur dort läuft Schaum auf, eine Senke auf dem Strand spiegelt bloß
+function ebbe({ kopf, H: roh }, stand) {
+  const m = kopf.richtungen, n = kopf.ringe.length, H = Int16Array.from(roh), offen = new Float32Array(n * m), s = stand * 10;
+  const flute = (anfang, darf) => { const da = new Uint8Array(n * m), l = []; for (let o = 0; o < n * m; o++) if (anfang(o)) { da[o] = 1; l.push(o); }
+    while (l.length) { const o = l.pop(), i = Math.floor(o / m), j = o % m; for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) { const q = a * m + b; if (a >= 0 && a < n && b >= 0 && b < m && !da[q] && darf(q)) { da[q] = 1; l.push(q); } } } return da; };
+  const strand = flute((o) => H[o] > s + 25, (o) => H[o] > s); for (let o = 0; o < n * m; o++) if (H[o] > s - 2 && !strand[o]) H[o] = s - 4;
+  const meer = flute((o) => H[o] < s - 15, (o) => H[o] < s + 5); for (let o = 0; o < n * m; o++) offen[o] = meer[o];
+  return { H, offen };
+}
+
 export function createKueste(land, shared, ortSpot) {
+  const stand = ortSpot.swell?.stand, see = ortSpot.rinne && ebbe(land, stand); if (see) land = { ...land, H: see.H };
   const B = ortSpot.bilder ?? 'kueste', [hoch, richtung] = ortSpot.sonne, sonne = [Math.sin(richtung * RAD) * Math.cos(hoch * RAD), Math.sin(hoch * RAD), -Math.cos(richtung * RAD) * Math.cos(hoch * RAD)], K = land.kopf, gruppe = new THREE.Group();      // Achsen: Ost, oben, Süd
   const [tBaum, b1] = bild(`${B}-baeume.webp`, true), [tHaus, b2] = bild(`${B}-haeuser.webp`, true), [tBoden, b3] = bild(`${ortSpot.datei}-boden.webp`, true, 8), [tSand, b4] = bild('kueste-sand.webp', false, 8); tSand.wrapS = tSand.wrapT = THREE.RepeatWrapping; gruppe.userData.bereit = Promise.all([b1, b2, b3, b4]);
-  const mit = (u) => ({ ...shared, ...u }), g = gelaende(land, () => true, sonne, K.stufen);
-  const boden = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: mit({ tBoden: { value: tBoden }, tSand: { value: tSand }, uEcke: { value: new THREE.Vector3(K.boden.ecke[0] - K.mitte[0], K.boden.ecke[1] - K.mitte[1], K.boden.breite) } }),
-    vertexShader: `attribute vec3 color; varying vec3 vC, vW, vL; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vC = color; vL = position; vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
-    fragmentShader: `varying vec3 vC, vW, vL; uniform sampler2D tBoden, tSand; uniform vec3 uEcke; ${SKY_GLSL}
+  const mit = (u) => ({ ...shared, ...u }), flut = see ? 1.1 - stand : 0, g = gelaende(land, () => true, sonne, K.stufen, see ? Math.min(0, stand - 1) : 0);
+  const boden = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: mit({ tBoden: { value: tBoden }, tSand: { value: tSand }, uEcke: { value: new THREE.Vector3(K.boden.ecke[0] - K.mitte[0], K.boden.ecke[1] - K.mitte[1], K.boden.breite) }, ...(see && { uFlut: { value: flut } }) }),
+    vertexShader: `attribute vec3 color; varying vec3 vC, vW, vL; ${see ? 'attribute float offen; varying float vO;' : ''} ${TIEFE} void main(){ ${see ? 'vO = offen;' : ''} vec4 w = modelMatrix * vec4(position, 1.); vC = color; vL = position; vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
+    fragmentShader: `varying vec3 vC, vW, vL; uniform sampler2D tBoden, tSand; uniform vec3 uEcke; ${see ? 'uniform float uFlut; varying float vO; ' : ''}${SKY_GLSL}${see ? ' ' + taktGlsl(ortSpot.swell.periode) : ''}
       void main(){ vec3 D = vW - cameraPosition; float dist = length(D), alpha = 1.; vec3 V = D / dist;
       // Weit weg: Farbe nach Höhenlage, der Boden im Wald ist dunkel, die Bäume stehen davor
       float b = texture2D(tFoam, vL.xz / 410.).b, a = texture2D(tFoam, vL.xz / 37. + vL.y / 23.).a, e = texture2D(tFoam, vL.xz / 2900. + .3).b;
@@ -99,10 +118,10 @@ export function createKueste(land, shared, ortSpot) {
       c = mix(c, karte, innen);
       // Wasserkante: nasser Sand, der den Himmel spiegelt, und der Schaum der auslaufenden Welle. Höhe über dem Wasser macht den Streifen
       float n1 = texture2D(tFoam, q / 63.).b - .5, lauf = .34 + n1 * .5 + .24 * sin(uT * .47 + n1 * 9. + q.x * .021) + .10 * sin(uT * .93 + q.x * .083), h = vW.y;
-      float nass = smoothstep(1.35, .8, h + n1 * .9); c *= mix(vec3(1.), vec3(.50, .47, .46), nass); vec3 R = reflect(V, normalize(vec3((korn - .5) * .10, 1.).xzy)); R.y = abs(R.y); float fr = .02 + .98 * pow(1. - clamp(-V.y, 0., 1.), 5.);
+      ${see ? AUFLAUF + FEUCHT : ''}float nass = smoothstep(1.35, .8, h + n1 * .9); c *= mix(vec3(1.), vec3(.50, .47, .46), nass); vec3 R = reflect(V, normalize(vec3((korn - .5) * .10, 1.).xzy)); R.y = abs(R.y); float fr = .02 + .98 * pow(1. - clamp(-V.y, 0., 1.), 5.);
       c = mix(c, haze(R), fr * smoothstep(1.0, .35, h + n1 * .6) * .55);
       float spitze = texture2D(tFoam, q / 7. + vec2(0., uT * .01)).r, saum = smoothstep(lauf + .05, lauf - .02, h) * (smoothstep(lauf - .16, lauf - .03, h) + .75 * smoothstep(.30, .72, spitze + n1 * .5));
-      c = mix(c, vec3(.86, .88, .88) * (.55 + .35 * uSun.y / .4), clamp(saum, 0., 1.) * innen); ${ENDE} }` });
+      ${see ? 'saum *= smoothstep(.35, .75, vO);' : ''}c = mix(c, vec3(.86, .88, .88) * (.55 + .35 * uSun.y / .4), clamp(saum, 0., 1.) * innen); ${ENDE} }` });
   const haus = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: mit({ tHaus: { value: tHaus } }),
     vertexShader: `attribute vec3 uvw; attribute vec4 kachel, ton; attribute float sonnig; varying vec3 vW, vU; varying vec4 vK, vT; varying float vS; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vU = uvw; vK = kachel; vT = ton; vS = sonnig; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     fragmentShader: `varying vec3 vW, vU; varying vec4 vK, vT; varying float vS; uniform sampler2D tHaus; ${SKY_GLSL} void main(){ vec3 D = vW - cameraPosition; float dist = length(D), alpha = 1.;
@@ -118,7 +137,8 @@ export function createKueste(land, shared, ortSpot) {
       vec4 t = mix(textureGrad(tBaum, vec2(x, 1. - (f + 1. - v.y) / ${WINKEL}.), gx, gy), textureGrad(tBaum, vec2(x, 1. - (f + 2. - v.y) / ${WINKEL}.), gx, gy), clamp(vU.z - f, 0., 1.));
       float alpha = clamp((t.a - .36) / max(fwidth(t.a), .12) + .5, 0., 1.); if (alpha < .06) discard; vec3 D = vW - cameraPosition; float dist = length(D);
       float s = mix(vA.y, vA.z, smoothstep(.1, .8, vU.y)); vec3 c = t.rgb * mix(vec3(.95, 1.05, 1.02), vec3(1.75, 1.55, 1.15), vA.a) * mix(vec3(.30, .36, .44), vec3(1.), s) * (.7 + .3 * smoothstep(0., .4, vU.y)); ${ENDE} }` });
-  const mB = new THREE.Mesh(netz({ position: [g.pos, 3], color: [g.col, 3] }, g.idx), boden), mH = new THREE.Mesh(haeuser(land, sonne, ortSpot.blocks), haus), mT = new THREE.Mesh(pflanzen(land, sonne), baum);
+  const mB = new THREE.Mesh(netz({ position: [g.pos, 3], color: [g.col, 3], ...(see && { offen: [see.offen, 1] }) }, g.idx), boden), mH = new THREE.Mesh(haeuser(land, sonne, ortSpot.blocks), haus), mT = new THREE.Mesh(pflanzen(land, sonne), baum);
+  if (see) gruppe.add(createShorebreak({ ...land, offen: see.offen }, shared, { stand, swell: ortSpot.swell })), gruppe.userData.ufer = shared.uUfer.value;
   for (const [m, r] of [[mT, 0.3], [mH, 0.4], [mB, 0.5]]) { m.frustumCulled = false; m.renderOrder = r; gruppe.add(m); }                                  // Bäume zuerst, dann ist der Boden dahinter schon verdeckt
   gruppe.userData.dreiecke = gruppe.children.reduce((s, m) => s + m.geometry.index.count / 3, 0); return gruppe;
 }

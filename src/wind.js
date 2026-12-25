@@ -27,7 +27,8 @@ export function windsee(kmh, grad) {
 const jonswap = (f) => f ** -4 * Math.exp(-(f ** -4)) * 3.3 ** Math.exp(-((f - 1) ** 2) / (2 * (f > 1 ? 0.09 : 0.07) ** 2));
 
 export class Wind {
-  constructor(w = RUHE) { this.wellen = new Float32Array(TEILE * 4); this.omega = new Float64Array(TEILE); this.phase = new Float64Array(TEILE); this.weg = [0, 0]; this.boe = 1; this.setze(w); }
+  // grund: Kabbel, der ohne Wind schon da ist, Höhe in m. Nur in Nazaré, dort werfen die Klippe und der Canyon das Wasser kreuz und quer zurück
+  constructor(w = RUHE) { this.grund = 0; this.wellen = new Float32Array(TEILE * 4); this.omega = new Float64Array(TEILE); this.phase = new Float64Array(TEILE); this.weg = [0, 0]; this.boe = 1; this.setze(w); }
 
   setze({ kmh = this.kmh, grad = this.grad } = {}) {
     this.kmh = clamp(Math.round(kmh), 0, MAX_KMH); this.grad = ((Math.round(grad) + 180) % 360 + 360) % 360 - 180; if (this.grad === -180) this.grad = 180;
@@ -37,7 +38,7 @@ export class Wind {
     this.basis = lerp(0.35, 1, Math.min(1, this.kmh / RUHE.kmh));                                // bei Flaute wird auch das Grundgekräusel glatt
     this.riff = Math.sqrt((0.003 + 0.00512 * U) / (0.003 + 0.00512 * RUHE.kmh / 3.6));             // Neigung der Riffel
     // Das Grundgekräusel (CH in water.js) hat schon rund 9 cm. Dazu kommt nur, was darüber hinausgeht
-    const H = this.H = Math.sqrt(Math.max(0, S.H * S.H - 0.09 * 0.09)), fp = this.fp = 1 / S.T, sigma = this.sigma = H / 4; this.T = S.T; this.L = G * S.T * S.T / (2 * Math.PI); this.kp = 2 * Math.PI / this.L;
+    if (this.grund) S.T = Math.max(S.T, 2.6); const H = this.H = Math.sqrt(Math.max(0, S.H * S.H - 0.09 * 0.09) + this.grund ** 2), fp = this.fp = 1 / S.T, sigma = this.sigma = H / 4; this.T = S.T; this.L = G * S.T * S.T / (2 * Math.PI); this.kp = 2 * Math.PI / this.L;
     this.form = sigma ? smooth(2.5, 6, this.L) : 0;                                             // kurze Wellen zeigt nur das Licht, dafür ist das Netz zu grob
     this.tempo = G / (2 * Math.PI) * S.T;                                                       // so schnell laufen die Kämme, m/s
     // Ab so vielen Standardabweichungen bricht ein Kamm. Bei wenig Wind nie
@@ -97,7 +98,8 @@ export class Wind {
 
 // Wie viel von der Windsee an dieser Stelle als Form im Wasser steckt, 0 bis 1. Der Shader rechnet dasselbe (windform):
 // auf der Wand halb so viel, an der dünnen Lippe nichts, und hinter dem Einschlag schluckt das Weißwasser kurze Wellen
-export const windform = (x, y, s, dick) => lerp(1, 0.5, smooth(0.2, 1.4, y)) * smooth(0.15, 1.2, dick) * (1 - 0.85 * smooth(-2, 1, s) * (1 - smooth(26, 44, s)) * smooth(-7, -3, x) * (1 - smooth(12, 18, x)));
+// ml, mz: Maßstab sehr großer Wellen (wave.js)
+export const windform = (x, y, s, dick, ml = 1, mz = 1) => { x /= ml; y /= ml; s /= mz; return lerp(1, 0.5, smooth(0.2, 1.4, y)) * smooth(0.15, 1.2, dick) * (1 - 0.85 * smooth(-2, 1, s) * (1 - smooth(26, 44, s)) * smooth(-7, -3, x) * (1 - smooth(12, 18, x))); };
 
 // Windsee im Shader. uWi: Höhe, kx, kz, Phase. uWa: Standardabweichung, Schwelle der Kronen, Windrichtung. uWb: Anteil im Netz, Riffel, stark, Grundgekräusel. uWeg: Weg der Böen
 const f = (x) => (Number.isInteger(x) ? x + '.' : String(+x.toFixed(6)));

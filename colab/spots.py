@@ -41,6 +41,10 @@ SPOTS = {
                      innen=(1100, 450, 1700), streuung=(15, 0.087), kante='ufer', nord=6800, becken=13,      # nord: nur Linken bis hier, weiter oben fehlt dem Laser bis zu ein Drittel der Brandungszone
                     
                      stellen={'anfang': 0.15, 'mitte': 0.5, 'ende': 0.85}, groessen={'klein': (1.6, 14, 285, 0.0), 'mittel': (2.4, 14, 270, 0.9), 'gross': (1.6, 14, 300, 0.9)}),
+    # Nullpunkt ist der Leuchtturm. Kein Riff, sondern ein flacher Sandhang neben dem Canyon: Bruchlinien mit nazare.py statt sektionen.py
+    'nazare': dict(daten='daten/nazare', datei='nazare', quelle='Meeresboden: Instituto Hidrográfico, APA und IGP über EMODnet (Laser und Fächerlot 2011) und EMODnet Digital Bathymetry 2024, CC BY 4.0',
+                   e0=492679, n0=4383859, meridian=-9, ecke=(-900.0, 250.0), vor=11000, nach=1600, seite=5500, tief=250.0, fenster=(2600, 3000),
+                   faelle=((5.0, 6.5, 9.0), (14, 18), (285, 300, 315), (0.0,)), mitte=(6.5, 300, 0.0), fein=10.0),
 }
 NAME = os.environ.get('SPOT', 'saint-leu'); SPOT = SPOTS[NAME]; DATEN = os.path.join(WURZEL, SPOT['daten'])
 

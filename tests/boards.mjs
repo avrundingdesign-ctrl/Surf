@@ -101,7 +101,7 @@ for (const id of ALL) {
 // Wie in spot.mjs zählt die ruhige Linie. Mit Manövern sucht der Autopilot in Saint-Leu am Anfang die Tube und kommt dort je nach Swell mit keinem Brett heraus
 console.log('--- Midlength an den echten Spots, im Stehen gestartet ---'); const LINIE = { tube: false, air: false, cutback: false };
 const datei = (n) => { const b = readFileSync(new URL('../public/' + n, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-for (const S of Object.values(SPOTS)) {
+for (const S of Object.values(SPOTS).filter((o) => !o.gross)) {
   const sw = waehlen(JSON.parse(readFileSync(new URL(`../public/${S.datei}.json`, import.meta.url), 'utf8')), S.vorgabe), w = baueSpot(sw, { formen: leseFormen(datei(S.datei + '-formen.bin')), passung: S.passung });
   const los = (pilot) => {
     const s = new Surfer(w, BOARDS.midlength), a = new Autopilot(pilot); w.reset(); s.reset(); let i, n = 0, sprung = 0, p = null, v = 0, luft = false, heil = true;
