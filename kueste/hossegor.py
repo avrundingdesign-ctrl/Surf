@@ -64,13 +64,12 @@ def tamariske(rng):
 
 
 def strandhafer(rng):
-    """Horste von Strandhafer: lange, übergebogene Halme, unten strohgelb, oben graugrün."""
+    """Ein Horst Strandhafer: lange, übergebogene Halme, in der Mitte hoch, am Rand niedrig und locker. Unten strohgelb, oben graugrün."""
     n = Netz()
-    for _ in range(16):
-        c = Vector((rng.gauss(0, 0.55), rng.gauss(0, 0.35), 0)); g = rng.uniform(0.6, 1.1)
-        for _ in range(170):
-            w = rng.uniform(0, 6.3); h = Vector((math.cos(w), math.sin(w), 0)); neig = abs(rng.gauss(0, 0.42)); l = g * rng.uniform(0.55, 1.1); p = c + h * rng.uniform(0, 0.10); d = (h * math.sin(neig) + Vector((0.16, 0, math.cos(neig)))).normalized(); tot = rng.random() < 0.34; q = Vector((-h.y, h.x, 0)) * 0.0055; f = rng.random()
-            for k in range(4): e = p + d * l / 4; n.vier(p - q * (1 - k / 5), p + q * (1 - k / 5), e + q * (1 - (k + 1) / 5), e - q * (1 - (k + 1) / 5), 1 if tot or k == 0 else 0, f); p = e; d = (d + Vector((h.x * 0.17, h.y * 0.17, -0.20))).normalized()
+    for x, y, g, zahl in ((0, 0, 1.0, 520), (-0.42, 0.1, 0.72, 230), (0.50, -0.05, 0.62, 200), (0.16, 0.25, 0.85, 220), (0.86, 0.1, 0.36, 70), (-0.80, -0.1, 0.42, 80)):
+        for _ in range(zahl):
+            w = rng.uniform(0, 6.3); h = Vector((math.cos(w), math.sin(w), 0)); neig = abs(rng.gauss(0, 0.50)); l = g * rng.uniform(0.45, 1.15); p = Vector((x, y, 0)) + h * abs(rng.gauss(0, 0.13)) * (0.6 + g); d = (h * math.sin(neig) + Vector((0.18, 0, math.cos(neig)))).normalized(); tot = rng.random() < 0.38; q = Vector((-h.y, h.x, 0)) * 0.0062; f = rng.random()
+            for k in range(4): e = p + d * l / 4; n.vier(p - q * (1 - k / 5), p + q * (1 - k / 5), e + q * (1 - (k + 1) / 5), e - q * (1 - (k + 1) / 5), 1 if tot or k == 0 else 0, f); p = e; d = (d + Vector((h.x * 0.20, h.y * 0.20, -0.22))).normalized()
     return n.objekt('strandhafer', [stoff('halm', (0.150, 0.170, 0.075), 0.55, 0.28, 0.35, 0.25), stoff('stroh', (0.34, 0.27, 0.15), 0.7, 0.2, 0.25, 0.22)])
 
 

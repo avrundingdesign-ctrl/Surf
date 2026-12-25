@@ -38,9 +38,9 @@ SPOTS = {
                      e0=331000, n0=6290000, lambert=True, nordung=3.22, null=0.316, hohl_ab=1.6,
                      ecke=(10700.0, 6100.0), vor=9000, nach=500, seite=3400, tief=150.0, fenster=(1000, 1350), fein=4.0,
                      faelle=((1.0, 1.6, 2.4), (10, 14), (270, 285, 300), (-0.9, 0.0, 0.9)), mitte=(1.6, 285, 0.0), aussen=700, start=9999, ende=0.4, anlauf=20,
-                     innen=(1100, 450, 1700), streuung=(15, 0.087), kante='ufer', nord=6800,      # nord: nur Linken bis hier, weiter oben fehlt dem Laser bis zu ein Drittel der Brandungszone
+                     innen=(1100, 450, 1700), streuung=(15, 0.087), kante='ufer', nord=6800, becken=13,      # nord: nur Linken bis hier, weiter oben fehlt dem Laser bis zu ein Drittel der Brandungszone
                     
-                     stellen={'anfang': 0.15, 'mitte': 0.5, 'ende': 0.85}, groessen={'klein': (1.0, 14, 285, 0.0), 'mittel': (1.6, 14, 285, 0.0), 'gross': (2.4, 14, 285, 0.0)}),
+                     stellen={'anfang': 0.15, 'mitte': 0.5, 'ende': 0.85}, groessen={'klein': (1.6, 14, 285, 0.0), 'mittel': (2.4, 14, 270, 0.9), 'gross': (1.6, 14, 300, 0.9)}),
 }
 NAME = os.environ.get('SPOT', 'saint-leu'); SPOT = SPOTS[NAME]; DATEN = os.path.join(WURZEL, SPOT['daten'])
 

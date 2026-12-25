@@ -120,7 +120,7 @@ def bauen():
     sandig = lambda e, n, hh: np.where(drin(e, n), sand[ix(e, n)], (hh < 12) & (hoehe(e - 170, n) < 0.3) & (e < 11250 + 0.14 * np.maximum(n - 9000, 0)))
     # Strandhafer: geschätzt. Auf der Krone und dahinter dicht, vorn am steilen Hang nur Flecken, auf den Wegen keiner
     steil = np.hypot(*np.gradient(weich(boden, 1.5))); fleck = weich(rng.normal(size=boden.shape), 6); fleck /= fleck.std(); dichte = np.clip((boden - 7.0) / 4.0, 0, 1) * np.clip(1.15 - 1.3 * np.clip(steil - 0.22, 0, 1) / 0.4, 0.12, 1) * np.clip(0.75 + 0.42 * fleck, 0, 1) + 0.35 * np.clip((boden - 4.6) / 1.2, 0, 1) * np.clip(fleck - 0.7, 0, 1); gras = np.where(sand, np.clip(dichte, 0, 1), 0).astype(np.float32)
-    i, j = np.nonzero((rng.random(sand.shape) < 0.17 * gras) & (gx > 10700) & (gy > 4300)); m = len(i); hafer = np.stack([j + rng.random(m) + A0[0], i + rng.random(m) + A0[1], rng.uniform(0.55, 1.05, m), rng.uniform(1.5, 2.8, m), np.full(m, HAFER)], 1)
+    i, j = np.nonzero((rng.random(sand.shape) < 0.17 * gras) & (gx > 10700) & (gy > 4300)); m = len(i); hafer = np.stack([j + rng.random(m) + A0[0], i + rng.random(m) + A0[1], (hh := rng.uniform(0.5, 1.15, m)), hh * rng.uniform(1.5, 2.6, m), np.full(m, HAFER)], 1)
     # Bäume: gemessen im Ausschnitt, dahinter Kiefernwald
     p = kronen(np.where(boden > 0.8, h, 0), boden, belegt, rng); s0 = weich(sand.astype(np.float32), 4)[ix(p[:, 0], p[:, 1])] > 0.55; p = p[~(s0 & (p[:, 2] < 4))]; gemessen = len(p); w = []
     for r0, r1, ab in ((0, 2600, 8.0), (2600, 5200, 14.0)):
