@@ -145,7 +145,7 @@ export class Trail {
     const w = this.wave; this.acc += dt;
     if (this.acc > 0.045 && s.status === 'ride') {
       this.acc = 0; this.run = (this.run || 0) + s.w * 0.045;
-      if (!s.air) this.pts.unshift({ u: s.u, z: s.z - s.h[2] * (0.46 * s.board.length - 0.14), r: [...s.right], t: 0, d: this.run, k: Math.min(1, 0.45 + Math.abs(s.side) * 0.045) });
+      if (!s.air && !(w.zu && s.u > w.P.uTip)) this.pts.unshift({ u: s.u, z: s.z - s.h[2] * (0.46 * s.board.length - 0.14), r: [...s.right], t: 0, d: this.run, k: Math.min(1, 0.45 + Math.abs(s.side) * 0.045) });
       if (this.pts.length > this.n) this.pts.pop();
     }
     const c = this.pts.length;

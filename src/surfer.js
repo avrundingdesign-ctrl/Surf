@@ -30,6 +30,7 @@ export const TUNE = {
   neben: 0.5, daneben: 1.5, // [m] so weit neben dem Board darf die Fläche liegen, ohne dass noch einmal gesucht wird, und so weit gleitet das Board beim Aufsetzen höchstens hin. Liegt das Wasser weiter weg, ist es ein Sturz
   // Closeout [Gefühl]: s, in dem ein Turn oben als Schlag auf die fallende Lippe zählt, m, sein Mindestdruck, m/s², und so lange nach dem Kippen zählt der Druck noch, s. Wer erst ab dem dritten Wert herunterkommt, war zu spät. So lange kommt man danach mit der Lippe herunter, dann ist die Welle fertig, s
   schlag: [-5, 0.8, 3.5], schlagDruck: 8, schlagT: 0.4, nachSchlag: 1.3,
+  lippe: [-7, 0.8], lippeH: 0.72, lippeT: 0.30, lippeE: 0.55, lippeDruck: 0.75, lippeBein: 1.16,     // so weit vor dem Einschlag, m, und ab dieser Höhe geht es oben auf die Lippe, so lange dauert der Bogen um ihre Spitze, s, so weit dahinter liegt das Board, m, und so viel vom Druck eines Turns an der Wand trägt die Lippe. Dort steht er tiefer, Augenhöhe in m
   vorn: [3.8, 8.5], nase: 0.3,     // vorn raus: Fällt die Lippe, ist man so weit vor dem Kamm, m, und die Nase zeigt so weit zum Strand. Sie schlägt 2,7 m davor ein, dazu kommt ein halbes Brett. Ab dem zweiten Wert ist man auch vorher schon draußen
   stand: 1.42, crouch: 0.84, // Augenhöhe über dem Board, m
 };
@@ -67,7 +68,7 @@ export class Surfer {
     this.tube = 0; this.tubeOut = 0; this.roof = Infinity; this.headHit = 0; this.inTube = false;
     this.airs = 0; this.tubeBest = 0; this.airBest = 0; this.event = null; this.hf = 0.6; this.climb = 0;
     this.skid = 0; this.skidT = 0; this.skidMax = 0; this.slides = 0; this.tap = 0; this.arm = 0; this.cock = 0; this.push = 0; this.over = 0; this.rest = null; this.ruhe = 0; this.schwer = 0; this.netto = 0; this.naeher = 0; this.haltT = 0; this.gebremst = 9; this.lahmT = 0; this.hintenT = 0;
-    this.oben = null; this.nachT = 0;
+    this.oben = null; this.nachT = 0; this.auf = null;
   }
 
   // Pop-up: übernimmt Ort, Tempo und Richtung vom liegenden Surfer. Er kommt aus der Hocke hoch
@@ -85,7 +86,7 @@ export class Surfer {
     // --- Beine: Strg geht in die Knie, loslassen streckt ---
     // Unter der Lippe zieht der Fahrer den Kopf von selbst ein Stück ein, ganz tief geht nur mit Strg
     const room = this.roof < 9 ? clamp((this.roof - this.p[1]) * 0.95 - 0.2, TUNE.crouch + 0.18, TUNE.stand) : TUNE.stand;
-    const want = input.crouch ? TUNE.crouch : room;
+    const want = input.crouch ? TUNE.crouch : this.auf ? TUNE.lippeBein : room;
     const legA = clamp((want - this.leg) * 95 - this.legV * 17, -16, 13);
     this.legV += legA * dt; this.leg += this.legV * dt;
     this.crouch = clamp((TUNE.stand - this.leg) / (TUNE.stand - TUNE.crouch));
@@ -101,6 +102,7 @@ export class Surfer {
     this.want = released ? 0.18 : Math.max(0, this.want - dt);              // etwas zu früh losgelassen zählt noch
     this.grace = Math.max(0, this.grace - dt);
 
+    if (this.auf) { this.aufLippe(dt, input); return; }
     if (this.air) { this.fly(dt, input); return; }
 
     let f = this.f;
@@ -304,6 +306,7 @@ export class Surfer {
     const f = this.f, { L, Z } = this.wave, s = f.s / Z, druck = this.steer > 0.2 ? Math.abs(this.side) : 0;      // nur wer selbst herumzieht
     if (this.nachT > 0) { if ((this.nachT -= dt) <= 0) this.fall('Letzter Turn auf dem Closeout', true); return; }
     if (!this.wave.machtZu(this.z)) { this.oben = null; return; }
+    if (this.hf > TUNE.lippeH && this.climb > 0.5 && this.commit < 0.2 && this.hinauf()) return;
     if (this.hf > 0.6) { if (s > TUNE.schlag[0] && s < TUNE.schlag[1] && (this.oben || this.climb > 0.8)) this.oben = { druck: Math.max(this.oben?.druck ?? 0, druck), s, ab: 0 }; }
     else if (this.oben) {
       const o = this.oben; o.druck = Math.max(o.druck, druck); o.ab += dt;
@@ -311,6 +314,53 @@ export class Surfer {
       if (o.ab > TUNE.schlagT) this.oben = null;
     }
     if (this.h[0] > TUNE.nase && s < 3 && f.x > TUNE.vorn[s > -0.5 ? 0 : 1] * L) this.fall('Rechtzeitig vorn raus', true);
+  }
+
+  // Der Weg auf die Lippe: vorn um die Spitze herum. Fällt sie schon, ist da kein Platz mehr, dann bricht das Board durch sie hindurch
+  // Sonst bliebe es innen unter der Lippe hängen, und der Fahrer ragte oben heraus
+  hinauf() {
+    const W = this.wave, { L, Z } = W, s = this.f.s / Z; if (!(s > TUNE.lippe[0] && s < TUNE.lippe[1] && this.z > W.ende + 4)) return false;
+    const frueh = smooth(-2.4, -3.6, s); let e = TUNE.lippeE * Math.sqrt(L);
+    if (frueh < 1) { let bd = Infinity, best = e; for (let q = e; q < 4 * L; q += 0.1) { const f = W.frame(W.lippe(this.z, q).u, this.z), d = Math.hypot(f.x - this.p[0], f.y - this.p[1]); if (d < bd) { bd = d; best = q; } } e = lerp(best, e, frueh); }
+    const A = W.frame(this.u, this.z); this.auf = { t: 0, u: this.u, weg: [this.p[0] - A.x, this.p[1] - A.y], n: [...this.nb], e, frueh, druck: 0, ab: 0, v: [...this.v] };
+    this.air = false; this.rest = this.oben = null; this.skid = this.skidT = this.skidMax = this.push = 0; this.hold = this.commit = this.want = this.late = 0; return true;
+  }
+
+  // Oben auf der Lippe. Geführt, nicht gerechnet: erst der Bogen hinauf, dann liegt das Board auf ihr und dreht mit A/D, zuletzt kommt es mit ihr herunter und setzt vor ihr auf
+  aufLippe(dt, input) {
+    const W = this.wave, T = this.T, a = this.auf, { L, Z } = W, w = this.w += (Math.max(5, this.w * 0.8) - this.w) * (1 - Math.exp(-dt / 0.6));
+    a.t += dt; this.stall *= Math.exp(-dt / 0.14); this.roof = Infinity; this.inTube = false; this.headHit = 0;
+    // Drehen: schräg zum Strand, dann legt er es wieder flach, und nie nach hinten über den Kamm
+    const zum = this.h[0] / Math.hypot(this.h[0], this.h[2]), rest = smooth(0.93, 0.65, zum), steer = this.steer = clamp(input.steer, -1, 1); this.lean += ((steer > 0 ? steer * lerp(0.15, 1, rest) : steer) - this.lean) * (1 - Math.exp(-dt / lerp(T.leanT, T.leanBackT, this.weight)));
+    const aMax = lerp(T.carveG, T.backG, this.weight), R = Math.max(lerp(T.carveR, T.backR, this.weight) * clamp(w / 7, 0.45, 1), w * w / aMax);
+    const yaw = w / R * this.lean * (this.lean > 0 ? rest : smooth(-0.35, -0.05, zum));
+    this.v[2] += (0.75 * w * this.h[2] - this.v[2]) * (1 - Math.exp(-dt / 0.35)); this.z += this.v[2] * dt;
+    a.e += (0.8 * TUNE.lippeE * Math.sqrt(L) - a.e) * (1 - Math.exp(-dt / 0.3));
+    // Drei Orte: unten an der Wand, wo es losging, oben auf der Lippe und unten vor ihr
+    const wo = W.lippe(this.z, a.e), B = W.frame(wo.u, this.z), A = W.frame(a.u, this.z), vorn = W.davor(this.z, wo.spitze[0] + 0.45 * L), F = W.frame(vorn, this.z), crest = W.crestY(B.s, B.mx); A.x += a.weg[0]; A.y += a.weg[1];
+    const k = smooth(0, TUNE.lippeT * Math.sqrt(L), a.t), [tx, ty] = wo.spitze, c = [lerp((A.x + B.x) / 2, 2 * tx + 0.4 - (A.x + B.x) / 2, a.frueh), lerp((A.y + B.y) / 2, 2 * ty + 0.1 - (A.y + B.y) / 2, a.frueh)];
+    const bogen = (i, p, q) => (1 - k) ** 2 * p + 2 * k * (1 - k) * c[i] + k * k * q; let x = bogen(0, A.x, B.x), y = bogen(1, A.y, B.y), n = norm(add(A.n.map((v, i) => lerp(a.n[i], v, k) * (1 - k)), B.n, k));
+    if (!a.T && k === 1 && (B.y - F.y < 0.45 * crest || B.s > 0.3 * Z)) a.T = Math.max(0.18, Math.sqrt(2 * Math.max(0, B.y - F.y) / G));
+    if (a.T) { a.ab += dt; const q = Math.min(1, a.ab / a.T); x = lerp(x, F.x, q * q); y = lerp(y, F.y, q * q); n = norm(add(n.map((v) => v * (1 - smooth(0, 1, q))), F.n, smooth(0, 1, q))); }
+    // An der steilen Lippe drückt er das Heck hinein, die Nase bleibt oben
+    const steil = 0.8 * k * Math.max(0, n[0]); y += 0.12 * steil; n = norm(add(n, [0, 1, 0], steil));
+    // Der Schwung vom Hochfahren klingt aus, statt abzureißen
+    const aus = a.t * Math.exp(-a.t / 0.09); x += a.v[0] * aus; y += a.v[1] * aus;
+    const v = [(x - this.p[0]) / dt, (y - this.p[1]) / dt], g = 1 - Math.exp(-dt / 0.04); this.v = [lerp(this.v[0], v[0], g), lerp(this.v[1], v[1], g), this.v[2]];
+    this.p = [x, y, this.z]; this.u = a.T && a.ab > 0.6 * a.T ? vorn : k < 0.5 ? a.u : wo.u; const f = this.f = W.frame(this.u, this.z);
+    this.nb = n; this.h = tangent(this.h, n); this.right = cross(this.h, n); this.h = tangent(add(this.h, this.right, yaw * dt), n); this.right = cross(this.h, n);
+    this.side += (TUNE.lippeDruck * w * yaw - this.side) * (1 - Math.exp(-dt / 0.05)); this.load += ((a.T ? 3 : 8) - this.load) * (1 - Math.exp(-dt / 0.08)); this.slip = 0;
+    this.hf = (y + 0.3) / (crest + 0.3); this.climb = this.v[1];
+    // Zählt, sobald das Board mit Druck herum ist
+    if (steer > 0.2) a.druck = Math.max(a.druck, Math.abs(this.side));
+    if (!this.nachT && a.druck >= TUNE.schlagDruck && (zum > 0.7 || (a.T && zum > TUNE.nase))) { this.nachT = TUNE.nachSchlag * Z; this.event = { type: 'closeout', t: this.time, druck: a.druck, spaet: smooth(TUNE.schlag[0], -1, B.s / Z) }; }
+    if (this.nachT) this.nachT = this.grace = TUNE.nachSchlag * Z;
+    if (!a.T || a.ab < a.T) return;
+    // Aufsetzen
+    this.auf = null; this.impact = Math.min(4, -this.v[1]); this.legV -= this.impact * 0.35; this.load = G + this.impact * 3; this.foamT = 0;
+    if (zum < TUNE.nase) return this.fall('Mit der Lippe über die Kante');
+    const weg = add(this.p, [f.x, f.y, this.z], -1); this.rest = len(weg) > 0.01 ? weg : null; const raus = [1.5, 0, this.v[2]]; this.v = add(raus, f.n, dot(f.pt, f.n) - dot(raus, f.n));
+    if (!this.nachT) this.oben = { druck: a.druck, s: B.s / Z, ab: 0 };
   }
 
   // Unter der Lippe: Zeit zählen, Kopf einziehen
@@ -331,7 +381,7 @@ export class Surfer {
 
   fly(dt, input) {
     const W = this.wave, T = this.T; this.skid = this.skidT = this.skidMax = this.push = this.stall = 0; this.rest = null;
-    this.airTime += dt;
+    this.airTime += dt; if (W.zu && !this.popped && !this.late && W.machtZu(this.z) && this.p[1] > 0.6 * W.crestY(this.f.s, this.f.mx) && this.hinauf()) return this.aufLippe(dt, input);
     if (this.late > 0) { this.late -= dt; if (!input.crouch) this.pop(clamp(0.3 + this.late * 3.5), this.f); }
     this.v[1] -= G * dt; if (W.wind.stark) { const [x, z] = W.wind.druck(this.v[0] + WAVE.c, this.v[2], 0.0045); this.v = add(this.v, [x, 0, z], dt); }
     this.p = add(this.p, this.v, dt); this.z = this.p[2]; this.apex = Math.max(this.apex, this.p[1]);

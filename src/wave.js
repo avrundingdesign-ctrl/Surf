@@ -193,6 +193,20 @@ export class Wave {
     return Infinity;
   }
 
+  // Stelle oben auf der Lippe, e Meter von ihrer Spitze entfernt, dazu die Spitze selbst
+  lippe(z, e) {
+    const s = this.sAt(z), mx = this.mixAt(z), { uTip, uBack } = this.P, spitze = this.profile(uTip, s, mx, [0, 0]); let a = spitze, weg = 0;
+    for (let u = uTip + 1.5; u < uBack; u += 1.5) { const b = this.profile(u, s, mx, [0, 0]), d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (weg + d >= e) return { u: u - 1.5 + 1.5 * (e - weg) / d, spitze }; weg += d; a = b; }
+    return { u: uBack, spitze };
+  }
+
+  // Stelle unten vor der Welle, x Meter vor dem Kamm
+  davor(z, x) {
+    const s = this.sAt(z), mx = this.mixAt(z), { uTrough, uFace } = this.P, o = [0, 0]; let alt = null;
+    for (let u = uFace + 20; u > uTrough - 40; u -= 2) { this.profile(u, s, mx, o); if (o[0] >= x) return alt === null ? u : u + 2 * (o[0] - x) / (o[0] - alt); alt = o[0]; }
+    return uTrough - 40;
+  }
+
   // nächster Punkt der Oberfläche, ausgehend von einem Startwert
   nearest(x, y, z, u) {
     const s = this.sAt(z), mx = this.mixAt(z), o = [0, 0];
