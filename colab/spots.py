@@ -35,7 +35,7 @@ SPOTS = {
                      kante=dict(tiefe=1.2, von=(1880, 1830), bis=(2230, 2190), glatt=25),
                      stellen={'spitze': 185, 'mitte': 215, 'innen': 240}, groessen={'klein': (1.0, 17, 300, 0.0), 'mittel': (1.4, 17, 300, 0.0), 'gross': (1.8, 17, 300, 0.0)}),
     'hossegor': dict(daten='daten/hossegor', datei='hossegor', quelle='Meeresboden: Litto3D Nouvelle-Aquitaine 2020-2022, Shom/IGN 2025 (doi.org/10.17183/LITTO3D_NAQ_2020_2022), Licence Ouverte 2.0, und EMODnet/Shom, Canyon von Capbreton 2013, CC BY 4.0',
-                     e0=331000, n0=6290000, lambert=True, nordung=3.22, null=0.316, hohl_ab=1.6,
+                     e0=331000, n0=6290000, lambert=True, nordung=3.22, null=0.316, hohl_ab=1.1, hohl_steil=0.15,      # Lippe laut riffwellen.py: in 8 von 9 Schnitten, ab 1,1 m Höhe. Keine auf der flachen Bank mit Iribarren 0,06, die kleinste mit Lippe hatte 0,23
                      ecke=(10700.0, 6100.0), vor=9000, nach=500, seite=3400, tief=150.0, fenster=(1000, 1350), fein=4.0,
                      faelle=((1.0, 1.6, 2.4), (10, 14), (270, 285, 300), (-0.9, 0.0, 0.9)), mitte=(1.6, 285, 0.0), aussen=700, start=9999, ende=0.4, anlauf=20,
                      innen=(1100, 450, 1700), streuung=(15, 0.087), kante='ufer', nord=6800, becken=13,      # nord: nur Linken bis hier, weiter oben fehlt dem Laser bis zu ein Drittel der Brandungszone

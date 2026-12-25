@@ -201,7 +201,7 @@ def fahrt(r, stand=None):
     if stand is not None: a = 0
     elif 'ende' in SPOT: a, e = strecke(r, q, w, vor, SPOT['anlauf'] / np.maximum(np.interp(kamm + SPOT['anlauf'], kamm, t) - t, 0.1) > MACHBAR); r = {k: v[:e] for k, v in r.items()}; q = q[:e]
     dt = np.maximum(np.diff(r['zeit'][a:]), 0.02); y = np.r_[0, np.cumsum(dt * 0.5 * (q[a:-1] + q[a + 1:]))]; Y = np.arange(0, y[-1], NETZ); hol = lambda v: np.interp(Y, y, v[a:])
-    v, H, xi = hol(q), hol(r['H']), hol(np.clip(r['iribarren'], 0, 3)); lippe = H >= SPOT['hohl_ab'] if 'hohl_ab' in SPOT else (xi > SPOT['hohl']) & (v >= WEICH); art = np.where(v > ZU, 3, np.where(lippe, 2, np.where(v < WEICH, 0, 1)))
+    v, H, xi = hol(q), hol(r['H']), hol(np.clip(r['iribarren'], 0, 3)); lippe = (H >= SPOT['hohl_ab']) & (xi >= SPOT.get('hohl_steil', 0)) if 'hohl_ab' in SPOT else (xi > SPOT['hohl']) & (v >= WEICH); art = np.where(v > ZU, 3, np.where(lippe, 2, np.where(v < WEICH, 0, 1)))
     grenzen = lambda: np.r_[0, np.nonzero(np.diff(art))[0] + 1, len(art)]
     while len(g := grenzen()) > 2 and (np.diff(g) * NETZ).min() < KURZ:                     # zu kurze Stücke gehen im längeren Nachbarn auf
         i = int(np.argmin(np.diff(g))); L = np.diff(g); j = i - 1 if i and (i == len(L) - 1 or L[i - 1] >= L[i + 1]) else i + 1; art[g[i]:g[i + 1]] = art[g[j]]
