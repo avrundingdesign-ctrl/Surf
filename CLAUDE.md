@@ -40,6 +40,19 @@ Drumherum: `P` oder `Esc` Pause, `R` zurück ins Line-up, `V` auf der Welle von 
 - `stufen.js`: Schwierigkeitsgrade, gewählt im Menü oder in der Pause mit Pfeil hoch/runter, gültig ab dem nächsten Start im Line-up (`R`). „mittel" ist voreingestellt. Ab „mittel" holt einen nach `D` nichts mehr in die Wand zurück (`echt` in `surfer.js`), und die Übungswelle bricht schneller (`tempo` auf `k`, `WAVE.peel` bleibt 5,2). An den echten Spots ändern sich nur die Fahrhilfen
 - Tests: `ride.mjs` Übungswelle, `stufen.mjs` die Schwierigkeitsgrade, `spot.mjs [pipeline]` alle 54 Swells eines Spots, `paddel.mjs [pipeline]` Paddeln, Tauchen und Rückweg, `boards.mjs` die Bretter, `wind.mjs` Fahrt und Kreislauf bei Wind, `wertung.mjs` Punkte, Rekorde und Einführung, `riesen.mjs` der Riesenswell, `aufnahme.mjs [pipeline]` ob die Wiederholung genau die gefahrene Welle zeigt, `figur.mjs` der Körper über den ganzen Kreislauf (Füße auf dem Brett, nichts springt, Hände nicht im Brett, aber im Wasser)
 
+## Zweige
+
+- **`main` = was live ist.** Neues sammelt sich auf `weiter` (Wunsch des Nutzers vom 25.12.2026: erst fertig bauen, nicht jedes Mal live gehen). Nach `main`, auf GitHub und live nur auf sein ausdrückliches Wort. Das Repo auf GitHub ist öffentlich
+- Probefahren immer auf http://localhost:5173, dort läuft `weiter`
+- Größere Teile entstehen in eigenen Ordnern unter `.claude/worktrees/` und kommen dann nach `weiter`. In jedem steht in `STAND.md` (nicht im Archiv), was fertig ist und was als Nächstes kommt, damit eine neue Sitzung dort weitermachen kann
+
+### Vor dem nächsten Livegang
+
+- Neues Manöver am Closeout: Formel auch im TRIN-Repo ändern (`src/lib/surf-game-score.ts`), `FASSUNG` erhöhen, `surf-it-beispiele.json` neu schreiben
+- Neue Spots brauchen im TRIN-Repo eine Migration, `surf_scores` erlaubt nur `uebung`, `saint-leu` und `pipeline`
+- Entscheiden, was mit den alten Einträgen der Bestenliste passiert
+- Dann `weiter` nach `main` und erst danach `werkzeug/hochladen.sh live`
+
 ## Online (trin-clothing.de)
 
 - **Live seit 25.12.2026:** https://trin-clothing.de/surf-it. Das Spiel liegt auf dem Server in `/var/www/surf-it/` und kommt unter `/surf-it/play/` direkt von nginx (`/etc/nginx/snippets/surf-it.conf`), die Seite davor und die Bestenliste liegen im TRIN-Repo („Avrunding SIte“, `/surf-it` und `/api/surf-it/…`). Hochladen: `werkzeug/hochladen.sh`, ohne `live` zeigt es nur an. **Auch Updates gehen nur auf ausdrückliches Wort des Nutzers live**

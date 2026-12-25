@@ -6,6 +6,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ZIEL="prod:/var/www/surf-it/"
+# Live geht nur, was auf main steht und eingecheckt ist. Neues entsteht auf weiter, siehe CLAUDE.md
+if [ "${1:-}" = "live" ] && { [ "$(git rev-parse HEAD)" != "$(git rev-parse main)" ] || [ -n "$(git status --porcelain)" ]; }; then echo "Abgebrochen: Hier liegt nicht genau der Stand von main. Nichts hochgeladen."; exit 1; fi
 npm run build
 [ -f dist/index.html ] && [ -f dist/weisswasser.bin ] && [ ! -f dist/welle_colab.bin ] || { echo "dist ist unvollständig"; exit 1; }
 if [ "${1:-}" != "live" ]; then rsync -avzn --delete dist/ "$ZIEL"; echo "Nur angezeigt. Wirklich hochladen: bash werkzeug/hochladen.sh live"; exit 0; fi
