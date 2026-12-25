@@ -28,7 +28,7 @@ export const SPOTS = {
   // bilder: Pflanzen und Häuser für kueste.js, blocks: Wohnblocks mit mehr als drei Stockwerken und flachem Dach. rinne: hinaus geht es durch die Rinne neben der Bank, einen Kanal gibt es nicht.
   // closeout: Anteile von uns gesetzt, siehe closeoutFuer
   hossegor: {
-    name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.35, leicht: 0.6, teil: 0.42 },
+    name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.42 },
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 270: 'West', 285: 'Westnordwest', 300: 'Nordwest' }, stand: { '-0.9': 'Ebbe', 0: 'mittel', 0.9: 'Flut' } },
     fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: wo und wie die Welle bricht. Angepasst: die Form der Lippe und wie oft es am Ende zumacht. Geschätzt: Pflanzen, Fassaden, Farben.',
   },
@@ -101,7 +101,7 @@ function mitForm(T, t, swell, formen, passung, wind) {
 }
 
 // Beachbreak (Wunsch des Nutzers): Die Wellen sollen nicht ruhig enden, sondern oft im Closeout. Angepasst, nicht gerechnet: Kommt der Linken in der Rechnung am Ende
-// der Bruch der nächsten Bank entgegen (schluss in hossegor.json), macht sie öfter zu, als wenn sie in die Rinne ausläuft. Über alle Swells etwa jede zweite Welle, auf „leicht“ seltener.
+// der Bruch der nächsten Bank entgegen (schluss in hossegor.json), macht sie öfter zu, als wenn sie in die Rinne ausläuft. Über alle Swells gut jede zweite Welle, auf „leicht“ etwa jede dritte.
 // Der Closeout nimmt das letzte Stück der gerechneten Linken, verlängert wird sie nicht. anteil: feste Vorgabe aus der Adresse
 export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = null) {
   return c ? { anteil: anteil ?? (swell.schluss === 'rinne' ? c.rinne : c.zu) * (leicht ? c.leicht : 1), laenge: clamp(swell.laenge * c.teil, 12, 40), k: 0.08 } : null;
