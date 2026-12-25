@@ -1,6 +1,7 @@
 # Aus den gerechneten Swells von Nazaré ablesen, wo die Linke bricht und wie sie läuft.
 #   SPOT=nazare python colab/nazare.py          liest daten/nazare/swell/, schreibt daten/nazare/linien.json und zeigt eine Tabelle
 #   SPOT=nazare python colab/nazare.py bild x.png H6.5_T14_R300_W+0.0     dazu eine Karte
+#   SPOT=nazare python colab/nazare.py spiel       schreibt die drei ausgesuchten Swells nach public/nazare.json
 #
 # Anders als am Riff gibt es hier keine Kante. Der Swell kreuzt sich mit dem Teil, den der Canyon umlenkt, dadurch stehen mehrere Spitzen
 # nebeneinander. Jede Spitze bricht zuerst in ihrer Mitte, von dort läuft der Bruch nach beiden Seiten. Die Linke läuft nach Norden, vom Felsen weg.
@@ -64,8 +65,34 @@ def linke(r):
     return o
 
 
+# Die drei Größen fürs Spiel: Swell, welche Linke (Nord der Spitze) und die gewünschte Wand in m. Die gerechnete Höhe H ist die der Wellentheorie (Tal bis Kamm),
+# die Wand im Spiel ist wie an den anderen Spots 1,15-mal so hoch. Der Rest bis zum glatten Wunschwert steht als "passung" in der Datei.
+WAHL = [('H6.5_T18_R285_W+0.0', 338, 12.0), ('H9.0_T14_R285_W+0.0', 13, 15.0), ('H9.0_T18_R315_W+0.0', 247, 20.0)]
+WAND, NETZ, PEEL = 1.15, 2.0, 5.2                                   # wie in sektionen.py
+
+
+def fuers_spiel(r, q, wand):
+    """Eine Linke als Tabelle entlang des Kamms, alle NETZ Meter. Vor dem Start hängt nichts an: Den Anlauf auf dem noch glatten Swell macht das Spiel."""
+    s, e = q['i']; v = np.clip(weich(np.clip(r['quer'], 0, 40), 12)[s:e + 1], 3, 20); dt = np.maximum(np.diff(r['zeit'][s:e + 1]), 0.02); y = np.r_[0, np.cumsum(dt * 0.5 * (v[1:] + v[:-1]))]; Y = np.arange(0, y[-1], NETZ); hol = lambda a: np.interp(Y, y, a[s:e + 1])
+    H, h = hol(r['H']), hol(r['h']); f = wand / (WAND * H.max()); E, N, L, V = hol(r['ort'][:, 0]), hol(r['ort'][:, 1]), hol(r['lauf']), np.interp(Y, y, v)
+    d = np.load(os.path.join(DATEN, 'boden.npz')); x0, y0 = d['spot_ecke']; dx = float(d['spot_dx']); her = d['spot_h'][((N - y0) / dx).astype(int), ((E - x0) / dx).astype(int)]
+    ab = np.interp(np.arange(10), [0, 9], [0, len(Y) - 1]).astype(int); k5 = slice(None, None, 5)
+    return dict(wand=wand, passung=round(float(f), 3), k=[round(float(a), 3) for a in PEEL / V], ort=[[round(float(a)), round(float(b))] for a, b in zip(E[k5], N[k5])], lauf=[round(float(a)) for a in L[k5]], hoehe_wand=[round(float(a), 1) for a in (WAND * f * H)[k5]], tiefe=[round(float(a), 1) for a in h[k5]],
+                boden=dict(laser=round(float((her == 0).mean()), 2), faecherlot=round(float((her == 1).mean()), 2), modell=round(float((her >= 2).mean()), 2)), c=round(float(np.interp(Y, y, r['c'][s:e + 1]).mean()), 1), dauer=round(float(dt.sum()), 1), laenge=round(float(Y[-1])))
+
+
+def schreibe_spiel(l):
+    o = []
+    for n, nord, wand in WAHL:
+        d = saintleu.laden(os.path.join(DATEN, 'swell', n + '.npz')); r = ablesen(d, l); q = min(linke(r), key=lambda q: abs(q['spitze'][1] - nord)); assert abs(q['spitze'][1] - nord) < 30, (n, q['spitze'])
+        f = fuers_spiel(r, q, wand); o.append(dict(hoehe=float(d['H0']), periode=int(d['T']), richtung=int(d['richtung']), stand=float(d['stand']), **f)); v = PEEL / np.array(f['k']); g = np.hypot(v, f['c'])
+        print(f"{wand:.0f} m Wand aus {n}: ab {f['ort'][0]} bis {f['ort'][-1]}, {f['laenge']} m am Kamm in {f['dauer']} s, Bruch {v.min():.1f} bis {v.max():.1f} m/s, über Grund {3.6 * g.min():.0f} bis {3.6 * g.max():.0f} km/h, Wand {f['hoehe_wand'][0]} bis {f['hoehe_wand'][-1]} m, Passung {f['passung']}, Boden {f['boden']}")
+    json.dump(dict(quelle=saintleu.SPOT['quelle'], netz=NETZ, swells=o), open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'public', 'nazare.json'), 'w', encoding='utf8', newline='\n'), ensure_ascii=False, separators=(',', ':'))
+
+
 if __name__ == '__main__':
     assert NAME == 'nazare', 'bitte mit SPOT=nazare aufrufen'; import glob; sys.stdout.reconfigure(encoding='utf8'); l = grundlinie(); alle = []
+    if sys.argv[1:] == ['spiel']: schreibe_spiel(l); sys.exit()
     bild = sys.argv[2:] if len(sys.argv) > 3 and sys.argv[1] == 'bild' else None
     for p in sorted(glob.glob(os.path.join(DATEN, 'swell', '*.npz'))):
         n = os.path.basename(p)[:-4]

@@ -130,7 +130,7 @@ Größe im Bild bei 1080 Zeilen und 74° Öffnung:
 | 800 m | 45 px | 99 px | 7 px | 6 px | 1,6 px |
 | 1.500 m | 24 px | 53 px | 4 px | 3 px | 0,8 px |
 
-Höhen: Sítio 110 m laut Porsche. Turm 26 und Licht 164 laut [Foghorn](https://www.foghornpublishing.com/Digest/database/uniquelighthouse.cfm?value=1585), ohne Einheit, vermutlich Fuß, also 8 und 50 m. Weißer Turm, rote Laterne.
+Höhen: Sítio 110 m laut Porsche. Turm 26 und Licht 164 laut [Foghorn](https://www.foghornpublishing.com/Digest/database/uniquelighthouse.cfm?value=1585), ohne Einheit, vermutlich Fuß, also 8 und 50 m. Ganz rot, auf der Westecke der Terrasse (nach freien Fotos; die Datenbank nennt fälschlich einen weißen Turm).
 
 - **Modell:** Landspitze und Klippe (Raster 2 m reicht, ab 800 m unter 2 px), Fort und Leuchtturm fein genug für 150 m, weil Replay und Klippenkamera näher herangehen. Gelände als Polarnetz wie in `kueste`
 - **Bild:** Häuser mit Wandstücken aus einem Atlas wie in `kueste/bauen.py`, Zuschauer als 4 bis 6 Pappfiguren in Gruppen, Büsche, ferne Hügel
