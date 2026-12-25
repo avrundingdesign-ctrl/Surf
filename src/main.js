@@ -21,7 +21,7 @@ import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
 import { clamp, TYPES, WAVE } from './profile.js';
-import { ladeSpot, sonneZurWelle, spotHoehe, spotMenue, wellentempo } from './spot.js';
+import { closeoutFuer as closeoutHier, ladeSpot, sonneZurWelle, spotHoehe, spotMenue, wellentempo } from './spot.js';
 import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
 import { WindMenu, windWunsch } from './windmenu.js'; import { RiesenMenu } from './riesenmenu.js';
@@ -114,7 +114,7 @@ function restart(m, seed = Math.floor(Math.random() * 1e6)) {
   if (film) filmAus(); if (wertung.lauf && mode !== 'menu') welleFertig(t('Abgebrochen'), false);                      // R mitten auf der Welle: was gestanden ist, zählt
   const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; if (m === 'menu' || stufe !== surfer.stufe || riesen.an !== riesig) { wertung.neu(); wertung.lauf = null; } surfer.setStufe(stufe);
   if (riesen.an !== riesig) { riesig = riesen.an; clearTimeout(formT); neueForm(); zeigeRiesig(); }
-  mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo, closeout: m === 'menu' ? null : closeoutFuer(stufe) }); wave.time = Math.random() * 40; secAt = null;
+  mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo, closeout: m === 'menu' ? null : closeoutFuer(stufe), ...(spot && { eigen: m === 'menu' ? null : closeoutHier(spot.ort, spot.swell, stufe === STUFEN.leicht, opt.has('closeout') ? +opt.get('closeout') : null) }) }); wave.time = Math.random() * 40; secAt = null;
   m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); linse.neu(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
   platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') zeigeRekord();
 }
@@ -166,7 +166,7 @@ Object.assign(input.on, {
   Enter: () => (offen() ? 0 : mode === 'menu' ? go() : film && filmAus()),
   Escape: () => { if ($('#tasten.on')) tasten(false); else if ($('#tabelle.on')) tabelle(false); else if (film) filmAus(); else if (mode === 'spiel') pausiere(); else if (mode === 'pause' && performance.now() - vollT > 500) weiter(); },
   KeyR: () => (mode === 'spiel' || mode === 'pause') && !offen() && restart('paddeln'),
-  KeyF: () => vollUm(), KeyL: () => tabelle(!$('#tabelle.on')),
+  KeyF: () => vollUm(), KeyL: () => (online.kennt(HIER) ? tabelle(!$('#tabelle.on')) : melde(t(OHNE), 4)),
   KeyP: () => offen() ? 0 : (film ? filmAus() : mode === 'spiel' ? pausiere() : weiter()),
   KeyV: () => { if (offen()) return; if (film) return filmKamera(); if (mode === 'pause' || (mode === 'spiel' && inSee())) return filmAn(wertung.wellen.at(-1)); if (mode === 'spiel') { aussen = !aussen; live.neu(); melde(t(aussen ? 'Von außen' : 'Aus deinen Augen')); } },
   KeyH: () => { hinweise(!hints); melde(t(hints ? 'Hinweise an' : 'Hinweise aus')); },
@@ -206,7 +206,7 @@ function zeigePause() {
 // --- Online-Bestenliste ---
 // Beim Laden und in der Tabelle holen wir den Stand. Gibt es die Seite nicht (zu Hause), bleibt alles verborgen
 const ORTE = { uebung: 'Übungswelle', 'saint-leu': 'Saint-Leu', pipeline: 'Pipeline' }, elO = $('#karte .online'), meineLage = () => ({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), wind: wind.kmh, weht: wind.grad, riesig: riesig ? 1 : 0, stufe: stufeId(), brett: boards.id });
-const FEHLER = { gesperrt: 'Dein Konto ist für die Bestenliste gesperrt.', 'name-ungueltig': 'Bitte 3 bis 20 Zeichen: Buchstaben, Zahlen, Leerzeichen, Punkt und Bindestrich.', 'name-vergeben': 'Den Namen hat schon jemand. Nimm einen anderen.', 'zu-oft': 'Zu viele Versuche. Warte kurz.' }, NICHT = 'Das konnte nicht gespeichert werden.';
+const FEHLER = { gesperrt: 'Dein Konto ist für die Bestenliste gesperrt.', 'name-ungueltig': 'Bitte 3 bis 20 Zeichen: Buchstaben, Zahlen, Leerzeichen, Punkt und Bindestrich.', 'name-vergeben': 'Den Namen hat schon jemand. Nimm einen anderen.', 'zu-oft': 'Zu viele Versuche. Warte kurz.' }, NICHT = 'Das konnte nicht gespeichert werden.', OHNE = 'Für diesen Spot gibt es noch keine Bestenliste. Dein Rekord bleibt in diesem Browser.';
 let letzteOnline = '';
 async function onlineAn() {
   await online.lies(HIER); $('#liste').hidden = !online.da; if (!online.da) return;
@@ -220,7 +220,7 @@ function antwort(r) {
   return `${erst} ${!r.name ? t('Wähle einen Surfernamen, dann stehst du in der Liste: <kbd>L</kbd>') : r.mailOffen ? t('Bestätige noch deine E-Mail-Adresse, dann stehst du in der Liste.') : t('Platz {0} in der Bestenliste.', tausend(b.platz))}`;
 }
 async function sende(w) {
-  elO.innerHTML = ''; if (!online.da || !ZAEHLT) return; const f = fahrt(w, { spot: HIER, stufe: stufeId(), riesig, brett: boards.id }), lage = meineLage(), auf = w.auf; elO.textContent = t('{0} Punkte', tausend(punkteVon(f)));
+  elO.innerHTML = ''; if (ZAEHLT && !online.kennt(HIER)) { letzteOnline = t(OHNE); if (wertung.wellen.length === 1) elO.textContent = letzteOnline; return; } if (!online.da || !ZAEHLT) return; const f = fahrt(w, { spot: HIER, stufe: stufeId(), riesig, brett: boards.id }), lage = meineLage(), auf = w.auf; elO.textContent = t('{0} Punkte', tausend(punkteVon(f)));
   const r = await online.melde(f, () => packen(auf, lage)); if (w !== wertung.wellen.at(-1)) return; elO.innerHTML = letzteOnline = r ? antwort(r) : `${t('{0} Punkte', tausend(punkteVon(f)))}. ${t(NICHT)}`; zeigePause();
 }
 const zelle = (art, text) => Object.assign(document.createElement(art), { textContent: text });
@@ -357,7 +357,7 @@ function hudSee(dt) {
   // Pfeil: in welche Richtung paddeln? Am Riff entlang zählt jeder Meter mehrfach
   const vz = dz / 5, w = Math.atan2(vz, de - steig * vz), n = L.kommt(p.x), zeit = n ? Math.max(0, (n.dist - 6) / WAVE.c) : 99, set = n?.welle, strand = Math.cos(p.psi) > 0.3;
   elP.style.transform = `rotate(${(dreh(w - (rig.yaw - Math.PI / 2)) * 57.3).toFixed(0)}deg)`; elP.style.opacity = da ? 0 : 1;
-  elW.textContent = da ? t('Im Line-up') : t('Line-up {0} m, {1}', Math.round(Math.hypot(dz, de)), t(p.z < wave.ende - 10 ? 'du bist im Kanal' : e > 3 ? 'du bist in der Bruchzone' : e > ziel - 6 * wave.L ? 'du bist an der Bruchlinie' : 'du bist draußen'));
+  elW.textContent = da ? t('Im Line-up') : t('Line-up {0} m, {1}', Math.round(Math.hypot(dz, de)), t(p.z < wave.ende - 10 ? (spot?.ort.rinne ? 'du bist in der Rinne' : 'du bist im Kanal') : e > 3 ? 'du bist in der Bruchzone' : e > ziel - 6 * wave.L ? 'du bist an der Bruchlinie' : 'du bist draußen'));
   elN.textContent = zeit < 12 && set ? t('Welle {0} von {1}', set.nr, set.von) + (zeit > 0.5 ? t(' in {0} s', Math.round(zeit)) : '') : ''; elN.classList.toggle('hot', zeit < 4);
   const neu = lauf.meldung, ev = p.event, jetzt = p.time; let tip = '';
   if (neu && wave.time - neu.t < 4) tip = neu.grund;
@@ -371,7 +371,7 @@ function hudSee(dt) {
     else if (da && zeit < 14 && !strand) tip = 'Umdrehen: <kbd>S</kbd> halten und <kbd>A</kbd> oder <kbd>D</kbd>';
     else if (da && strand && zeit < 3.6) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel: anpaddeln!';
     else if (da && strand) tip = 'Etwas schräg stellen und warten. <kbd>W</kbd> schaut nach hinten';
-    else if (da) tip = 'Warte auf das nächste Set'; else if (Math.abs(dz) > 14 && p.w < 0.8) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, dem Pfeil nach';
+    else if (da) tip = 'Warte auf das nächste Set'; else if (wave.rinne && p.z < wave.ende - 8 && e > -20) tip = 'Hier in der Rinne zieht dich die Strömung hinaus'; else if (Math.abs(dz) > 14 && p.w < 0.8) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, dem Pfeil nach';
   }
   zeige(tip, dt);
 }

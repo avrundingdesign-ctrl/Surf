@@ -1,6 +1,7 @@
 // Küste aus Laserdaten und vorgerechneten Bildern (Pipeline, "fassung": 2 in der Landschaftsdatei, gebaut mit colab/landschaft_pipeline.py).
 //
 // Sonne und Land stehen fest, das Auge bleibt im Wasser. Darum ist das teure Licht schon gerechnet (kueste/bauen.py, Blender) und liegt als Bild vor:
+// Wie die Bilder heißen, steht je Spot in SPOTS (bilder), ohne Angabe wie hier:
 //   kueste-baeume.webp   8 Pflanzen, je 5 Winkel zwischen Blick und Sonne
 //   kueste-haeuser.webp  8 Wandstücke und 4 Dächer, in der Deckung steht der Schatten von Dachüberstand und Pfosten
 //   pipeline-boden.webp  Farbe und Licht am Boden, 1 m je Punkt, mit den Schatten von Bäumen und Häusern
@@ -9,6 +10,7 @@
 import * as THREE from 'three';
 import { SKY_GLSL } from './sky.js';
 import { clamp } from './profile.js';
+import { hole } from './laden.js';
 import { TIEFE, gelaende, zufall } from './land.js';
 
 const RAD = Math.PI / 180, SPALTEN = 8, WINKEL = 5;
@@ -18,7 +20,8 @@ const ENDE = `float dunst = 1. - exp(-dist / 15000.) * (1. - .16 * exp(-max(vW.y
   #include <colorspace_fragment>`;
 
 function bild(name, farbe, aniso = 4) {
-  let t; const bereit = new Promise((fertig) => { t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? '/'}${name}`, fertig, undefined, () => { console.warn('Bild fehlt:', name); fertig(); }); });
+  // über laden.js, damit die Ladeanzeige mitzählt. Fehlt eins, geht es ohne weiter
+  const t = new THREE.Texture(), bereit = hole(name).then(async (b) => { if (!b) throw 0; const a = URL.createObjectURL(new Blob([b], { type: 'image/webp' })); t.image = await new THREE.ImageLoader().loadAsync(a); URL.revokeObjectURL(a); t.needsUpdate = true; }).catch(() => console.warn('Bild fehlt:', name));
   t.colorSpace = farbe ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; return [t, bereit];
 }
 const netz = (felder, idx) => { const g = new THREE.BufferGeometry(); for (const [n, [a, k, norm]] of Object.entries(felder)) g.setAttribute(n, new THREE.BufferAttribute(a, k, !!norm)); if (idx) g.setIndex(idx); return g; };
@@ -42,7 +45,7 @@ function pflanzen({ baum, kopf }, sonne) {
 
 // Häuser: Wände aus Stücken von 12 x 3 m, je Stockwerk eine Reihe. Zum Meer hin Veranda oder Glas, sonst Fenster. Dach mit Überstand
 const DACHTEIL = [[0.5, 0.75], [0.75, 0.75], [0.5, 0.5], [0.75, 0.5]];                      // linke untere Ecke in der Tafel: Schindeln braun, grau, Blech hell, grün
-function haeuser({ haus }, sonne) {
+function haeuser({ haus }, sonne, blocks) {
   const P = [], U = [], K = [], F = [], N = [], ix = [];
   // Viereck a b c d: unten links, unten rechts, oben rechts, oben links. uv in Kacheln, kachel: Ecke und Größe in der Tafel, w: Kachel wiederholen
   const vier = (p, uv, kachel, f, sicht, w = 0) => {
@@ -52,7 +55,7 @@ function haeuser({ haus }, sonne) {
   const reihe = (r) => [0, 1 - (r + 1) / 8, 0.5, 1 / 8], glatt = [0.02, 1 - 7.45 / 8, 0.01, 0.01];
   for (let i = 0; i < haus.length / 10; i++) {
     const [e, no, z, l, b, w, tr, fi, q, so] = haus.subarray(i * 10, i * 10 + 10), x0 = e / 4, z0 = -no / 4, y0 = z / 10, L = l / 20, B = b / 20, s = Math.sin(w / 1000), c = Math.cos(w / 1000), walm = q & 1, r = (k) => zufall(i * 1.7 + k);
-    const ort = (u, v, y) => [x0 + u * s + v * c, y, z0 - u * c + v * s], H = tr / 10, y1 = y0 + H, y2 = y0 + Math.max(fi / 10, H + 0.2), stock = H > 7.9 ? 3 : H > 4.4 ? 2 : 1, stil = [0, 1, 2, 3, 0, 2][Math.floor(r(1) * 6)], ton = [0.86, 0.92, 0.98].map((g, d) => g * (0.86 + 0.26 * r(2)) * (1 + (r(3) - 0.5) * [0.14, 0, -0.16][d])), staender = stock > 1 && r(4) < 0.45;
+    const ort = (u, v, y) => [x0 + u * s + v * c, y, z0 - u * c + v * s], H = tr / 10, y1 = y0 + H, y2 = y0 + Math.max(fi / 10, H + 0.2), stock = blocks && H > 10.4 ? Math.round(H / 2.9) : H > 7.9 ? 3 : H > 4.4 ? 2 : 1, stil = [0, 1, 2, 3, 0, 2][Math.floor(r(1) * 6)], ton = [0.86, 0.92, 0.98].map((g, d) => g * (0.86 + 0.26 * r(2)) * (1 + (r(3) - 0.5) * [0.14, 0, -0.16][d])), staender = stock > 1 && r(4) < 0.45;
     const ecken = [[L, -B], [L, B], [-L, B], [-L, -B]], innen = [[1, 0], [0, 1], [-1, 0], [0, -1]];      // die vier Wände: Norden zuerst (bei Drehung 0), dann Osten, Süden, Westen
     const vorn = innen.map(([u, v]) => { const n = [u * s + v * c, -u * c + v * s]; return -(n[0] * x0 + n[1] * z0); }), meer = vorn.indexOf(Math.max(...vorn));
     for (let k = 0; k < 4; k++) {
@@ -64,7 +67,7 @@ function haeuser({ haus }, sonne) {
       vier([ort(...C, h0), ort(...A, h0), ort(...A, y0), ort(...C, y0)], [[0, 0], [1, 0], [1, 1], [0, 1]], glatt, [0.9, 0.86, 0.8], licht);      // Sockel bis in den Boden
     }
     // Dach: Überstand 0,7 m, darunter eine Blende
-    const ue = 0.7, l1 = L + ue, b1 = B + ue, fall = ((y2 - y1) / B) * ue, ya = y1 - fall, f = walm ? Math.max(0, L - B * 0.95) : l1, D = DACHTEIL[Math.floor(r(8) * 4)], kachel = [...D, 0.25, 0.25], g = (so / 100), hell = [1, 1, 1].map((v) => v * (0.8 + 0.4 * r(9))), schraeg = Math.hypot(b1, y2 - ya) / 4;
+    const ue = 0.7, l1 = L + ue, b1 = B + ue, fall = ((y2 - y1) / B) * ue, ya = y1 - fall, f = walm ? Math.max(0, L - B * 0.95) : l1, D = DACHTEIL[!blocks ? Math.floor(r(8) * 4) : fi - tr < 6 ? 3 : Math.floor(r(8) * 3)], kachel = [...D, 0.25, 0.25], g = (so / 100), hell = [1, 1, 1].map((v) => v * (0.8 + 0.4 * r(9))), schraeg = Math.hypot(b1, y2 - ya) / 4;
     for (const v of [1, -1]) vier([ort(v * l1, v * b1, ya), ort(-v * l1, v * b1, ya), ort(-v * f, 0, y2), ort(v * f, 0, y2)], [[l1 / 2, 0], [0, 0], [(l1 - f) / 4, schraeg], [(l1 + f) / 4, schraeg]], kachel, hell, g, 1);
     for (const u of [1, -1]) {
       if (walm) vier([ort(u * l1, -u * b1, ya), ort(u * l1, u * b1, ya), ort(u * f, 0, y2), ort(u * f, 0, y2)], [[0, 0], [b1 / 2, 0], [b1 / 4, schraeg], [b1 / 4, schraeg]], kachel, hell, g, 1);
@@ -80,8 +83,8 @@ function haeuser({ haus }, sonne) {
 }
 
 export function createKueste(land, shared, ortSpot) {
-  const [hoch, richtung] = ortSpot.sonne, sonne = [Math.sin(richtung * RAD) * Math.cos(hoch * RAD), Math.sin(hoch * RAD), -Math.cos(richtung * RAD) * Math.cos(hoch * RAD)], K = land.kopf, gruppe = new THREE.Group();      // Achsen: Ost, oben, Süd
-  const [tBaum, b1] = bild('kueste-baeume.webp', true), [tHaus, b2] = bild('kueste-haeuser.webp', true), [tBoden, b3] = bild(`${ortSpot.datei}-boden.webp`, true, 8), [tSand, b4] = bild('kueste-sand.webp', false, 8); tSand.wrapS = tSand.wrapT = THREE.RepeatWrapping; gruppe.userData.bereit = Promise.all([b1, b2, b3, b4]);
+  const B = ortSpot.bilder ?? 'kueste', [hoch, richtung] = ortSpot.sonne, sonne = [Math.sin(richtung * RAD) * Math.cos(hoch * RAD), Math.sin(hoch * RAD), -Math.cos(richtung * RAD) * Math.cos(hoch * RAD)], K = land.kopf, gruppe = new THREE.Group();      // Achsen: Ost, oben, Süd
+  const [tBaum, b1] = bild(`${B}-baeume.webp`, true), [tHaus, b2] = bild(`${B}-haeuser.webp`, true), [tBoden, b3] = bild(`${ortSpot.datei}-boden.webp`, true, 8), [tSand, b4] = bild('kueste-sand.webp', false, 8); tSand.wrapS = tSand.wrapT = THREE.RepeatWrapping; gruppe.userData.bereit = Promise.all([b1, b2, b3, b4]);
   const mit = (u) => ({ ...shared, ...u }), g = gelaende(land, () => true, sonne, K.stufen);
   const boden = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: mit({ tBoden: { value: tBoden }, tSand: { value: tSand }, uEcke: { value: new THREE.Vector3(K.boden.ecke[0] - K.mitte[0], K.boden.ecke[1] - K.mitte[1], K.boden.breite) } }),
     vertexShader: `attribute vec3 color; varying vec3 vC, vW, vL; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vC = color; vL = position; vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
@@ -115,7 +118,7 @@ export function createKueste(land, shared, ortSpot) {
       vec4 t = mix(textureGrad(tBaum, vec2(x, 1. - (f + 1. - v.y) / ${WINKEL}.), gx, gy), textureGrad(tBaum, vec2(x, 1. - (f + 2. - v.y) / ${WINKEL}.), gx, gy), clamp(vU.z - f, 0., 1.));
       float alpha = clamp((t.a - .36) / max(fwidth(t.a), .12) + .5, 0., 1.); if (alpha < .06) discard; vec3 D = vW - cameraPosition; float dist = length(D);
       float s = mix(vA.y, vA.z, smoothstep(.1, .8, vU.y)); vec3 c = t.rgb * mix(vec3(.95, 1.05, 1.02), vec3(1.75, 1.55, 1.15), vA.a) * mix(vec3(.30, .36, .44), vec3(1.), s) * (.7 + .3 * smoothstep(0., .4, vU.y)); ${ENDE} }` });
-  const mB = new THREE.Mesh(netz({ position: [g.pos, 3], color: [g.col, 3] }, g.idx), boden), mH = new THREE.Mesh(haeuser(land, sonne), haus), mT = new THREE.Mesh(pflanzen(land, sonne), baum);
+  const mB = new THREE.Mesh(netz({ position: [g.pos, 3], color: [g.col, 3] }, g.idx), boden), mH = new THREE.Mesh(haeuser(land, sonne, ortSpot.blocks), haus), mT = new THREE.Mesh(pflanzen(land, sonne), baum);
   for (const [m, r] of [[mT, 0.3], [mH, 0.4], [mB, 0.5]]) { m.frustumCulled = false; m.renderOrder = r; gruppe.add(m); }                                  // Bäume zuerst, dann ist der Boden dahinter schon verdeckt
   gruppe.userData.dreiecke = gruppe.children.reduce((s, m) => s + m.geometry.index.count / 3, 0); return gruppe;
 }
