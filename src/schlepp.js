@@ -142,5 +142,6 @@ export class Schlepp {
   vorschlag(bei = -9.5) { return this.modus === 'ride' ? null : { steer: 0, back: false, crouch: this.modus === 'ziehen' && this.sn > bei }; }
 
   // Die Dünung davor und dahinter, im gerechneten Abstand
-  nachbarn() { const w = this.wave, T = w.swell.periode, d = WAVE.c * T; return [-1, -2, 1].map((k) => ({ x: k * d, prog: w.prog + k * WAVE.peel * T, zu: false })); }
+  // mitte: Dort bricht sie gerade, da ist ihr Netz am feinsten
+  nachbarn(oz = 0) { const w = this.wave, T = w.swell.periode, d = WAVE.c * T; return [-1, -2, 1].map((k) => ({ x: k * d, prog: w.prog + k * WAVE.peel * T, zu: false, mitte: clamp(w.zAt(-k * WAVE.peel * T), w.ende, w.anfang) - oz })); }
 }

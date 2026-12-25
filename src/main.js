@@ -20,7 +20,7 @@ import { BOARDS } from './boards.js'; import { BoardMenu, StufenMenu } from './b
 import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
-import { clamp, TYPES, WAVE } from './profile.js';
+import { clamp, smooth, TYPES, WAVE } from './profile.js';
 import { ladeSpot, masse, sonneZurWelle, spotHoehe, spotMenue, wellentempo } from './spot.js';
 import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
@@ -317,7 +317,8 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.sAt(wer.z), wave.typeAt(wer.z));
   shared.uUnter.value = see ? rig.unter : 0;
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
-  water.material.uniforms.uGridZ.value = camera.position.z; schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : gross ? lauf.nachbarn() : []); gross?.schnitt(!film && mode !== 'pause', lauf);
+  // Das Netz ist dort am feinsten, wo die Kamera steht. Von der Klippe aus sind das 900 m daneben, die Lippe hätte dann Ecken: dort liegt die Mitte beim Surfer
+  const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : gross ? lauf.nachbarn(oz) : []); gross?.schnitt(!film && mode !== 'pause', lauf);
   $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : gross && !film ? lauf.gespuelt : 0;
 }
 

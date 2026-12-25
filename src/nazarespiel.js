@@ -86,6 +86,7 @@ export class NazareSpiel {
   texte() {
     const setz = (el, text) => { if (el) el.innerHTML = beschrifte(t(text)); }, $ = (q) => document.querySelector(q), dl = (q, paare) => { const el = $(q); if (el) el.innerHTML = paare.map(([a, b]) => `<dt>${beschrifte(a)}</dt><dd>${beschrifte(b)}</dd>`).join(''); };
     dl('#menu dl', [[t('Am Seil'), t('Der Jetski zieht dich in die Welle. <kbd>Strg</kbd> lässt los, sobald sie steil wird')], [t('Auf der Welle'), t('<kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> ducken, <kbd>Strg</kbd>+<kbd>S</kbd> bremsen')], [t('Jederzeit'), t('<kbd>P</kbd> Pause, <kbd>R</kbd> zurück ans Seil, <kbd>V</kbd> von der Klippe')]]);
+    const neu = $('#nochmal'); if (neu) neu.style.display = 'none';      // die Einführung erklärt das Pumpen auf kleinen Wellen
     setz($('#go'), 'Ans Seil'); setz($('#lineup'), 'Ans Seil <kbd>R</kbd>'); const T = document.querySelectorAll('#tasten dl'), h = document.querySelectorAll('#tasten h3'); if (T.length < 3) return;
     [...T[0].querySelectorAll('dt')].at(-1)?.nextElementSibling.remove(); [...T[0].querySelectorAll('dt')].at(-1)?.remove(); setz(h[1], 'Am Seil');
     T[1].id = 'tSeil'; dl('#tSeil', [['<kbd>A</kbd> <kbd>D</kbd>', t('hinter dem Jetski auf der Wand hoch und runter')], ['<kbd>Strg</kbd>', t('loslassen. Zu früh trägt sie dich nicht, zu spät fällt dir die Lippe auf den Kopf')]]);
