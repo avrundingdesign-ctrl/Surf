@@ -42,6 +42,30 @@ function relief(n = 384) {
   const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return t;
 }
 
+// Kachelbarer Schaum aus der Nähe: Blasen in allen Größen und das Netz, zu dem Schaum zerreißt. rg = Steigung der Blasen, b = ihre Höhe,
+// a = Netz: hell auf den Fäden, dunkel in den Löchern. a ist gleichmäßig verteilt, eine Schwelle bei 0.3 lässt also genau 30 % der Fläche offen
+function blasen(n = 512) {
+  let q = 41; const r = () => { q = (q * 1664525 + 1013904223) >>> 0; return q / 4294967296; }, w = (i) => i & (n - 1), h = new Float32Array(n * n), d = new Uint8Array(n * n * 4);
+  const netz = (c) => { const p = Float32Array.from({ length: c * c }, r); return (x, y) => { x = (x / n) * c; y = (y / n) * c; const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const P = (a, b) => p[(((j + b) % c + c) % c) * c + (((i + a) % c + c) % c)]; return (P(0, 0) * (1 - f) + P(1, 0) * f) * (1 - g) + (P(0, 1) * (1 - f) + P(1, 1) * f) * g; }; };
+  // Blasen: viele kleine, wenige große, in Haufen statt gleichmäßig verstreut
+  const haufen = netz(9); for (const [zahl, a, b] of [[15000, 1.6, 3.2], [2600, 3, 6], [420, 6, 11], [60, 11, 17]]) for (let k = 0; k < zahl; k++) {
+    const x = r() * n, y = r() * n; if (haufen(x, y) < 0.18 + 0.5 * r()) continue; const R = a + (b - a) * r() * r(), H = 0.35 + 0.65 * Math.min(1, R / 9), e = Math.ceil(R);
+    for (let j = -e; j <= e; j++) for (let i = -e; i <= e; i++) { const X = Math.floor(x) + i, Y = Math.floor(y) + j, m = ((X + 0.5 - x) ** 2 + (Y + 0.5 - y) ** 2) / (R * R); if (m < 1) { const o = w(Y) * n + w(X), v = H * Math.sqrt(1 - m); if (v > h[o]) h[o] = v; } } }
+  // Netz: Fäden zwischen den Löchern, grob bis fein
+  const bx = netz(5), by = netz(5), cx = netz(21), cy = netz(21), Z = [5, 13, 29].map((c) => [c, Float32Array.from({ length: c * c * 2 }, r)]), L = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const U = x / n + (bx(x, y) - 0.5) * 0.16 + (cx(x, y) - 0.5) * 0.035 + 1, V = y / n + (by(x, y) - 0.5) * 0.16 + (cy(x, y) - 0.5) * 0.035 + 1; let s = 0;
+    for (const [k, [c, p]] of Z.entries()) { const u = U * c, v = V * c, gx = Math.floor(u), gy = Math.floor(v); let a = 9, b = 9;
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const o = (((gy + j) % c) * c + ((gx + i) % c)) * 2, e = (gx + i + p[o] - u) ** 2 + (gy + j + p[o + 1] - v) ** 2; if (e < a) { b = a; a = e; } else if (e < b) b = e; }
+      s += [0.52, 0.32, 0.2][k] * Math.max(0, 1 - (Math.sqrt(b) - Math.sqrt(a)) / 0.62); }
+    L[y * n + x] = s + 0.1 * h[y * n + x];
+  }
+  const zahl = new Uint32Array(1025), stelle = (v) => Math.min(1023, Math.floor(v * 900)); for (const v of L) zahl[stelle(v) + 1]++; for (let i = 0; i < 1024; i++) zahl[i + 1] += zahl[i];      // gleichmäßig verteilen
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = y * n + x, g = (i, j) => h[w(y + j) * n + w(x + i)];
+    d[o * 4] = clamp(0.5 - (g(1, 0) - g(-1, 0)) * 0.55) * 255; d[o * 4 + 1] = clamp(0.5 - (g(0, 1) - g(0, -1)) * 0.55) * 255; d[o * 4 + 2] = h[o] * 255; d[o * 4 + 3] = (zahl[stelle(L[o])] / (n * n)) * 255; }
+  const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+
 export function createWhitewater(d, wave, shared, tS) {
   const vol = (data) => { const t = new THREE.Data3DTexture(data, d.nv, d.nz, d.nt); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapT = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const half = new Uint16Array(d.C.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(d.C[i]);
@@ -57,7 +81,7 @@ export function createWhitewater(d, wave, shared, tS) {
   for (let j = 0; j < ROWS - 1; j++) for (let i = 0; i < d.nv - 1; i++) { const a = j * d.nv + i, b = a + d.nv; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
   const uniforms = {
-    ...shared, uVor: { value: 0 }, tS, tC: { value: tC }, tD: { value: vol(d.D) }, tN: { value: vol(d.N) }, tFein: { value: relief() }, uStart: { value: 0 },
+    ...shared, uVor: { value: 0 }, tS, tC: { value: tC }, tD: { value: vol(d.D) }, tN: { value: vol(d.N) }, tFein: { value: relief() }, tNah: { value: blasen() }, uStart: { value: 0 },
     uAuf: v4(({ A }) => [A.t0, A.dt, A.nt, A.ab]),                                  // Beginn, Schritt, Zahl der Bilder, erstes Bild im Stapel
     uKreis: v4(({ A, ende }) => [ende - 1.05, 0.7, 0.35, A.breite]),                // ab hier läuft das Weißwasser im Kreis: Beginn, Länge, Überblendung; dazu die Breite
     uTyp: v4(({ x, x0, q, beginn }) => [x, x0, q, beginn]),                         // Einschlag im Spiel, in der Aufnahme, Vergrößerung, Beginn
@@ -79,13 +103,15 @@ export function createWhitewater(d, wave, shared, tS) {
       vec4 K = uKreis[k]; t = max(t, uAuf[k].x); float a = t - K.x; if (a < K.y) return vec3(t, t, 0.);
       float n = floor(a / K.y), l = a - n * K.y; return vec3(K.x + l, K.x + K.y + l, 1. - smoothstep(0., K.z, l));
     }
+    // Unter 9 m kommt der nahe Schaum dazu, ab 4,5 m gilt nur noch er. Weiter weg bleibt alles, wie es war
+    float naehe(float weit){ return 1. - smoothstep(4.5, 9., weit); }
     float tw(int k, float t){ vec4 a = uAuf[k]; return (a.w + clamp((t - a.x) / a.y, 0., a.z - 1.) + .5) / ${d.nt}.; }`;
   const mat = new THREE.ShaderMaterial({
-    uniforms, side: THREE.FrontSide,
+    uniforms, side: THREE.FrontSide, alphaToCoverage: true,      // weiche Ränder aus der Nähe. Fern ist die Deckung immer 1
     vertexShader: /* glsl */`
       ${GEMEINSAM}
       uniform float uStart; uniform vec3 uLippe[ARTEN]; uniform vec2 uZu[ARTEN]; uniform sampler2D tFoam;
-      varying vec3 vP; varying highp float vZ; varying float vV, vY, vI;
+      varying vec3 vP, vNn; varying highp float vZ; varying highp vec2 vB; varying float vV, vY, vI; float nv = 0., bogen;
       ${WAVE_GLSL}
       // Punkt der Hülle für Typ k: x, y und die Höhe ohne Vergrößerung
       vec3 huelle(int k, float v, float s, float za){
@@ -95,32 +121,44 @@ export function createWhitewater(d, wave, shared, tS) {
         float D = d * uD.x - uD.y + .04;
         // Blumenkohl: rollende Knubbel, feiner als die Simulation sie kennt
         vec2 b = vec2(uT * 1.5 - c.w, za); float b1 = textureLod(tFoam, b / 6.1, 1.).a, b2 = textureLod(tFoam, b.yx / 2.7 + .3, 1.).a;
-        D += (abs(b1 - .5) * -1.3 + .16 + (b2 - .5) * .42) * smoothstep(.1, .8, o.x) * smoothstep(0., .08, v) * smoothstep(1., .9, v);
+        float knub = abs(b1 - .5) * -1.3 + .16 + (b2 - .5) * .42;
+        if (nv > 0.){      // nah: runde Ballen mit Furchen dazwischen statt spitzer Grate, und nichts, was feiner ist als das Netz
+          float e = .16 / (uKreis[k].w * T.z), w = tw(k, q.x), dn = d * .4 + .3 * (texture(tD, vec3(v, o.y + e, w)).r + texture(tD, vec3(v, o.y - e, w)).r);
+          float n1 = textureLod(tFoam, b / 6.1, 4.).a - .49, n2 = textureLod(tFoam, b.yx / 2.7 + .3, 4.5).a - .49;
+          D = mix(D, dn * uD.x - uD.y + .04, nv); knub = mix(knub, sqrt(n1 * n1 + .0012) * 1.9 - .16 + n2 * .9, nv);
+        }
+        D += knub * smoothstep(.1, .8, o.x) * smoothstep(0., .08, v) * smoothstep(1., .9, v); bogen = c.w * T.z;
         vec2 p = c.xy + vec2(cos(c.z), sin(c.z)) * D; return vec3(T.x + (p.x - T.y) * T.z, p.y * T.z, p.y);
       }
+      // Dasselbe an der Stelle z des Netzes, zwischen zwei Sektionen überblendet
+      vec3 stelle(float v, float z){ float s, m; ivec2 ty; sec(z, s, ty, m); vec3 h = huelle(ty.x, v, s, z + uOz); return m > .001 && ty.x != ty.y ? mix(h, huelle(ty.y, v, s, z + uOz), m) : h; }
       void main(){
         float z = uStart + position.z * ${DZ.toFixed(3)}, s; ivec2 ty; float m; sec(z, s, ty, m); float za = z + uOz;
-        vec3 h = huelle(ty.x, position.x, s, za); if (m > .001 && ty.x != ty.y) h = mix(h, huelle(ty.y, position.x, s, za), m);       // zwischen zwei Sektionen überblenden
+        vec3 h = huelle(ty.x, position.x, s, za); nv = naehe(distance(vec3(h.xy, z), cameraPosition)); if (nv > 0.) h = huelle(ty.x, position.x, s, za); float weg = bogen; if (m > .001 && ty.x != ty.y) h = mix(h, huelle(ty.y, position.x, s, za), m);       // zwischen zwei Sektionen überblenden
         vec3 p = vec3(h.x, h.y * mix(1., .72, smoothstep(12., 40., s)), z);
         // Solange die Tube offen ist, bleibt sie frei: alles hinter dem Vorhang der Lippe fällt weg
         vec3 L = mix(uLippe[ty.x], uLippe[ty.y], m); vec2 Z = mix(uZu[ty.x], uZu[ty.y], m);
         float innen = max(p.x - L.x - L.y * sqrt(max(0., L.z - p.y) * .2039), (p.y - L.z) * 3.); vI = mix(innen, 1., smoothstep(Z.x, Z.y, s));
-        vP = p; vV = position.x; vY = h.z; vZ = za;
+        vP = p; vV = position.x; vY = h.z; vZ = za; vB = vec2(weg, za + p.x * .7);      // Platz im Muster des nahen Schaums: entlang der Linie und am Riff entlang. Mit x dabei zieht es sich auch an den Flanken nicht in die Länge
+        vNn = vec3(0.);
+        if (nv > 0.){
+          vec3 a = stelle(position.x + ${(1 / d.nv).toFixed(6)}, z) - stelle(position.x - ${(1 / d.nv).toFixed(6)}, z), b = stelle(position.x, z + .16) - stelle(position.x, z - .16); vNn = normalize(cross(vec3(a.xy, 0.), vec3(b.xy, .32)) + 1e-6);
+          // Der flache Schaum schwappt mit dem Wasser, auf dem er liegt
+          vec2 X = vec2(p.x + uXt, za); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (.03 + chop(X) + (uWb.x > 0. ? windhoehe(X) * uWb.x * .5 : 0.));
+        }
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vP; varying highp float vZ; varying float vV, vY, vI; uniform sampler2D tFein;
+      varying vec3 vP, vNn; varying highp float vZ; varying highp vec2 vB; varying float vV, vY, vI; uniform sampler2D tFein, tNah;
       ${SKY_GLSL} ${GEMEINSAM} ${SEC_GLSL}
       void lies(int k, float s, out vec4 D, out vec4 N){
         vec2 o = ort(k, s, vZ); vec3 q = zeit(k, o.x), a = vec3(vV, o.y, tw(k, q.x)); D = texture(tD, a); N = texture(tN, a);
         if (q.z > 0.){ a.z = tw(k, q.y); D = mix(D, texture(tD, a), q.z); N = mix(N, texture(tN, a), q.z); }
       }
-      void main(){
-        float s, m; ivec2 ty; sec(vP.z, s, ty, m); if (s < -2.) discard; vec4 D, N; lies(ty.x, s, D, N);
-        if (m > .001 && ty.x != ty.y){ vec4 D2, N2; lies(ty.y, s, D2, N2); D = mix(D, D2, m); N = mix(N, N2, m); }
-        vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
+      // So sieht das Weißwasser von weitem aus. a = 0: hier ist keines
+      vec4 fern(vec3 V, float dist, float s, vec4 D, vec4 N, vec3 n0, vec3 ng){
         // Knubbel aus drei Richtungen aufgetragen, damit sich nichts in die Länge zieht. Sie wandern langsam nach hinten
-        vec3 n0 = normalize(N.rgb * 2. - 1.), ng = cross(dFdx(vP), dFdy(vP)), g = abs(ng / max(length(ng), 1e-9)) + abs(n0) * .35; g *= g; g *= g; g /= g.x + g.y + g.z;     // nach der wirklichen Neigung der Fläche
+        vec3 g = abs(ng / max(length(ng), 1e-9)) + abs(n0) * .35; g *= g; g *= g; g /= g.x + g.y + g.z;     // nach der wirklichen Neigung der Fläche
         vec3 M = vec3(vP.x + uT * 1.5, vP.y + uT * .5, vZ), G = vec3(0.); float hoehe = 0., luecke = 0.;
         for (int i = 0; i < 2; i++){
           float k = i == 0 ? .36 : 1.03, w = i == 0 ? .62 : .38; vec3 q = M * k + float(i) * .37;
@@ -131,16 +169,47 @@ export function createWhitewater(d, wave, shared, tS) {
         vec3 n = normalize(n0 + (G - n0 * dot(G, n0)) * 1.7 / (1. + dist * .02)); float lace = 1.15 - luecke * 1.1;
         float deck = N.a * (1. - smoothstep(26., 44., s)) * smoothstep(-.12, .12, dot(n0, -V) + (hoehe - .45) * .6) * mix(.42, 1., smoothstep(.10, .50, vY));     // Rand und flacher Schaum fransig
         deck *= smoothstep(-.12, .10, vI);
-        if (deck < .06 || deck * 1.5 + lace * .8 < .86) discard;
+        if (deck < .06 || deck * 1.5 + lace * .8 < .86) return vec4(0.);
         float ao = D.a * D.a * mix(.35, 1.1, smoothstep(.15, .75, hoehe)), sonne = D.b, hell = smoothstep(.10, .50, D.g + (hoehe - .5) * .5);
         float dif = clamp(dot(n, uSun) * .72 + .28, 0., 1.), durch = pow(max(dot(V, uSun), 0.), 4.);
         // Schaum streut das Licht in sich weiter, auch in Höhlen wird er nie richtig dunkel
         vec3 weiss = vec3(.31,.42,.53) * (.60 + .40 * n.y) * mix(.56, 1.2, ao) + SUNCOL * sonne * (dif * 1.1 + durch * .5) * mix(.6, 1., ao);
         float F = .03 + .75 * pow(1. - max(dot(n, -V), 0.), 5.);
         vec3 R = reflect(V, n); R.y = abs(R.y) + .02; vec3 nass = mix(vec3(.012,.125,.135) * (.5 + .8 * ao) + SUNCOL * vec3(.10,.42,.34) * sonne * .5, skyBase(normalize(R)), F);
-        vec3 col = mix(nass, weiss, hell);
-        col = mix(col, haze(V), 1. - exp(-dist * .0013));
-        gl_FragColor = vec4(col, 1.);
+        return vec4(mix(nass, weiss, hell), 1.);
+      }
+      // Aus der Nähe: nasser Schaum, der zerreißt und mitgezogen wird. Die Farbe kommt aus seiner Dicke (Wasser, milchig, weiß), kaum aus Schatten
+      vec4 nahe(vec3 V, float dist, float s, vec4 D, vec4 N, vec3 n0, vec2 dx, vec2 dy){
+        vec2 B = vB - vec2(uT * 1.5, 0.), ruhe = textureLod(tFoam, B / 8.7 + uT * .04, 3.).ab - vec2(.49, .48); float gross = textureLod(tFoam, B / 4.1 - uT * .05, 2.).a - .49;
+        vec2 v = ruhe * vec2(6., 5.) - vec2(1.1 * (1. - abs(n0.y)), 0.);                          // Strömung in m/s: Wirbel, und an der steilen Vorderseite rutscht alles herunter
+        // Zwei Muster im Wechsel: Jedes wird eine Zeit lang mitgezogen und ist unsichtbar, wenn es neu ansetzt
+        float ph = uT / 1.1 + .25 * sin(vZ * .7) + .2 * sin(vB.x * .9), p0 = fract(ph), p1 = fract(ph + .5), w1 = abs(2. * p0 - 1.), w0 = 1. - w1, voll = 1. / sqrt(w0 * w0 + w1 * w1); vec2 b0 = B - v * (p0 - .5) * 1.1 + floor(ph) * vec2(.37, .61), b1 = B - v * (p1 - .5) * 1.1 + floor(ph + .5) * vec2(.37, .61) + .5;
+        vec2 K = vec2(.36, .55); vec4 a = textureGrad(tNah, b0 * K, dx * K, dy * K) * w0 + textureGrad(tNah, b1 * K, dx * K, dy * K) * w1; a = (a - .5) * voll + .5;
+        float fein = 1. - smoothstep(2.5, 6., dist); vec4 f = vec4(.5, .5, .3, .5);
+        if (fein > 0.){ K = vec2(1.5, 1.9); vec4 e = textureGrad(tNah, b0.yx * K + .3, dx.yx * K, dy.yx * K) * w0 + textureGrad(tNah, b1.yx * K + .3, dx.yx * K, dy.yx * K) * w1; f = mix(f, vec4((e.gr - .5) * voll + .5, e.b, (e.a - .5) * voll + .5), fein); }
+        float netz = clamp((a.a * .68 + f.a * .32 - .5) * 1.25 + .5, 0., 1.), blase = max(a.b * .8, f.b), hoch = smoothstep(.05, .9, vY);
+        float dicht = smoothstep(.06, .5, D.g), menge = mix(.50, .95, hoch) * mix(.62, 1., dicht) + gross * 1.5, dick = netz - 1. + menge;
+        float milch = smoothstep(-.42, .12, dick + .35 * hoch * dicht), weissheit = smoothstep(-.10, .34, dick + (blase - .35) * .45);
+        vec3 Tz = normalize(vec3(0., 0., 1.) - n0 * n0.z + 1e-5), Ta = cross(Tz, n0); vec2 S = (a.rg - .5) * .9 + (f.rg - .5) * 1.1; vec3 n = normalize(n0 + (Ta * S.x + Tz * S.y) * .8);
+        float sonne = D.b, ao = mix(.62, 1.1, D.a) * mix(.86, 1.06, netz), dif = clamp(dot(n, uSun) * .5 + .5, 0., 1.), durch = pow(max(dot(V, uSun), 0.), 3.);
+        vec3 licht = vec3(.36,.47,.55) * (.76 + .26 * n.y) * ao + SUNCOL * sonne * (dif * 1.05 + durch * .7);
+        float F = .03 + .75 * pow(1. - max(dot(n, -V), 0.), 5.); vec3 R = reflect(V, n); R.y = abs(R.y) + .02;
+        vec3 wasser = mix(vec3(.012,.125,.135) * (.6 + .7 * ao) + SUNCOL * vec3(.10,.42,.34) * sonne * .5, skyBase(normalize(R)), F);
+        vec3 col = mix(mix(wasser, licht * vec3(.52,.84,.82), milch * .75), licht * mix(.80, 1.10, smoothstep(.0, .75, blase)), weissheit);
+        col += SUNCOL * pow(max(dot(n, normalize(uSun - V)), 0.), 90.) * sonne * 1.2;               // nass: kleine Glanzlichter auf den Blasen
+        float rand = N.a * (1. - smoothstep(26., 44., s)) * mix(.62, 1., hoch), al = smoothstep(.28, .62, rand + (netz - .5) * .6) * smoothstep(-.02, .34, dot(n0, -V) + (netz - .5) * .4) * smoothstep(-.12, .10, vI) * mix(milch, 1., smoothstep(.15, .7, vY));
+        return vec4(col, al);
+      }
+      void main(){
+        float s, m; ivec2 ty; sec(vP.z, s, ty, m); if (s < -2.) discard; vec4 D, N; lies(ty.x, s, D, N);
+        if (m > .001 && ty.x != ty.y){ vec4 D2, N2; lies(ty.y, s, D2, N2); D = mix(D, D2, m); N = mix(N, N2, m); }
+        vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
+        vec3 n0 = normalize(N.rgb * 2. - 1.), ng = cross(dFdx(vP), dFdy(vP)); vec2 dx = dFdx(vB), dy = dFdy(vB);
+        float nah = naehe(dist); vec4 c = vec4(0.); if (nah < 1.) c = fern(V, dist, s, D, N, n0, ng);
+        if (nah > 0.){ vec4 e = nahe(V, dist, s, D, N, normalize(mix(n0, vNn, .65)), dx, dy); c = vec4(c.a > 0. ? mix(c.rgb, e.rgb, nah) : e.rgb, mix(c.a, e.a, nah)); }
+        if (c.a < .02) discard;
+        vec3 col = mix(c.rgb, haze(V), 1. - exp(-dist * .0013));
+        gl_FragColor = vec4(col, c.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
