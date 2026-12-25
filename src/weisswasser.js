@@ -52,13 +52,13 @@ function blasen(n = 512) {
     const x = r() * n, y = r() * n; if (haufen(x, y) < 0.18 + 0.5 * r()) continue; const R = a + (b - a) * r() * r(), H = 0.35 + 0.65 * Math.min(1, R / 9), e = Math.ceil(R);
     for (let j = -e; j <= e; j++) for (let i = -e; i <= e; i++) { const X = Math.floor(x) + i, Y = Math.floor(y) + j, m = ((X + 0.5 - x) ** 2 + (Y + 0.5 - y) ** 2) / (R * R); if (m < 1) { const o = w(Y) * n + w(X), v = H * Math.sqrt(1 - m); if (v > h[o]) h[o] = v; } } }
   // Netz: Fäden zwischen den Löchern, grob bis fein
-  const bx = netz(5), by = netz(5), cx = netz(21), cy = netz(21), Z = [5, 13, 29].map((c) => [c, Float32Array.from({ length: c * c * 2 }, r)]), L = new Float32Array(n * n);
+  const bx = netz(5), by = netz(5), cx = netz(21), cy = netz(21), Z = [6, 15, 37].map((c) => [c, Float32Array.from({ length: c * c * 2 }, r)]), L = new Float32Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const U = x / n + (bx(x, y) - 0.5) * 0.16 + (cx(x, y) - 0.5) * 0.035 + 1, V = y / n + (by(x, y) - 0.5) * 0.16 + (cy(x, y) - 0.5) * 0.035 + 1; let s = 0;
+    const U = x / n + (bx(x, y) - 0.5) * 0.09 + (cx(x, y) - 0.5) * 0.03 + 1, V = y / n + (by(x, y) - 0.5) * 0.09 + (cy(x, y) - 0.5) * 0.03 + 1; let s = 0;
     for (const [k, [c, p]] of Z.entries()) { const u = U * c, v = V * c, gx = Math.floor(u), gy = Math.floor(v); let a = 9, b = 9;
       for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const o = (((gy + j) % c) * c + ((gx + i) % c)) * 2, e = (gx + i + p[o] - u) ** 2 + (gy + j + p[o + 1] - v) ** 2; if (e < a) { b = a; a = e; } else if (e < b) b = e; }
-      s += [0.52, 0.32, 0.2][k] * Math.max(0, 1 - (Math.sqrt(b) - Math.sqrt(a)) / 0.62); }
-    L[y * n + x] = s + 0.1 * h[y * n + x];
+      s += [0.46, 0.34, 0.26][k] * Math.max(0, 1 - (Math.sqrt(b) - Math.sqrt(a)) / 0.7); }
+    L[y * n + x] = s + 0.22 * h[y * n + x];
   }
   const zahl = new Uint32Array(1025), stelle = (v) => Math.min(1023, Math.floor(v * 900)); for (const v of L) zahl[stelle(v) + 1]++; for (let i = 0; i < 1024; i++) zahl[i + 1] += zahl[i];      // gleichmäßig verteilen
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = y * n + x, g = (i, j) => h[w(y + j) * n + w(x + i)];
@@ -110,8 +110,9 @@ export function createWhitewater(d, wave, shared, tS) {
     uniforms, side: THREE.FrontSide, alphaToCoverage: true,      // weiche Ränder aus der Nähe. Fern ist die Deckung immer 1
     vertexShader: /* glsl */`
       ${GEMEINSAM}
+      #define DV ${(1 / d.nv).toFixed(6)}
       uniform float uStart; uniform vec3 uLippe[ARTEN]; uniform vec2 uZu[ARTEN]; uniform sampler2D tFoam;
-      varying vec3 vP, vNn; varying highp float vZ; varying highp vec2 vB; varying float vV, vY, vI; float nv = 0., bogen;
+      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI; float nv = 0.;
       ${WAVE_GLSL}
       // Punkt der Hülle für Typ k: x, y und die Höhe ohne Vergrößerung
       vec3 huelle(int k, float v, float s, float za){
@@ -123,33 +124,32 @@ export function createWhitewater(d, wave, shared, tS) {
         vec2 b = vec2(uT * 1.5 - c.w, za); float b1 = textureLod(tFoam, b / 6.1, 1.).a, b2 = textureLod(tFoam, b.yx / 2.7 + .3, 1.).a;
         float knub = abs(b1 - .5) * -1.3 + .16 + (b2 - .5) * .42;
         if (nv > 0.){      // nah: runde Ballen mit Furchen dazwischen statt spitzer Grate, und nichts, was feiner ist als das Netz
-          float e = .16 / (uKreis[k].w * T.z), w = tw(k, q.x), dn = d * .4 + .3 * (texture(tD, vec3(v, o.y + e, w)).r + texture(tD, vec3(v, o.y - e, w)).r);
+          float e = .22 / (uKreis[k].w * T.z), w = tw(k, q.x), dn = d * .34 + .33 * (texture(tD, vec3(v, o.y + e, w)).r + texture(tD, vec3(v, o.y - e, w)).r);
           float n1 = textureLod(tFoam, b / 6.1, 4.).a - .49, n2 = textureLod(tFoam, b.yx / 2.7 + .3, 4.5).a - .49;
           D = mix(D, dn * uD.x - uD.y + .04, nv); knub = mix(knub, sqrt(n1 * n1 + .0012) * 1.9 - .16 + n2 * .9, nv);
         }
-        D += knub * smoothstep(.1, .8, o.x) * smoothstep(0., .08, v) * smoothstep(1., .9, v); bogen = c.w * T.z;
+        D += knub * smoothstep(.1, .8, o.x) * smoothstep(0., .08, v) * smoothstep(1., .9, v);
         vec2 p = c.xy + vec2(cos(c.z), sin(c.z)) * D; return vec3(T.x + (p.x - T.y) * T.z, p.y * T.z, p.y);
       }
       // Dasselbe an der Stelle z des Netzes, zwischen zwei Sektionen überblendet
       vec3 stelle(float v, float z){ float s, m; ivec2 ty; sec(z, s, ty, m); vec3 h = huelle(ty.x, v, s, z + uOz); return m > .001 && ty.x != ty.y ? mix(h, huelle(ty.y, v, s, z + uOz), m) : h; }
       void main(){
         float z = uStart + position.z * ${DZ.toFixed(3)}, s; ivec2 ty; float m; sec(z, s, ty, m); float za = z + uOz;
-        vec3 h = huelle(ty.x, position.x, s, za); nv = naehe(distance(vec3(h.xy, z), cameraPosition)); if (nv > 0.) h = huelle(ty.x, position.x, s, za); float weg = bogen; if (m > .001 && ty.x != ty.y) h = mix(h, huelle(ty.y, position.x, s, za), m);       // zwischen zwei Sektionen überblenden
+        vec3 h = huelle(ty.x, position.x, s, za); nv = naehe(distance(vec3(h.xy, z), cameraPosition)); if (nv > 0.) h = huelle(ty.x, position.x, s, za); if (m > .001 && ty.x != ty.y) h = mix(h, huelle(ty.y, position.x, s, za), m);       // zwischen zwei Sektionen überblenden
         vec3 p = vec3(h.x, h.y * mix(1., .72, smoothstep(12., 40., s)), z);
         // Solange die Tube offen ist, bleibt sie frei: alles hinter dem Vorhang der Lippe fällt weg
         vec3 L = mix(uLippe[ty.x], uLippe[ty.y], m); vec2 Z = mix(uZu[ty.x], uZu[ty.y], m);
         float innen = max(p.x - L.x - L.y * sqrt(max(0., L.z - p.y) * .2039), (p.y - L.z) * 3.); vI = mix(innen, 1., smoothstep(Z.x, Z.y, s));
-        vP = p; vV = position.x; vY = h.z; vZ = za; vB = vec2(weg, za + p.x * .7);      // Platz im Muster des nahen Schaums: entlang der Linie und am Riff entlang. Mit x dabei zieht es sich auch an den Flanken nicht in die Länge
-        vNn = vec3(0.);
+        vP = p; vV = position.x; vY = h.z; vZ = za; vNn = vec3(0.);
         if (nv > 0.){
-          vec3 a = stelle(position.x + ${(1 / d.nv).toFixed(6)}, z) - stelle(position.x - ${(1 / d.nv).toFixed(6)}, z), b = stelle(position.x, z + .16) - stelle(position.x, z - .16); vNn = normalize(cross(vec3(a.xy, 0.), vec3(b.xy, .32)) + 1e-6);
+          vec3 a = stelle(position.x + DV, z) - stelle(position.x - DV, z), b = stelle(position.x, z + .16) - stelle(position.x, z - .16); vNn = normalize(cross(vec3(a.xy, 0.), vec3(b.xy, .32)) + 1e-6);
           // Der flache Schaum schwappt mit dem Wasser, auf dem er liegt
           vec2 X = vec2(p.x + uXt, za); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (.03 + chop(X) + (uWb.x > 0. ? windhoehe(X) * uWb.x * .5 : 0.));
         }
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vP, vNn; varying highp float vZ; varying highp vec2 vB; varying float vV, vY, vI; uniform sampler2D tFein, tNah;
+      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI; uniform sampler2D tFein, tNah;
       ${SKY_GLSL} ${GEMEINSAM} ${SEC_GLSL}
       void lies(int k, float s, out vec4 D, out vec4 N){
         vec2 o = ort(k, s, vZ); vec3 q = zeit(k, o.x), a = vec3(vV, o.y, tw(k, q.x)); D = texture(tD, a); N = texture(tN, a);
@@ -179,23 +179,32 @@ export function createWhitewater(d, wave, shared, tS) {
         return vec4(mix(nass, weiss, hell), 1.);
       }
       // Aus der Nähe: nasser Schaum, der zerreißt und mitgezogen wird. Die Farbe kommt aus seiner Dicke (Wasser, milchig, weiß), kaum aus Schatten
-      vec4 nahe(vec3 V, float dist, float s, vec4 D, vec4 N, vec3 n0, vec2 dx, vec2 dy){
-        vec2 B = vB - vec2(uT * 1.5, 0.), ruhe = textureLod(tFoam, B / 8.7 + uT * .04, 3.).ab - vec2(.49, .48); float gross = textureLod(tFoam, B / 4.1 - uT * .05, 2.).a - .49;
-        vec2 v = ruhe * vec2(6., 5.) - vec2(1.1 * (1. - abs(n0.y)), 0.);                          // Strömung in m/s: Wirbel, und an der steilen Vorderseite rutscht alles herunter
+      // Eine der drei Richtungen: b = Platz im Muster, U und V = wohin seine Achsen im Raum zeigen. G sammelt die Steigung der Blasen
+      void muster(float w, vec2 b, vec2 o0, vec2 o1, float w0, float w1, float fein, vec2 dx, vec2 dy, vec3 U, vec3 V, inout vec2 netz, inout vec2 blase, inout vec3 G){
+        vec4 a = textureGrad(tNah, (b + o0) * .58, dx * .58, dy * .58) * w0 + textureGrad(tNah, (b + o1) * .58, dx * .58, dy * .58) * w1; netz.x += w * a.a; blase.x += w * a.b; a.rg -= .5; G += w * .9 * (U * a.r + V * a.g); if (fein <= 0.) return;
+        a = textureGrad(tNah, (b + o0).yx * 1.9 + .3, dx.yx * 1.9, dy.yx * 1.9) * w0 + textureGrad(tNah, (b + o1).yx * 1.9 + .3, dx.yx * 1.9, dy.yx * 1.9) * w1; netz.y += w * a.a; blase.y += w * a.b; a.rg -= .5; G += w * fein * 1.1 * (V * a.r + U * a.g);
+      }
+      vec4 nahe(vec3 V, float dist, float s, vec4 D, vec4 N, vec3 n0, vec3 dPx, vec3 dPy){
+        vec2 B = vec2(vP.y - vP.x - uT * 1.2, vZ), ruhe = textureLod(tFoam, B / 15. + uT * .025, 5.).ab - vec2(.49, .48);      // Wirbel ab etwa 1 m, kleinere würden den Schaum zu Fell auskämmen
+        float gross = textureLod(tFoam, B / 4.1 - uT * .05, 2.).a - .49; vec2 v = ruhe * vec2(7., 6.);                            // Strömung in m/s
         // Zwei Muster im Wechsel: Jedes wird eine Zeit lang mitgezogen und ist unsichtbar, wenn es neu ansetzt
-        float ph = uT / 1.1 + .25 * sin(vZ * .7) + .2 * sin(vB.x * .9), p0 = fract(ph), p1 = fract(ph + .5), w1 = abs(2. * p0 - 1.), w0 = 1. - w1, voll = 1. / sqrt(w0 * w0 + w1 * w1); vec2 b0 = B - v * (p0 - .5) * 1.1 + floor(ph) * vec2(.37, .61), b1 = B - v * (p1 - .5) * 1.1 + floor(ph + .5) * vec2(.37, .61) + .5;
-        vec2 K = vec2(.36, .55); vec4 a = textureGrad(tNah, b0 * K, dx * K, dy * K) * w0 + textureGrad(tNah, b1 * K, dx * K, dy * K) * w1; a = (a - .5) * voll + .5;
-        float fein = 1. - smoothstep(2.5, 6., dist); vec4 f = vec4(.5, .5, .3, .5);
-        if (fein > 0.){ K = vec2(1.5, 1.9); vec4 e = textureGrad(tNah, b0.yx * K + .3, dx.yx * K, dy.yx * K) * w0 + textureGrad(tNah, b1.yx * K + .3, dx.yx * K, dy.yx * K) * w1; f = mix(f, vec4((e.gr - .5) * voll + .5, e.b, (e.a - .5) * voll + .5), fein); }
-        float netz = clamp((a.a * .68 + f.a * .32 - .5) * 1.25 + .5, 0., 1.), blase = max(a.b * .8, f.b), hoch = smoothstep(.05, .9, vY);
+        float ph = uT / 1.1 + .25 * sin(vZ * .7) + .2 * sin(vP.x * .9), p0 = fract(ph), p1 = fract(ph + .5), w1 = abs(2. * p0 - 1.), w0 = 1. - w1, voll = 1. / sqrt(w0 * w0 + w1 * w1); vec2 o0 = floor(ph) * vec2(.37, .61) - v * (p0 - .5) * 1.1, o1 = floor(ph + .5) * vec2(.37, .61) + .5 - v * (p1 - .5) * 1.1;
+        // Aus drei Richtungen, meistens zählt nur eine: Vorderseite (der Schaum fällt herunter), flach (er zieht nach hinten), Flanken
+        vec3 g = abs(vNn); g *= g * g; g *= g; g = max(g / (g.x + g.y + g.z) - .05, 0.); g /= g.x + g.y + g.z + 1e-6;
+        float fein = 1. - smoothstep(2.5, 6., dist); vec2 nz = vec2(0.), bl = nz; vec3 G = vec3(0.);
+        if (g.x > 0.) muster(g.x, vec2(vP.y + uT * .9, vZ), o0, o1, w0, w1, fein, vec2(dPx.y, dPx.z), vec2(dPy.y, dPy.z), vec3(0., 1., 0.), vec3(0., 0., 1.), nz, bl, G);
+        if (g.y > 0.) muster(g.y, vec2(-vP.x - uT * 1.5, vZ), o0, o1, w0, w1, fein, vec2(-dPx.x, dPx.z), vec2(-dPy.x, dPy.z), vec3(-1., 0., 0.), vec3(0., 0., 1.), nz, bl, G);
+        if (g.z > 0.) muster(g.z, vec2(vP.y + uT * .9, vP.x + uT * .4), o0, o1, w0, w1, fein, vec2(dPx.y, dPx.x), vec2(dPy.y, dPy.x), vec3(0., 1., 0.), vec3(1., 0., 0.), nz, bl, G);
+        nz = (nz - .5) * voll + .5; nz.y = mix(.5, nz.y, fein); bl.y = mix(.3, bl.y, fein);
+        float netz = clamp((nz.x * .68 + nz.y * .32 - .5) * 1.25 + .5, 0., 1.), blase = max(bl.x * .8, bl.y), hoch = smoothstep(.05, .9, vY);
         float dicht = smoothstep(.06, .5, D.g), menge = mix(.50, .95, hoch) * mix(.62, 1., dicht) + gross * 1.5, dick = netz - 1. + menge;
         float milch = smoothstep(-.42, .12, dick + .35 * hoch * dicht), weissheit = smoothstep(-.10, .34, dick + (blase - .35) * .45);
-        vec3 Tz = normalize(vec3(0., 0., 1.) - n0 * n0.z + 1e-5), Ta = cross(Tz, n0); vec2 S = (a.rg - .5) * .9 + (f.rg - .5) * 1.1; vec3 n = normalize(n0 + (Ta * S.x + Tz * S.y) * .8);
-        float sonne = D.b, ao = mix(.62, 1.1, D.a) * mix(.86, 1.06, netz), dif = clamp(dot(n, uSun) * .5 + .5, 0., 1.), durch = pow(max(dot(V, uSun), 0.), 3.);
-        vec3 licht = vec3(.36,.47,.55) * (.76 + .26 * n.y) * ao + SUNCOL * sonne * (dif * 1.05 + durch * .7);
-        float F = .03 + .75 * pow(1. - max(dot(n, -V), 0.), 5.); vec3 R = reflect(V, n); R.y = abs(R.y) + .02;
+        vec3 n = normalize(n0 + (G - n0 * dot(G, n0)) * .8);
+        float sonne = D.b, dick2 = hoch * dicht, ao = mix(.56, 1.12, D.a) * mix(.84, 1.06, netz) * (1. + gross * 1.2), dif = clamp(dot(n, uSun) * .5 + .5, 0., 1.), durch = pow(max(dot(V, uSun), 0.), 3.);
+        vec3 licht = vec3(.36,.47,.55) * (.70 + .36 * n.y) * ao + SUNCOL * sonne * (dif * 1.05 + durch * .7);
+        float F = .03 + .25 * pow(1. - max(dot(n, -V), 0.), 5.); vec3 R = reflect(V, n); R.y = abs(R.y) + .02;
         vec3 wasser = mix(vec3(.012,.125,.135) * (.6 + .7 * ao) + SUNCOL * vec3(.10,.42,.34) * sonne * .5, skyBase(normalize(R)), F);
-        vec3 col = mix(mix(wasser, licht * vec3(.52,.84,.82), milch * .75), licht * mix(.80, 1.10, smoothstep(.0, .75, blase)), weissheit);
+        vec3 col = mix(mix(wasser, licht * mix(vec3(.50,.83,.81), vec3(.72,.93,.94), dick2), mix(milch * .75, 1., dick2 * .8)), licht * mix(.80, 1.10, smoothstep(.0, .75, blase)), weissheit);
         col += SUNCOL * pow(max(dot(n, normalize(uSun - V)), 0.), 90.) * sonne * 1.2;               // nass: kleine Glanzlichter auf den Blasen
         float rand = N.a * (1. - smoothstep(26., 44., s)) * mix(.62, 1., hoch), al = smoothstep(.28, .62, rand + (netz - .5) * .6) * smoothstep(-.02, .34, dot(n0, -V) + (netz - .5) * .4) * smoothstep(-.12, .10, vI) * mix(milch, 1., smoothstep(.15, .7, vY));
         return vec4(col, al);
@@ -204,9 +213,9 @@ export function createWhitewater(d, wave, shared, tS) {
         float s, m; ivec2 ty; sec(vP.z, s, ty, m); if (s < -2.) discard; vec4 D, N; lies(ty.x, s, D, N);
         if (m > .001 && ty.x != ty.y){ vec4 D2, N2; lies(ty.y, s, D2, N2); D = mix(D, D2, m); N = mix(N, N2, m); }
         vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
-        vec3 n0 = normalize(N.rgb * 2. - 1.), ng = cross(dFdx(vP), dFdy(vP)); vec2 dx = dFdx(vB), dy = dFdy(vB);
+        vec3 n0 = normalize(N.rgb * 2. - 1.), dPx = dFdx(vP), dPy = dFdy(vP), ng = cross(dPx, dPy); 
         float nah = naehe(dist); vec4 c = vec4(0.); if (nah < 1.) c = fern(V, dist, s, D, N, n0, ng);
-        if (nah > 0.){ vec4 e = nahe(V, dist, s, D, N, normalize(mix(n0, vNn, .65)), dx, dy); c = vec4(c.a > 0. ? mix(c.rgb, e.rgb, nah) : e.rgb, mix(c.a, e.a, nah)); }
+        if (nah > 0.){ vec4 e = nahe(V, dist, s, D, N, normalize(mix(n0, vNn, .65)), dPx, dPy); c = vec4(c.a > 0. ? mix(c.rgb, e.rgb, nah) : e.rgb, mix(c.a, e.a, nah)); }
         if (c.a < .02) discard;
         vec3 col = mix(c.rgb, haze(V), 1. - exp(-dist * .0013));
         gl_FragColor = vec4(col, c.a);
