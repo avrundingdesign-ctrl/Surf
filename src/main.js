@@ -16,7 +16,7 @@ import { rippleTexture, foamTexture } from './textures.js';
 import { createSky, SUN } from './sky.js';
 import { createWater, createNachbarn } from './water.js';
 import { createBoard } from './board.js';
-import { BoardMenu, StufenMenu } from './boardmenu.js';
+import { BOARDS } from './boards.js'; import { BoardMenu, StufenMenu } from './boardmenu.js';
 import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
@@ -56,7 +56,8 @@ const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Su
 const shared = {
   uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uUnter: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
-  uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, ...windUniforms(wave.wind),
+  uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uBrett: { value: new THREE.Vector2(1, 1) },      // Länge und Breite des Bretts, gemessen am Shortboard
+  uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, ...windUniforms(wave.wind),
 };
 const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
@@ -117,7 +118,7 @@ function restart(m, seed = Math.floor(Math.random() * 1e6)) {
   m === 'paddeln' ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); linse.neu(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
   platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') zeigeRekord();
 }
-function stelleBrett(b) { board.set(b); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
+function stelleBrett(b) { board.set(b); shared.uBrett.value.set(b.length / BOARDS.shortboard.length, b.width / BOARDS.shortboard.width); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
 // Körper ein- und ausblenden: mit dem Knopf oder mit K, die Wahl bleibt gespeichert. Aus kostet er auch keine Rechenzeit
 function koerperAn(an) { figur.userData.zeigen(an); sun.shadow.intensity = an ? 1 : 0; renderer.shadowMap.autoUpdate = an; schalter('#koerper', t('Körper'), an); $('#koerper').hidden = false; lager.setItem('szurf.koerper', an ? 'an' : 'aus'); }
 if (figur) koerperAn(lager.getItem('szurf.koerper') !== 'aus');
