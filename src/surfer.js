@@ -301,12 +301,12 @@ export class Surfer {
   // Closeout: Das letzte Stück bricht auf ganzer Länge. Wer hoch geht und oben mit Druck herumzieht, während die Lippe fällt, kommt mit ihr
   // herunter. Das zählt als Manöver, und danach ist die Welle zu Ende. Wer rechtzeitig zum Strand dreht, fährt vorn heraus
   schluss(dt) {
-    const f = this.f, { L, Z } = this.wave, s = f.s / Z;
+    const f = this.f, { L, Z } = this.wave, s = f.s / Z, druck = this.steer > 0.2 ? Math.abs(this.side) : 0;      // nur wer selbst herumzieht
     if (this.nachT > 0) { if ((this.nachT -= dt) <= 0) this.fall('Letzter Turn auf dem Closeout', true); return; }
     if (!this.wave.machtZu(this.z)) { this.oben = null; return; }
-    if (this.hf > 0.6) { if (s > TUNE.schlag[0] && s < TUNE.schlag[1] && (this.oben || this.climb > 0.8)) this.oben = { druck: Math.max(this.oben?.druck ?? 0, Math.abs(this.side)), s, ab: 0 }; }
+    if (this.hf > 0.6) { if (s > TUNE.schlag[0] && s < TUNE.schlag[1] && (this.oben || this.climb > 0.8)) this.oben = { druck: Math.max(this.oben?.druck ?? 0, druck), s, ab: 0 }; }
     else if (this.oben) {
-      const o = this.oben; o.druck = Math.max(o.druck, Math.abs(this.side)); o.ab += dt;
+      const o = this.oben; o.druck = Math.max(o.druck, druck); o.ab += dt;
       if (o.druck >= TUNE.schlagDruck && this.climb < -0.5) { this.oben = null; this.nachT = this.grace = TUNE.nachSchlag * Z; this.event = { type: 'closeout', t: this.time, druck: o.druck, spaet: smooth(TUNE.schlag[0], -1, o.s) }; return; }
       if (o.ab > TUNE.schlagT) this.oben = null;
     }

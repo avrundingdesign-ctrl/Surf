@@ -55,7 +55,10 @@ export class Wertung {
   step(s) {
     const L = this.lauf; if (!L) return null; let neu = null; L.tempo += s.w; L.n++;
     const dazu = (art, e) => { neu = { ...e, art, t: s.time, wert: WERT[art](e) }; L.manoever.push(neu); };
-    if (s.event && s.event !== L.ereignis) { L.ereignis = s.event; dazu(s.event.type, { ...s.event, w: s.w }); }
+    if (s.event && s.event !== L.ereignis) {
+      L.ereignis = s.event; const v = L.manoever.at(-1); if (s.event.type === 'closeout' && v?.art === 'turn' && s.time - v.t < 0.5) L.manoever.pop();      // derselbe Turn, nur eben auf dem Closeout
+      dazu(s.event.type, { ...s.event, w: s.w });
+    }
     // Turn oben an der Wand: hoch, mit Druck herum, wieder runter
     if (s.air || s.dir < 0 || s.nachT > 0) L.oben = null;          // der letzte Turn auf dem Closeout zählt schon als solcher
     else if (s.hf > REGEL.oben) L.oben = Math.max(L.oben ?? 0, Math.abs(s.side));
