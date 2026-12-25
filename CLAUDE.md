@@ -42,7 +42,7 @@ Drumherum: `P` oder `Esc` Pause, `R` zurück ins Line-up, `V` auf der Welle von 
 
 ## Online (trin-clothing.de)
 
-- **Stand 25.12.2026: gebaut und lokal geprüft, noch nicht live.** Das Spiel gehört unter `/surf-it/play/` auf die TRIN-Seite, die Seite davor und die Bestenliste liegen im TRIN-Repo („Avrunding SIte“, `/surf-it` und `/api/surf-it/…`). Hochladen: `werkzeug/hochladen.sh`, ohne `live` zeigt es nur an. **Live geht nur etwas auf ausdrückliches Wort des Nutzers**
+- **Live seit 25.12.2026:** https://trin-clothing.de/surf-it. Das Spiel liegt auf dem Server in `/var/www/surf-it/` und kommt unter `/surf-it/play/` direkt von nginx (`/etc/nginx/snippets/surf-it.conf`), die Seite davor und die Bestenliste liegen im TRIN-Repo („Avrunding SIte“, `/surf-it` und `/api/surf-it/…`). Hochladen: `werkzeug/hochladen.sh`, ohne `live` zeigt es nur an. **Auch Updates gehen nur auf ausdrückliches Wort des Nutzers live**
 - `start.js` ist der Einstieg (Sprache, Handy-Hinweis, WebGL, Ladeanzeige) und holt erst dann `main.js`. `laden.js` lädt mit Fortschritt, `vollbild.js` Vollbild und Tastensperre
 - Texte: im Code steht Deutsch, `t('…')` übersetzt, Tabelle in `englisch.js`. Neuer Text heißt neuer Eintrag, `tests/sprache.mjs` findet fehlende. `?lang=de|en`
 - Bestenliste (`online.js`): eine Liste je Welle, Punkte nach oben offen (`punkteVon` in `wertung.js`). Der Server rechnet nach, **dieselbe Formel steht im TRIN-Repo in `src/lib/surf-game-score.ts`**. Wer sie oder die Fahrphysik ändert: `node werkzeug/beispiele.mjs schreiben`, Datei `tests/surf-it-beispiele.json` in beide Repos, Formel in beiden ändern, `FASSUNG` erhöhen. Gibt es den Server nicht, spielt es sich wie bisher
