@@ -143,13 +143,13 @@ export function createWhitewater(d, wave, shared, tS) {
         vP = p; vV = position.x; vY = h.z; vZ = za; vNn = vec3(0.);
         if (nv > 0.){
           vec3 a = stelle(position.x + DV, z) - stelle(position.x - DV, z), b = stelle(position.x, z + .16) - stelle(position.x, z - .16); vNn = normalize(cross(vec3(a.xy, 0.), vec3(b.xy, .32)) + 1e-6);
-          // Der flache Schaum schwappt mit dem Wasser, auf dem er liegt
-          vec2 X = vec2(p.x + uXt, za); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (.03 + chop(X) + (uWb.x > 0. ? windhoehe(X) * uWb.x * .5 : 0.));
+          // Der flache Schaum liegt als Teppich auf dem Wasser und schwappt mit ihm, statt zu knittern
+          vec2 X = vec2(p.x + uXt, za); float fl = nv * smoothstep(.75, .2, h.z); vNn = normalize(mix(vNn, vec3(0., 1., 0.), fl)); p.y = mix(p.y, p.y * .35 + .02 + .10 * smoothstep(.7, 2.2, distance(p.xz, uBoard.xz)), fl); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (chop(X) + (uWb.x > 0. ? windhoehe(X) * uWb.x * .5 : 0.));      // dick genug für das Brodeln darunter, am Brett dünn
         }
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI; uniform sampler2D tFein, tNah;
+      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI; uniform sampler2D tFein, tNah; uniform highp float uXt;
       ${SKY_GLSL} ${GEMEINSAM} ${SEC_GLSL}
       void lies(int k, float s, out vec4 D, out vec4 N){
         vec2 o = ort(k, s, vZ); vec3 q = zeit(k, o.x), a = vec3(vV, o.y, tw(k, q.x)); D = texture(tD, a); N = texture(tN, a);
@@ -185,20 +185,25 @@ export function createWhitewater(d, wave, shared, tS) {
         a = textureGrad(tNah, (b + o0).yx * 1.9 + .3, dx.yx * 1.9, dy.yx * 1.9) * w0 + textureGrad(tNah, (b + o1).yx * 1.9 + .3, dx.yx * 1.9, dy.yx * 1.9) * w1; netz.y += w * a.a; blase.y += w * a.b; a.rg -= .5; G += w * fein * 1.1 * (V * a.r + U * a.g);
       }
       vec4 nahe(vec3 V, float dist, float s, vec4 D, vec4 N, vec3 n0, vec3 dPx, vec3 dPy){
-        vec2 B = vec2(vP.y - vP.x - uT * 1.2, vZ), ruhe = textureLod(tFoam, B / 15. + uT * .025, 5.).ab - vec2(.49, .48);      // Wirbel ab etwa 1 m, kleinere würden den Schaum zu Fell auskämmen
-        float gross = textureLod(tFoam, B / 4.1 - uT * .05, 2.).a - .49; vec2 v = ruhe * vec2(7., 6.);                            // Strömung in m/s
+        float berg = 1. - (1. - smoothstep(.25, .6, vY)) * smoothstep(.45, .8, vNn.y), gross = 0.; vec2 ruhe = vec2(0.);      // 0: flacher Schaum auf dem Wasser, 1: Walze
+        // Wirbel ab etwa 1 m (kleinere würden den Schaum zu Fell auskämmen) und große Flecken: auf dem Wasser wandern sie mit ihm, in der Walze mit ihr
+        for (int i = 0; i < 2; i++){ float w = i == 0 ? 1. - berg : berg; if (w <= 0.) continue; vec2 B = i == 0 ? vec2(-vP.x - uXt, vZ) : vec2(vP.y - vP.x - uT * 1.2, vZ); ruhe += w * (textureLod(tFoam, B / 15. + uT * .025, 5.).ab - vec2(.49, .48)); gross += w * (textureLod(tFoam, B / 4.1 - uT * .05, 2.).a - .49); }
+        vec2 v = ruhe * vec2(7., 6.);                                                             // Strömung in m/s
         // Zwei Muster im Wechsel: Jedes wird eine Zeit lang mitgezogen und ist unsichtbar, wenn es neu ansetzt
         float ph = uT / 1.1 + .25 * sin(vZ * .7) + .2 * sin(vP.x * .9), p0 = fract(ph), p1 = fract(ph + .5), w1 = abs(2. * p0 - 1.), w0 = 1. - w1, voll = 1. / sqrt(w0 * w0 + w1 * w1); vec2 o0 = floor(ph) * vec2(.37, .61) - v * (p0 - .5) * 1.1, o1 = floor(ph + .5) * vec2(.37, .61) + .5 - v * (p1 - .5) * 1.1;
-        // Aus drei Richtungen, meistens zählt nur eine: Vorderseite (der Schaum fällt herunter), flach (er zieht nach hinten), Flanken
-        vec3 g = abs(vNn); g *= g * g; g *= g; g = max(g / (g.x + g.y + g.z) - .05, 0.); g /= g.x + g.y + g.z + 1e-6;
+        // Aus drei Richtungen, meistens zählt nur eine: Vorderseite (der Schaum fällt herunter), oben (er zieht nach hinten), Flanken.
+        // Der flache Schaum davor liegt auf dem Wasser und läuft mit ihm unter die Walze, sonst rutscht er sichtbar darüber
+        vec3 g = mix(vec3(0., 1., 0.), abs(vNn), berg); g *= g * g; g *= g; g = max(g / (g.x + g.y + g.z) - .05, 0.); g /= g.x + g.y + g.z + 1e-6;
         float fein = 1. - smoothstep(2.5, 6., dist); vec2 nz = vec2(0.), bl = nz; vec3 G = vec3(0.);
         if (g.x > 0.) muster(g.x, vec2(vP.y + uT * .9, vZ), o0, o1, w0, w1, fein, vec2(dPx.y, dPx.z), vec2(dPy.y, dPy.z), vec3(0., 1., 0.), vec3(0., 0., 1.), nz, bl, G);
-        if (g.y > 0.) muster(g.y, vec2(-vP.x - uT * 1.5, vZ), o0, o1, w0, w1, fein, vec2(-dPx.x, dPx.z), vec2(-dPy.x, dPy.z), vec3(-1., 0., 0.), vec3(0., 0., 1.), nz, bl, G);
+        float flach = g.y * (1. - berg), oben = g.y - flach; vec2 yx = vec2(-dPx.x, dPx.z), yy = vec2(-dPy.x, dPy.z); vec3 zu = vec3(-1., 0., 0.), lang = vec3(0., 0., 1.);
+        if (oben > 0.) muster(oben, vec2(-vP.x - uT * 1.5, vZ), o0, o1, w0, w1, fein, yx, yy, zu, lang, nz, bl, G);
+        if (flach > 0.) muster(flach, vec2(-vP.x - uXt, vZ), o0, o1, w0, w1, fein, yx, yy, zu, lang, nz, bl, G);
         if (g.z > 0.) muster(g.z, vec2(vP.y + uT * .9, vP.x + uT * .4), o0, o1, w0, w1, fein, vec2(dPx.y, dPx.x), vec2(dPy.y, dPy.x), vec3(0., 1., 0.), vec3(1., 0., 0.), nz, bl, G);
         nz = (nz - .5) * voll + .5; nz.y = mix(.5, nz.y, fein); bl.y = mix(.3, bl.y, fein);
         float netz = clamp((nz.x * .68 + nz.y * .32 - .5) * 1.25 + .5, 0., 1.), blase = max(bl.x * .8, bl.y), hoch = smoothstep(.05, .9, vY);
-        float dicht = smoothstep(.06, .5, D.g), menge = mix(.50, .95, hoch) * mix(.62, 1., dicht) + gross * 1.5, dick = netz - 1. + menge;
-        float milch = smoothstep(-.42, .12, dick + .35 * hoch * dicht), weissheit = smoothstep(-.10, .34, dick + (blase - .35) * .45);
+        float dicht = mix(.75, smoothstep(.06, .5, D.g), berg), menge = mix(.50, .95, hoch) * mix(.62, 1., dicht) + gross * 1.5, dick = netz - 1. + menge;
+        float milch = smoothstep(-.42, .12, dick + .35 * hoch * dicht), weissheit = max(smoothstep(-.10, .34, dick + (blase - .35) * .45), .8 - .8 * smoothstep(.15, .6, vY));      // flach: durch die Löcher sieht man das Wasser selbst
         vec3 n = normalize(n0 + (G - n0 * dot(G, n0)) * .8);
         float sonne = D.b, dick2 = hoch * dicht, ao = mix(.56, 1.12, D.a) * mix(.84, 1.06, netz) * (1. + gross * 1.2), dif = clamp(dot(n, uSun) * .5 + .5, 0., 1.), durch = pow(max(dot(V, uSun), 0.), 3.);
         vec3 licht = vec3(.36,.47,.55) * (.70 + .36 * n.y) * ao + SUNCOL * sonne * (dif * 1.05 + durch * .7);
