@@ -257,6 +257,11 @@ export function createWater(profile, shared, step = 2) {
         float thin = exp(-th * 1.1);                                                       // Licht von hinten durch die dünne Lippe
         vec3 fc = (vec3(.40,.50,.60) * (.72 + .28 * fn.y) + SUNCOL * 1.02 * max(dif, .55 * thin)) * ao * .84;
         fc = mix(fc, fc * vec3(.74,1.0,.97), (1. - vA.z) * smoothstep(.2, -.4, N.y));
+        #ifdef GROSS
+        // Aus der Ferne wäre das Weißwasser eine glatte weiße Decke: große Ballen und Schatten dazwischen, so groß wie an einer 15-m-Walze
+        float ball = texture2D(tFoam, m / 71. + .2).b * .42 + texture2D(tFoam, m / 27. + vec2(.0, uT * .010)).b * .34 + texture2D(tFoam, m / 11. - uT * .013).b * .24;
+        fc *= mix(vec3(1.), mix(vec3(.44,.52,.58), vec3(1.10), smoothstep(.36, .60, ball)), smoothstep(.45, .95, weiss) * smoothstep(8., 60., dist));
+        #endif
         col = mix(col, fc, foam * .94);
 
         // Von unten gesehen verliert sich die Oberfläche nach ein paar Metern im trüben Wasser

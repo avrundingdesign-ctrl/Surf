@@ -52,7 +52,7 @@ export class Jetski {
 
   // Wo die Hände das Seil halten: vor der Brust, zum Jetski hin. rig.js hat den Kopf schon gesetzt. Im Raum des Bildes (z minus oz)
   griffAn(rig, ski, oz) {
-    const zug = V(ski.p[0], ski.p[1] + 0.5, ski.p[2] - oz).sub(rig.kopf).normalize(), hoch = rig.body.clone(), achse = zug.clone().cross(hoch).normalize(); this.hand.copy(rig.kopf).addScaledVector(hoch, -0.34).addScaledVector(zug, 0.50); this.achse = achse;
+    const zug = V(ski.p[0], ski.p[1] + 0.5, ski.p[2] - oz).sub(rig.kopf).normalize(), hoch = rig.body.clone(), achse = zug.clone().cross(hoch).normalize(); this.hand.copy(rig.kopf).addScaledVector(hoch, -0.29).addScaledVector(zug, 0.53); this.achse = achse;
     return { p: this.hand, achse, zug };
   }
 

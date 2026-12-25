@@ -133,6 +133,8 @@ export class Schlepp {
   get blende() { return this.modus === 'szene' ? smooth(this.dauer - ZUG.ende, this.dauer - 0.05, this.t) : this.modus === 'ziehen' ? smooth(ZUG.ende, 0, this.t) : 0; }
   // Kamera der Szene: erst aus den eigenen Augen, dann von der Klippe, dann beim Abholen. null: eigene Augen
   get sicht() { return this.modus !== 'szene' ? null : this.geholt ? 'holen' : this.t > ZUG.augen[+!!this.sturz] ? 'tele' : null; }
+  // Richtung vom Surfer zum Jetski, für den Blick am Seil
+  get blick() { const a = this.surfer.p, b = this.ski.p; return { yaw: Math.atan2(b[0] - a[0], -(b[2] - a[2])) }; }
   get amSeil() { return this.modus === 'ziehen' || (this.modus === 'szene' && this.geholt); }
   // 0 bis 1: so viel Weißwasser hat man nach dem Sturz vor den Augen
   get gespuelt() { return this.modus === 'szene' && this.sturz && !this.sicht ? smooth(0, 0.14, this.t) * (0.90 + 0.07 * Math.sin(this.t * 9)) : 0; }

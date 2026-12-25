@@ -41,7 +41,7 @@ export class NazareSpiel {
   // Nach dem Rig, vor der Figur: Küste und Jetski stehen, die Hände bekommen den Griff
   stelle(dt, { lauf, rig, wer, oz, film, spray }) {
     this.zeit += dt; this.lage = stelleKueste(this.land, this.wave, wer.z, oz); this.lauf = lauf; const amSeil = !film && lauf.amSeil;
-    this.brandung(dt, spray); this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = lauf.modus === 'ziehen' && !film; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
+    this.brandung(dt, spray); this.walzen(dt, spray, lauf); this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = lauf.modus === 'ziehen' && !film ? lauf.blick : null; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
     this.ski.update(dt, lauf.ski, rig, amSeil, oz, this.zeit); if (dt > 0) this.ski.spritzen(dt, spray, lauf.ski);
   }
   // Brandung am Felsfuß: Wo der Fels das Wasser berührt, steigt mit jeder Welle eine Wolke auf. Die Stellen kommen aus dem Netz der Küste, Takt aus dem Swell, Höhe geschätzt
@@ -54,8 +54,16 @@ export class NazareSpiel {
     const T = this.wave.swell.periode, st = this.wave.time / T; if (!(dt > 0)) return;
     for (const [i, o] of this.felsfuss.entries()) {
       const ph = (((st - o[0] / (WAVE.c * T) + 0.13 * Math.sin(i * 2.4)) % 1) + 1) % 1 * T; if (ph > 1.5) continue; const kraft = 0.6 + 0.5 * Math.abs(Math.sin(i * 1.7 + Math.floor(st) * 2.1));
-      spray.rate('fels' + i, 70 * (1.5 - ph), dt, () => { const k = Math.random(), q = Math.random(), p = vonKarte(this.lage, [o[0] + (q - 0.5) * 12, o[1] + (Math.random() - 0.5) * 12], 0.5); spray.add(p[0], p[1], p[2], -WAVE.c - 2 - 3 * q, (6 + 17 * k) * kraft, (q - 0.5) * 7, 1.5 + 2.6 * q, 0.42, 1.6 + 1.9 * k, 1.6, -WAVE.c, 0, 0.62); });
+      spray.rate('fels' + i, 45 * (1.5 - ph), dt, () => { const k = Math.random(), q = Math.random(), p = vonKarte(this.lage, [o[0] + (q - 0.5) * 12, o[1] + (Math.random() - 0.5) * 12], 0.5); spray.add(p[0], p[1], p[2], -WAVE.c - 2 - 3 * q, (6 + 17 * k) * kraft, (q - 0.5) * 7, 1.5 + 2.6 * q, 0.42, 1.6 + 1.9 * k, 1.6, -WAVE.c, 0, 0.62); });
     }
+  }
+  // Die Wellen davor und dahinter haben nur einfaches Weißwasser ohne Relief. Aufgewirbeltes Wasser an ihrer Front macht daraus eine Walze
+  walzen(dt, spray, lauf) {
+    if (!(dt > 0)) return; const w = this.wave, { ml, mz } = w, H = w.swell.wand, R = Math.random;
+    for (const n of lauf.nachbarn()) if (Math.abs(n.x) < 1.2 * WAVE.c * w.swell.periode) spray.rate('walze' + (n.x > 0), 130, dt, () => {
+      const s = R() * R() * 46 * mz, z = w.zAt(s - (n.prog - w.prog)); if (z > w.anfang || z < w.ende - 60) return; const hoch = R() < 0.45 ? 1 : R(), alt = Math.exp(-s / (30 * mz));
+      spray.add(n.x + lerp(8, 3.6, hoch) * ml, H * (0.04 + 0.60 * hoch * alt), z, 1 + 3 * R(), (0.8 + (2 + 3.2 * hoch) * R() * alt) * mz, (R() - 0.5) * 3, 1.4 + 2.6 * R(), 0.85, 1.6 + 1.8 * R(), 1.2, 0, 0, 0.45);
+    });
   }
   klang(sound, lauf, yaw, an) {
     const k = lauf.ski, p = lauf.surfer.p, dx = k.p[0] - p[0], dz = k.p[2] - p[2], weit = Math.hypot(dx, k.p[1] - p[1], dz), w = Math.atan2(dx, -dz) - yaw; sound.motor(k.gas, an && !lauf.gespuelt && lauf.sicht !== 'tele' ? Math.exp(-Math.max(0, weit - 10) / 28) : 0, Math.sin(w) * 0.7);

@@ -64,7 +64,8 @@ export class Koerper {
     h.arm[1] = { w: 1, p: v(), o: v(-0.17 + 0.20 * l + 0.24 * (e.runter ?? 0), -0.27 - 0.07 * c + 0.16 * auf + at, -0.50 + 0.05 * c + 0.06 * (e.runter ?? 0)), f: v(-0.30 + 0.35 * l, -0.10 + 0.25 * auf, -1), m: v(-0.15, -1, 0.10), ell: v(0.25, -1, 0.35), faust: -0.05 };
     h.arm[0] = { w: 1, p: v(), o: v(lerp(-0.20 - 0.12 * l, -0.44, tb), lerp(-0.16 + 0.10 * Math.abs(l) + 0.20 * auf - 0.04 * c + r, -0.12, tb), lerp(0.45, 0.22, tb)), f: v(-0.75, -0.05 + 0.3 * auf, 0.60), m: v(0.05, -1, 0.15), ell: v(0.45, -1, 0.15), faust: 0.04 };
     // Am Seil (Nazaré): beide Hände am Griff vor der Brust, die Ellbogen nach unten
-    if (e.griff) for (const i of [0, 1]) { const s = i ? 1 : -1; h.arm[i] = { w: 0, p: e.griff.p.clone().addScaledVector(e.griff.achse, s * 0.085).addScaledVector(e.griff.zug, -0.085).add(v(0, 0.028, 0)), o: v(), f: e.griff.zug.clone(), m: v(0, -1, 0).addScaledVector(e.griff.zug, e.griff.zug.y), ell: v(s * 0.55, -1, 0.2), faust: 0.95 }; }
+    // Am Seil hält nur die vordere Hand, die hintere kommt nicht heran und bleibt in der Balance
+    if (e.griff) for (const i of [1]) { const s = i ? 1 : -1; h.arm[i] = { w: 0, p: e.griff.p.clone().addScaledVector(e.griff.achse, s * 0.075).addScaledVector(e.griff.zug, -0.085).add(v(0, 0.028, 0)), o: v(), f: e.griff.zug.clone(), m: v(0, -1, 0).addScaledVector(e.griff.zug, e.griff.zug.y), ell: v(s * 0.55, -1, 0.2), faust: 0.95 }; }
     return h;
   }
 
