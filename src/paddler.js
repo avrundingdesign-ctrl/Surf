@@ -35,7 +35,7 @@ export class Paddler {
 
   neu() {
     Object.assign(this, { zustand: 'liegen', status: 'paddeln', zug: 0, armT: [9, 9], armZ: 0, letzter: 0, seit: 9, halt: [0, 0], tief: 0, tauchT: 0, sperre: 0, sitz: 0, griff: 1, untenT: 0, gleitT: 0, gleitet: false, kopf: 0, wunsch: 0, fertig: false,
-      event: null, time: this.time ?? 0, air: false, side: 0, skid: 0, load: G, lean: 0, w: 0, roll: 0, imSchaum: false, getaucht: false, alt: {}, u: null, weich: 0, p: null, imKamm: false, nass: 0, spritzer: 0, treffer: 0 });
+      event: null, time: this.time ?? 0, air: false, side: 0, skid: 0, load: G, lean: 0, w: 0, roll: 0, imSchaum: false, getaucht: false, alt: {}, u: null, weich: 0, p: null, imKamm: false, nass: 0, spritzer: 0, treffer: 0, getragen: 0 });
   }
 
   // An eine Stelle am Riff legen. blick: 0 = zum Strand, PI = aufs Meer
@@ -46,6 +46,7 @@ export class Paddler {
   // Vom Stehen ins Wasser: hinten raus, im Kanal hingelegt oder gestürzt
   vonSurfer(s, sturz) {
     this.neu(); this.z = s.z; this.x = s.p[0]; this.u = s.u; this.v = [...s.v]; this.psi = Math.atan2(s.h[2], s.h[0]); this.muster = [this.x, this.z];
+    if (!sturz && this.wave.machtZu(s.z)) this.getragen = 3.5 * this.wave.Z;                 // vor dem Closeout raus: Er legt sich hin und lässt sich vom Schaum tragen
     this.flaeche(true); this.p = [...s.p]; if (sturz) this.reissen(2.0); this.weich = 0.6; this.lage();
   }
 
@@ -89,7 +90,7 @@ export class Paddler {
 
   // inp: a, d = Arme, sitz = S, tauch = Strg, auf = Leertaste
   step(dt, inp) {
-    this.time += dt; this.seit += dt; this.armT[0] += dt; this.armT[1] += dt; this.sperre = Math.max(0, this.sperre - dt); this.armZ = Math.max(0, this.armZ - dt);
+    this.time += dt; this.getragen = Math.max(0, this.getragen - dt); this.seit += dt; this.armT[0] += dt; this.armT[1] += dt; this.sperre = Math.max(0, this.sperre - dt); this.armZ = Math.max(0, this.armZ - dt);
     const kante = (k) => { const an = inp[k] && !this.alt[k]; this.alt[k] = !!inp[k]; return an; }, zug = [kante('a'), kante('d')], auf = kante('auf'), ab = kante('tauch');
     if (this.zustand === 'unten') this.wirbel(dt);
     else if (this.zustand === 'tauchen') this.tauchen(dt, inp);
@@ -158,6 +159,7 @@ export class Paddler {
   schaum(dt) {
     const f = this.f, s = f.s, L = this.wave.L, drin = this.x > -4 * L && this.x < 12 * L && this.wave.whiteAt(s, this.x, this.wave.P.uFace, f.mx) > 0.25;
     if (!drin) { if (this.imSchaum && this.x < 0) { this.imSchaum = false; if (this.getaucht) this.event = { type: this.rolle ? 'turtle' : 'duck', t: this.time }; } this.griff = Math.min(1, this.griff + dt / 3); return; }
+    if (this.getragen > 0) { this.imSchaum = true; this.getaucht = false; return this.schieben(dt, 0.55); }
     const halt = this.schutz * smooth(0.3, 0.8, this.tief);
     if (!this.imSchaum) { this.imSchaum = true; this.getaucht = halt > 0.5; }
     if (halt < 0.5) { this.melde(this.tauchT && this.zustand === 'tauchen' ? (this.weg ? 'Zu früh aufgetaucht' : 'Zu spät getaucht') : 'Vom Weißwasser mitgerissen', true); return this.reissen(1.6 + 1.6 * (1 - halt / 0.5)); }

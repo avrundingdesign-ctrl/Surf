@@ -28,6 +28,9 @@ export const TUNE = {
   oben: [4, 6.5],      // [Gefühl] ohne Fahrt hilft auch oben an der Kante niemand, m/s
   lahm: 5.5, lahmT: 0.35, hinten: 1.6,    // langsamer als das vor der Lippe: getroffen, m/s und s. So lange hinter dem Kamm: hinten herunter, s
   neben: 0.5, daneben: 1.5, // [m] so weit neben dem Board darf die Fläche liegen, ohne dass noch einmal gesucht wird, und so weit gleitet das Board beim Aufsetzen höchstens hin. Liegt das Wasser weiter weg, ist es ein Sturz
+  // Closeout [Gefühl]: s, in dem ein Turn oben als Schlag auf die fallende Lippe zählt, m, sein Mindestdruck, m/s², und so lange nach dem Kippen zählt der Druck noch, s. So lange kommt man danach mit der Lippe herunter, dann ist die Welle fertig, s
+  schlag: [-5, 0.8], schlagDruck: 8, schlagT: 0.4, nachSchlag: 1.3,
+  vorn: [4.6, 8.5], nase: 0.3,     // vorn raus: Fällt die Lippe, ist man so weit vor dem Kamm, m, und die Nase zeigt so weit zum Strand. Ab dem zweiten Wert ist man auch vorher schon draußen
   stand: 1.42, crouch: 0.84, // Augenhöhe über dem Board, m
 };
 
@@ -64,6 +67,7 @@ export class Surfer {
     this.tube = 0; this.tubeOut = 0; this.roof = Infinity; this.headHit = 0; this.inTube = false;
     this.airs = 0; this.tubeBest = 0; this.airBest = 0; this.event = null; this.hf = 0.6; this.climb = 0;
     this.skid = 0; this.skidT = 0; this.skidMax = 0; this.slides = 0; this.tap = 0; this.arm = 0; this.cock = 0; this.push = 0; this.over = 0; this.rest = null; this.ruhe = 0; this.schwer = 0; this.netto = 0; this.naeher = 0; this.haltT = 0; this.gebremst = 9; this.lahmT = 0; this.hintenT = 0;
+    this.oben = null; this.nachT = 0;
   }
 
   // Pop-up: übernimmt Ort, Tempo und Richtung vom liegenden Surfer. Er kommt aus der Hocke hoch
@@ -247,6 +251,7 @@ export class Surfer {
     this.p = [f.x, f.y, this.z];
     if (this.rest) { this.rest = this.rest.map((c) => c * Math.exp(-dt / 0.09)); this.p = add(this.p, this.rest); if (len(this.rest) < 0.01) this.rest = null; }
     this.barrel(dt);
+    if (W.zu) this.schluss(dt);
     this.check(dt);
   }
 
@@ -293,6 +298,21 @@ export class Surfer {
     this.popped = true; this.popQ = q; this.want = 0; this.late = 0;
   }
 
+  // Closeout: Das letzte Stück bricht auf ganzer Länge. Wer hoch geht und oben mit Druck herumzieht, während die Lippe fällt, kommt mit ihr
+  // herunter. Das zählt als Manöver, und danach ist die Welle zu Ende. Wer rechtzeitig zum Strand dreht, fährt vorn heraus
+  schluss(dt) {
+    const f = this.f, { L, Z } = this.wave, s = f.s / Z;
+    if (this.nachT > 0) { if ((this.nachT -= dt) <= 0) this.fall('Letzter Turn auf dem Closeout', true); return; }
+    if (!this.wave.machtZu(this.z)) { this.oben = null; return; }
+    if (this.hf > 0.6) { if (s > TUNE.schlag[0] && s < TUNE.schlag[1] && (this.oben || this.climb > 0.8)) this.oben = { druck: Math.max(this.oben?.druck ?? 0, Math.abs(this.side)), s, ab: 0 }; }
+    else if (this.oben) {
+      const o = this.oben; o.druck = Math.max(o.druck, Math.abs(this.side)); o.ab += dt;
+      if (o.druck >= TUNE.schlagDruck && this.climb < -0.5) { this.oben = null; this.nachT = this.grace = TUNE.nachSchlag * Z; this.event = { type: 'closeout', t: this.time, druck: o.druck, spaet: smooth(TUNE.schlag[0], -1, o.s) }; return; }
+      if (o.ab > TUNE.schlagT) this.oben = null;
+    }
+    if (this.h[0] > TUNE.nase && s < 3 && f.x > TUNE.vorn[s > -0.5 ? 0 : 1] * L) this.fall('Rechtzeitig vorn raus', true);
+  }
+
   // Unter der Lippe: Zeit zählen, Kopf einziehen
   barrel(dt) {
     const f = this.f, W = this.wave;
@@ -306,7 +326,7 @@ export class Surfer {
       this.tube = 0; this.inTube = false;
     }
     this.headHit = inside && f.y + this.leg * 0.92 + 0.12 > roof ? this.headHit + dt : Math.max(0, this.headHit - dt * 2);
-    if (this.headHit > 0.32) this.fall('Von der Lippe erwischt');
+    if (this.headHit > 0.32 && !this.nachT) this.fall('Von der Lippe erwischt');
   }
 
   fly(dt, input) {
@@ -376,6 +396,7 @@ export class Surfer {
       this.hintenT = !this.air && !this.grace && this.u > this.wave.P.uCrest + 10 && f.x < -1 && f.s < 0 ? this.hintenT + dt : 0;
     }
     if (this.stufe.bremse && this.stall > 0.5 && f.white > 0.45 && !this.grace && !this.air) this.foamT += dt * (2 / TUNE.schluck - 1);
+    if (this.nachT > 0) return;                                          // kommt gerade mit der Lippe herunter
     if (this.foamT > 2.0) this.fall('Vom Weißwasser geholt');
     else if (this.lahmT > TUNE.lahmT) this.fall('Zu langsam, die Lippe erwischt dich');
     else if (this.hintenT > TUNE.hinten) this.fall('Hinten von der Welle gefallen', true);
@@ -390,6 +411,7 @@ export class Surfer {
   fall(reason, sanft = false) {
     if (this.status !== 'ride') return;
     if (this.stufe.bremse && !sanft && !this.air && this.gebremst < 0.8 && this.f.s > 1) reason = 'Zu lange gebremst, die Tube hat dich verschluckt';
+    if (this.wave.machtZu(this.z) && this.f.s > -8 * this.wave.Z && !this.air) reason = !sanft ? 'Vom Closeout erwischt' : /^Hinten/.test(reason) ? 'Rechtzeitig hinten raus' : /^Zu weit vor/.test(reason) ? 'Durch den Schaum nach vorn raus' : reason;
     this.status = 'wipeout'; this.reason = reason; this.sanft = sanft;
   }
 

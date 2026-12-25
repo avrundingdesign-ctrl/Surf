@@ -23,15 +23,42 @@ export class Wave {
 
   // only: nur ein Typ (für Tests), seed: andere Reihenfolge, laenge: danach läuft die Welle im Kanal als Schulter aus (ohne Angabe endlos)
   // tempo: Faktor auf k je Typ, z. B. { steil: 0.8 } bricht schneller (stufen.js). WAVE.peel bleibt, daran hängen Lippenform, Weißwasser und Saint-Leu
-  reset({ only = null, seed = 1, laenge = 0, tempo = {} } = {}) {
+  // closeout: { laenge, anteil, k } so lang bricht das letzte Stück auf einmal, so viele der Wellen tun das (lineup.js), und so wenig läuft der Bruch dabei. Ohne Angabe endet jede im Kanal
+  reset({ only = null, seed = 1, laenge = 0, tempo = {}, closeout = null } = {}) {
+    this.bahnen = null; this.zu = false;
     const riese = this.L > 1 ? RIESIG_K : 1; laenge *= this.Z; tempo = Object.fromEntries(TYPES.map((T) => [T.id, (tempo[T.id] ?? 1) * riese]));
     this.tempo = tempo; this.only = only; this.laenge = laenge; this.ende = -Infinity; this.rand = rng(seed); this.time = 0; this.prog = 0; this.round = 0;
     this.sec = [{ type: only ? TYPE[only] : TYPE.steil, z: Z0 + 50, end: only ? -34 : -30, k: tempo[only ?? 'steil'] }];
     this.S = []; this.K = []; this.A = []; this.B = []; this.M = [];
     this.at = 0; this.extend(Math.min(-200, -laenge - 80));
     const i0 = Z0 / STEP, off = this.S[i0]; for (let i = 0; i < this.S.length; i++) this.S[i] -= off;
-    this.zBreak = 0;
+    this.zBreak = 0; this.baueCloseout(only ? null : closeout);
   }
+
+  // --- Closeout: dieselbe Welle, nur bricht ihr letztes Stück vor dem Kanal auf ganzer Länge fast gleichzeitig ---
+  // Alle Wellen eines Sets sind diese eine Wave. Darum liegen beide Fassungen fertig da, und jede Welle nimmt die eine oder die andere.
+  // Gilt auch für echte Spots: Gebraucht wird nur die fertige Tabelle und eine Sektion vom Typ „zu" (sonst die letzte)
+  baueCloseout(wahl) {
+    this.closeout = wahl; this.zuAb = -Infinity; if (!wahl || !Number.isFinite(this.ende)) return;
+    const { laenge = 45, k = 0.08 } = wahl, basis = { S: this.S, K: this.K, A: this.A, B: this.B, M: this.M, sec: this.sec }, ende = this.ende, rand = 12, art = this.typen.findIndex((T) => T.id === 'zu');
+    let ab = ende + laenge * this.Z; const drin = basis.sec.find((c) => c.z >= ab && c.end < ab), typ = art < 0 ? drin.type : art; if (drin.z - ab < rand) ab = drin.z; else if (ab - drin.end < rand && drin.end > ende) ab = drin.end;      // nie zwei Übergänge ineinander
+    const davor = basis.sec.filter((c) => c.z > ab), kanal = basis.sec.find((c) => c.z <= ende), sec = [...davor.slice(0, -1), { ...davor.at(-1), end: ab }, { type: typ, z: ab, end: ende, k, closeout: true }, kanal];
+    this.zuAb = ab; this.zuMass = { k, vor: davor.at(-1).type, typ, danach: kanal.type }; this.bahnen = [basis, { S: [], K: [], A: [], B: [], M: [], sec }]; this.schliesse();
+  }
+  // führt die Tabelle mit dem Closeout so weit fort, wie die andere reicht
+  schliesse() {
+    const [a, b] = this.bahnen, { k, vor, typ, danach } = this.zuMass, ab = this.zuAb, ende = this.ende;
+    for (let i = b.S.length; i < a.S.length; i++) {
+      const z = Z0 - i * STEP, rein = smooth(6, -6, z - ab), raus = smooth(6, -6, z - ende);
+      if (z > ab + 6 || z < ende - 6) { b.A.push(a.A[i]); b.B.push(a.B[i]); b.M.push(a.M[i]); } else if (z > ende + 6) { b.A.push(vor); b.B.push(typ); b.M.push(rein); } else { b.A.push(typ); b.B.push(danach); b.M.push(raus); }
+      b.K.push(lerp(a.K[i], k * (1 + 0.45 * Math.cos(z * 0.23) + 0.3 * Math.cos(z * 0.61 + 2)), rein * (1 - raus)));      // nie ganz glatt, aber immer nach vorn
+      b.S.push(z > ab + 6 ? a.S[i] : b.S[i - 1] - STEP * 0.5 * (b.K[i] + b.K[i - 1]));
+    }
+  }
+  // zu: macht diese Welle zu? Danach meinen S, sec und alles, was darauf rechnet, ihre Fassung
+  waehle(zu) { this.zu = !!zu && !!this.bahnen; if (this.bahnen) Object.assign(this, this.bahnen[+this.zu]); }
+  // Steht man vor oder in dem Stück, das auf einmal bricht?
+  machtZu(z) { return this.zu && z < this.zuAb + 3 && z > this.ende - 12; }
 
   step(dt) { this.time += dt; this.prog += WAVE.peel * dt; this.zBreak = this.zAt(0, this.zBreak); this.wind.step(dt, this.time); }
 
@@ -47,7 +74,8 @@ export class Wave {
     if (first === (r() < 0.8)) { put('hohl', 36); put('steil', 16); } else { put('zu', 17); put('weich', 17, 1.75); put('steil', 18); }
   }
 
-  extend(zTo) {
+  extend(zTo) { const zu = this.zu; this.waehle(false); this.weiter(zTo); if (this.bahnen) this.schliesse(); this.waehle(zu); }
+  weiter(zTo) {
     for (let i = this.S.length; Z0 - i * STEP > zTo; i++) {
       const z = Z0 - i * STEP;
       while (this.sec.at(-1).end > z - 30) this.addSections();
@@ -63,11 +91,14 @@ export class Wave {
   }
 
   // Im Kanal ist das Wasser tief: dort steilt die Welle höchstens bis KANAL auf und bricht nie. Der Shader rechnet dasselbe (sec in water.js)
-  sAt(z) { return z < this.ende ? Math.min(this.sRoh(z), lerp(60, KANAL, smooth(0, KANAL_BREIT, this.ende - z))) : this.sRoh(z); }
-  sRoh(z) {
+  sAt(z) { const s = this.sVon(z, this.zu); return z < this.ende ? Math.min(s, lerp(60, KANAL, smooth(0, KANAL_BREIT, this.ende - z))) : s; }
+  // Die Bruchlinie des Riffs. Sie ist für alle Wellen gleich, auch wenn die gerade zumacht: daran misst der Paddler, wo er ist
+  sRoh(z) { return this.sVon(z, false); }
+  // Dasselbe für eine Welle, die zumacht oder nicht, ohne den Kanal
+  sVon(z, zu) {
     if (Z0 - (this.S.length - 4) * STEP > z) this.extend(z - 200);
-    const g = clamp((Z0 - z) / STEP, 0, this.S.length - 2), i = Math.floor(g), t = g - i;
-    return this.S[i] - STEP * (t * this.K[i] + 0.5 * t * t * (this.K[i + 1] - this.K[i])) + this.prog;
+    const { S, K } = this.bahnen ? this.bahnen[zu ? 1 : 0] : this, g = clamp((Z0 - z) / STEP, 0, S.length - 2), i = Math.floor(g), t = g - i;
+    return S[i] - STEP * (t * K[i] + 0.5 * t * t * (K[i + 1] - K[i])) + this.prog;
   }
   mixAt(z) {
     const g = clamp((Z0 - z) / STEP, 0, this.S.length - 2), i = Math.floor(g), t = g - i, { A, B, M } = this;
@@ -84,7 +115,7 @@ export class Wave {
   typeAt(z) { const m = this.mixAt(z); return m.m > 0.5 ? m.b : m.a; }
   idAt(z) { return this.typen[this.typeAt(z)].id; }
   // nächste Sektion voraus mit Abstand
-  ahead(z) { for (const c of this.sec) if (c.z < z) return { type: c.type, id: this.typen[c.type].id, dist: z - c.z, len: c.z - c.end }; return null; }
+  ahead(z) { for (const c of this.sec) if (c.z < z) return { type: c.type, id: this.typen[c.type].id, dist: z - c.z, len: c.z - c.end, closeout: !!c.closeout }; return null; }
   param(z, key, i) { const m = this.mixAt(z), f = (t) => (i === undefined ? this.typen[t][key] : this.typen[t][key][i]); return lerp(f(m.a), f(m.b), m.m); }
 
   // bikubisch aus Tabelle A: [x, y]
@@ -194,16 +225,16 @@ export class Wave {
   }
 
   // Sektionsdaten für den Shader, relativ zum Ursprung oz
-  fill(oz, out) {
-    this.sAt(oz - SEC_N * STEP);
+  fill(oz, out, zu = this.zu) {
+    this.sAt(oz - SEC_N * STEP); const { S, A, B, M } = this.bahnen ? this.bahnen[zu ? 1 : 0] : this;
     for (let i = 0; i < SEC_N; i++) {
-      const j = clamp((Z0 - (oz + SEC_Z - i * STEP)) / STEP, 0, this.S.length - 1), n = Math.round(j), o = i * 4;
-      out[o] = this.S[n] + (j < 0 ? -j * STEP : 0); out[o + 1] = this.A[n]; out[o + 2] = this.B[n]; out[o + 3] = this.M[n];
+      const j = clamp((Z0 - (oz + SEC_Z - i * STEP)) / STEP, 0, S.length - 1), n = Math.round(j), o = i * 4;
+      out[o] = S[n] + (j < 0 ? -j * STEP : 0); out[o + 1] = A[n]; out[o + 2] = B[n]; out[o + 3] = M[n];
     }
   }
 }
 
-function rng(seed) { let a = (seed * 2654435761) >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export function rng(seed) { let a = (seed * 2654435761) >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const cr = (t) => {
   const t2 = t * t, t3 = t2 * t;
   return [-0.5 * t + t2 - 0.5 * t3, 1 - 2.5 * t2 + 1.5 * t3, 0.5 * t + 2 * t2 - 1.5 * t3, -0.5 * t2 + 0.5 * t3];

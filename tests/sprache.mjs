@@ -25,7 +25,7 @@ for (const m of /HIMMEL = \[([^\]]*)\]/.exec(lies('src/windmenu.js'))[1].matchAl
 for (const m of /STUFE = (\[\[.*?\]\]);/.exec(lies('src/wertung.js'))[1].matchAll(/'([^']*)'/g)) will(m[1], 'wertung'); for (const m of /NAMEN = \{(.*?)\};/.exec(lies('src/wertung.js'))[1].matchAll(/'([^']*)'/g)) will(m[1], 'wertung');
 // Startseite
 const html = lies('index.html').replace(/<style>[\s\S]*?<\/style>/, ''); for (const [, tag, attr, innen] of html.matchAll(/<(dt|dd|h2|h3|p|button|small)\b([^>]*)>([\s\S]*?)<\/\1>/g)) if (!attr.includes('data-fest') && !/<(p|button|a|strong)\b/.test(innen) && /\p{L}{2}/u.test(innen.replace(/<kbd>(?!Leertaste).*?<\/kbd>/g, '').replace(/<[^>]*>/g, ''))) will(innen.replace(/\s+/g, ' ').trim(), 'index.html'); for (const m of html.matchAll(/aria-label="([^"]*)"/g)) will(m[1], 'index.html');
-for (const x of ['Tube', 'Rampe', 'Ton', 'Wähle deinen Surfernamen', 'Weißwasser', 'Pocket', 'Schulter', '<kbd>←</kbd> <kbd>→</kbd> 3 Sekunden springen', 'Konto anlegen', 'Anmelden', 'Leg ein Konto an, um deinen Highscore online zu speichern.']) will(x, 'index.html');
+for (const x of ['Tube', 'Rampe', 'Closeout', 'Ton', 'Wähle deinen Surfernamen', 'Weißwasser', 'Pocket', 'Schulter', '<kbd>←</kbd> <kbd>→</kbd> 3 Sekunden springen', 'Konto anlegen', 'Anmelden', 'Leg ein Konto an, um deinen Highscore online zu speichern.']) will(x, 'index.html');
 
 const fehlt = [...gebraucht].filter(([k]) => !Object.hasOwn(EN, k)), zuviel = Object.keys(EN).filter((k) => !gebraucht.has(k));
 check(`${gebraucht.size} Texte gefunden, alle übersetzt`, gebraucht.size > 200 && !fehlt.length, fehlt.map(([k, wo]) => `${wo}: „${k}"`).join(' | '));
