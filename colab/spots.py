@@ -36,9 +36,11 @@ SPOTS = {
                      stellen={'spitze': 185, 'mitte': 215, 'innen': 240}, groessen={'klein': (1.0, 17, 300, 0.0), 'mittel': (1.4, 17, 300, 0.0), 'gross': (1.8, 17, 300, 0.0)}),
     'hossegor': dict(daten='daten/hossegor', datei='hossegor', quelle='Meeresboden: Litto3D Nouvelle-Aquitaine 2020-2022, Shom/IGN 2025 (doi.org/10.17183/LITTO3D_NAQ_2020_2022), Licence Ouverte 2.0, und EMODnet/Shom, Canyon von Capbreton 2013, CC BY 4.0',
                      e0=331000, n0=6290000, lambert=True, nordung=3.22, null=0.316, hohl_ab=1.6,
-                     ecke=(10700.0, 6100.0), vor=9000, nach=500, seite=3400, tief=150.0, fenster=(1000, 1000), fein=4.0,
+                     ecke=(10700.0, 6100.0), vor=9000, nach=500, seite=3400, tief=150.0, fenster=(1000, 1350), fein=4.0,
                      faelle=((1.0, 1.6, 2.4), (10, 14), (270, 285, 300), (-0.9, 0.0, 0.9)), mitte=(1.6, 285, 0.0), aussen=700, start=9999, ende=0.4, anlauf=20,
-                     innen=(1100, 450, 1400), streuung=(15, 0.087), kante='ufer'),
+                     innen=(1100, 450, 1700), streuung=(15, 0.087), kante='ufer', nord=6800,      # nord: nur Linken bis hier, weiter oben fehlt dem Laser bis zu ein Drittel der Brandungszone
+                    
+                     stellen={'anfang': 0.15, 'mitte': 0.5, 'ende': 0.85}, groessen={'klein': (1.0, 14, 285, 0.0), 'mittel': (1.6, 14, 285, 0.0), 'gross': (2.4, 14, 285, 0.0)}),
 }
 NAME = os.environ.get('SPOT', 'saint-leu'); SPOT = SPOTS[NAME]; DATEN = os.path.join(WURZEL, SPOT['daten'])
 
