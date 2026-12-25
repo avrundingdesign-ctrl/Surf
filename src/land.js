@@ -114,4 +114,5 @@ export function createLand(land, shared, ortSpot = {}, alles = false) {
 export function stelleLand(gruppe, land, wave, z, oz, vor = 0) {
   const w = (wave.lauf(z) - 90) * RAD, [e, n] = wave.ort(z), x = e - land.kopf.mitte[0], s = -(n - land.kopf.mitte[1]), c = Math.cos(w), q = Math.sin(w);
   gruppe.rotation.y = w; gruppe.position.set(vor - (x * c + s * q), -wave.swell.stand, z - oz - (-x * q + s * c));
+  if (gruppe.userData.ufer) { gruppe.updateMatrixWorld(); gruppe.userData.ufer.copy(gruppe.matrixWorld).invert(); }
 }
