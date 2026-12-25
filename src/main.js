@@ -340,6 +340,7 @@ function hud(cmd, dt) {
   const what = id === 'hohl' ? 'Tube' : id === 'zu' ? 'Rampe' : id === 'closeout' ? 'Closeout' : '';
   elN.textContent = what && dist < (what === 'Closeout' ? 60 : 40) ? (dist < 1 ? t(what) : t('{0} in {1} m', t(what), Math.round(dist))) : ''; elN.classList.toggle('hot', !!what && dist < (what === 'Closeout' ? 20 : 9));
   const eigen = gross && hints ? gross.fahrt(lauf, s, nah) : null;
+  if (gross && s.time < 0.15) tipT = 0;      // „Jetzt loslassen“ geht mit dem Loslassen weg
   if (s.event && s.time - s.event.t < (s.event.type === 'abfahrt' ? 2.6 : 1.7)) { tip = toast(s.event); fertig = true; }
   else if (eigen !== null) tip = eigen;
   else if (hints) {
