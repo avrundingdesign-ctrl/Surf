@@ -39,7 +39,8 @@ export function sichtbar({ kopf, H }) {
   };
 }
 
-export function gelaende({ kopf, H, ort, ufer }, sicht, sonne, stufen) {
+// ab: so tief wird der Boden noch gezeichnet, m über Mittelwasser. Am Beachbreak liegt bei Ebbe trocken, was sonst unter Wasser ist
+export function gelaende({ kopf, H, ort, ufer }, sicht, sonne, stufen, ab = 0) {
   const R = kopf.ringe, m = kopf.richtungen, n = R.length, pos = new Float32Array(n * m * 3), col = new Float32Array(n * m * 3), idx = [];
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = (kopf.von + j * kopf.schritt) * RAD, o = (i * m + j) * 3; pos[o] = R[i] * Math.sin(a); pos[o + 1] = H[i * m + j] / 10; pos[o + 2] = -R[i] * Math.cos(a); }
   const P = (i, j) => { const o = (clamp(i, 0, n - 1) * m + clamp(j, 0, m - 1)) * 3; return [pos[o], pos[o + 1], pos[o + 2]]; }, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -47,7 +48,7 @@ export function gelaende({ kopf, H, ort, ufer }, sicht, sonne, stufen) {
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     const u = sub(P(i + 1, j), P(i - 1, j)), v = sub(P(i, j + 1), P(i, j - 1)); let N = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]]; const l = Math.hypot(...N) || 1; N = N.map((a) => a / l); if (N[1] < 0) N = N.map((a) => -a);
     const o = i * m + j, h = pos[o * 3 + 1] + (R[i] ** 2 * 0.87) / 12742000, c = farbe(h, Math.sqrt(1 - N[1] * N[1]) / Math.max(N[1], 0.1), ort[o] / 255, ufer[o], zufall(o), stufen, kopf.sand ?? 2.5), L = licht(N, sonne); for (let d = 0; d < 3; d++) col[o * 3 + d] = c[d] * L[d];
-    if (i < n - 1 && j < m - 1 && Math.max(H[o], H[o + 1], H[o + m], H[o + m + 1]) > 0 && da[o] + da[o + 1] + da[o + m] + da[o + m + 1]) idx.push(o, o + 1, o + m, o + m, o + 1, o + m + 1);
+    if (i < n - 1 && j < m - 1 && Math.max(H[o], H[o + 1], H[o + m], H[o + m + 1]) > ab * 10 && da[o] + da[o + 1] + da[o + m] + da[o + m + 1]) idx.push(o, o + 1, o + m, o + m, o + 1, o + m + 1);
   }
   return { pos, col, idx };
 }
