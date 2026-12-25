@@ -110,9 +110,10 @@ export function createWhitewater(d, wave, shared, tS) {
     uniforms, side: THREE.FrontSide, alphaToCoverage: true,      // weiche Ränder aus der Nähe. Fern ist die Deckung immer 1
     vertexShader: /* glsl */`
       ${GEMEINSAM}
+      uniform vec3 uBoardH;
       #define DV ${(1 / d.nv).toFixed(6)}
       uniform float uStart; uniform vec3 uLippe[ARTEN]; uniform vec2 uZu[ARTEN]; uniform sampler2D tFoam;
-      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI; float nv = 0.;
+      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; float nv = 0.;
       ${WAVE_GLSL}
       // Punkt der Hülle für Typ k: x, y und die Höhe ohne Vergrößerung
       vec3 huelle(int k, float v, float s, float za){
@@ -140,16 +141,17 @@ export function createWhitewater(d, wave, shared, tS) {
         // Solange die Tube offen ist, bleibt sie frei: alles hinter dem Vorhang der Lippe fällt weg
         vec3 L = mix(uLippe[ty.x], uLippe[ty.y], m); vec2 Z = mix(uZu[ty.x], uZu[ty.y], m);
         float innen = max(p.x - L.x - L.y * sqrt(max(0., L.z - p.y) * .2039), (p.y - L.z) * 3.); vI = mix(innen, 1., smoothstep(Z.x, Z.y, s));
-        vP = p; vV = position.x; vY = h.z; vZ = za; vNn = vec3(0.);
+        vP = p; vV = position.x; vY = h.z; vZ = za; vNn = vec3(0.); vBr = 1.;
         if (nv > 0.){
           vec3 a = stelle(position.x + DV, z) - stelle(position.x - DV, z), b = stelle(position.x, z + .16) - stelle(position.x, z - .16); vNn = normalize(cross(vec3(a.xy, 0.), vec3(b.xy, .32)) + 1e-6);
           // Der flache Schaum liegt als Teppich auf dem Wasser und schwappt mit ihm, statt zu knittern
-          vec2 X = vec2(p.x + uXt, za); float fl = nv * smoothstep(.75, .2, h.z); vNn = normalize(mix(vNn, vec3(0., 1., 0.), fl)); p.y = mix(p.y, p.y * .35 + .02 + .10 * smoothstep(.7, 2.2, distance(p.xz, uBoard.xz)), fl); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (chop(X) + (uWb.x > 0. ? windhoehe(X) * uWb.x * .5 : 0.));      // dick genug für das Brodeln darunter, am Brett dünn
+          vec2 X = vec2(p.x + uXt, za); float fl = nv * smoothstep(.5, .2, h.z); vNn = normalize(mix(vNn, vec3(0., 1., 0.), fl)); p.y = mix(p.y, p.y * .35 + .02 + .10 * smoothstep(.7, 2.2, distance(p.xz, uBoard.xz)), fl); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (chop(X) + (uWb.x > 0. ? windhoehe(X) * uWb.x * .5 : 0.));
+          vec2 Y = uBoard.xz + vec2(uXt, uOz); vBr = p.y - uBoard.y - uBoardH.y * dot(p - uBoard, uBoardH) - chop(Y) - (uWb.x > 0. ? windhoehe(Y) * uWb.x : 0.);      // Höhe über dem Brett, das auf demselben Seegang liegt      // dick genug für das Brodeln darunter, am Brett dünn
         }
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI; uniform sampler2D tFein, tNah; uniform highp float uXt;
+      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; uniform sampler2D tFein, tNah; uniform highp float uXt; uniform vec3 uBoard, uBoardH;
       ${SKY_GLSL} ${GEMEINSAM} ${SEC_GLSL}
       void lies(int k, float s, out vec4 D, out vec4 N){
         vec2 o = ort(k, s, vZ); vec3 q = zeit(k, o.x), a = vec3(vV, o.y, tw(k, q.x)); D = texture(tD, a); N = texture(tN, a);
@@ -185,7 +187,7 @@ export function createWhitewater(d, wave, shared, tS) {
         a = textureGrad(tNah, (b + o0).yx * 1.9 + .3, dx.yx * 1.9, dy.yx * 1.9) * w0 + textureGrad(tNah, (b + o1).yx * 1.9 + .3, dx.yx * 1.9, dy.yx * 1.9) * w1; netz.y += w * a.a; blase.y += w * a.b; a.rg -= .5; G += w * fein * 1.1 * (V * a.r + U * a.g);
       }
       vec4 nahe(vec3 V, float dist, float s, vec4 D, vec4 N, vec3 n0, vec3 dPx, vec3 dPy){
-        float berg = 1. - (1. - smoothstep(.25, .6, vY)) * smoothstep(.45, .8, vNn.y), gross = 0.; vec2 ruhe = vec2(0.);      // 0: flacher Schaum auf dem Wasser, 1: Walze
+        float berg = 1. - (1. - smoothstep(.2, .45, vY)) * smoothstep(.45, .8, vNn.y), gross = 0.; vec2 ruhe = vec2(0.);      // 0: flacher Schaum auf dem Wasser, 1: Walze
         // Wirbel ab etwa 1 m (kleinere würden den Schaum zu Fell auskämmen) und große Flecken: auf dem Wasser wandern sie mit ihm, in der Walze mit ihr
         for (int i = 0; i < 2; i++){ float w = i == 0 ? 1. - berg : berg; if (w <= 0.) continue; vec2 B = i == 0 ? vec2(-vP.x - uXt, vZ) : vec2(vP.y - vP.x - uT * 1.2, vZ); ruhe += w * (textureLod(tFoam, B / 15. + uT * .025, 5.).ab - vec2(.49, .48)); gross += w * (textureLod(tFoam, B / 4.1 - uT * .05, 2.).a - .49); }
         vec2 v = ruhe * vec2(7., 6.);                                                             // Strömung in m/s
@@ -202,7 +204,7 @@ export function createWhitewater(d, wave, shared, tS) {
         if (g.z > 0.) muster(g.z, vec2(vP.y + uT * .9, vP.x + uT * .4), o0, o1, w0, w1, fein, vec2(dPx.y, dPx.x), vec2(dPy.y, dPy.x), vec3(0., 1., 0.), vec3(1., 0., 0.), nz, bl, G);
         nz = (nz - .5) * voll + .5; nz.y = mix(.5, nz.y, fein); bl.y = mix(.3, bl.y, fein);
         float netz = clamp((nz.x * .68 + nz.y * .32 - .5) * 1.25 + .5, 0., 1.), blase = max(bl.x * .8, bl.y), hoch = smoothstep(.05, .9, vY);
-        float dicht = mix(.75, smoothstep(.06, .5, D.g), berg), menge = mix(.50, .95, hoch) * mix(.62, 1., dicht) + gross * 1.5, dick = netz - 1. + menge;
+        float dicht = mix(.75, smoothstep(.06, .5, D.g), berg), menge = mix(.50, .95, hoch) * mix(.62, 1., dicht) + gross * 1.5, quer = 1. - abs(dot(n0, V)), dick = netz - 1. + menge + .5 * quer * quer * berg;      // schräg angesehen verdecken sich die Löcher
         float milch = smoothstep(-.42, .12, dick + .35 * hoch * dicht), weissheit = max(smoothstep(-.10, .34, dick + (blase - .35) * .45), .8 - .8 * smoothstep(.15, .6, vY));      // flach: durch die Löcher sieht man das Wasser selbst
         vec3 n = normalize(n0 + (G - n0 * dot(G, n0)) * .8);
         float sonne = D.b, dick2 = hoch * dicht, ao = mix(.56, 1.12, D.a) * mix(.84, 1.06, netz) * (1. + gross * 1.2), dif = clamp(dot(n, uSun) * .5 + .5, 0., 1.), durch = pow(max(dot(V, uSun), 0.), 3.);
@@ -212,6 +214,8 @@ export function createWhitewater(d, wave, shared, tS) {
         vec3 col = mix(mix(wasser, licht * mix(vec3(.50,.83,.81), vec3(.72,.93,.94), dick2), mix(milch * .75, 1., dick2 * .8)), licht * mix(.80, 1.10, smoothstep(.0, .75, blase)), weissheit);
         col += SUNCOL * pow(max(dot(n, normalize(uSun - V)), 0.), 90.) * sonne * 1.2;               // nass: kleine Glanzlichter auf den Blasen
         float rand = N.a * (1. - smoothstep(26., 44., s)) * mix(.62, 1., hoch), al = smoothstep(.28, .62, rand + (netz - .5) * .6) * smoothstep(-.02, .34, dot(n0, -V) + (netz - .5) * .4) * smoothstep(-.12, .10, vI) * mix(milch, 1., smoothstep(.15, .7, vY));
+        // Übers Brett spült erst dickerer Schaum, dünner läuft an seinem Rand weich aus
+        vec3 rb = vP - uBoard; float lb = dot(rb, uBoardH), wb = abs(dot(rb, normalize(vec3(-uBoardH.z, 0., uBoardH.x)))); al *= 1. - smoothstep(.03, -.02, wb - .27 * sqrt(max(0., 1. - pow(abs(lb) / 1.05, 2.6)))) * smoothstep(.20, .06, vBr);
         return vec4(col, al);
       }
       void main(){
@@ -235,9 +239,11 @@ export function createWhitewater(d, wave, shared, tS) {
   };
   mesh.userData.update = (oz) => { const z = wave.zAt(-VOR); uniforms.uStart.value = Math.floor(z / DZ / 4) * DZ * 4 - oz; };
   // Gischt: lose Tropfen der Simulation, an derselben Stelle und mit derselben Geschwindigkeit wie dort
-  const R = Math.random;
+  let q0 = 5; const wurf = () => { q0 = (q0 * 1664525 + 1013904223) >>> 0; return q0 / 4294967296; };      // eigener Zufall für den Nebel, damit die übrige Gischt fällt wie bisher
   mesh.userData.mz = 0;                                                                          // Versatz des Musters am Riff, wie uOz im Shader
-  mesh.userData.gischt = (spray, along) => along('gischt', 135, (z, s) => { const za = z + mesh.userData.mz;
+  // fein: Sprühnebel dicht über der Fläche, nur in der Nähe des Surfers
+  mesh.userData.gischt = (spray, along, nah) => { along('gischt', 135, (z, s) => tropfen(spray, z, s, false)); nah?.((z, s) => tropfen(spray, z, s, true)); };
+  function tropfen(spray, z, s, fein) { const R = fein ? wurf : Math.random, za = z + mesh.userData.mz;
     const { A, q: gr, x, x0, perT, beginn, ende } = typen[wave.typeAt(z)], breit = A.breite * gr;
     let t = (s - beginn) / perT; if (t < A.t0 + 0.03 || t > 9) return; t += stufe(t) * (0.11 * Math.sin(za * 0.43) + 0.08 * Math.sin(za * 1.07 + 1.3));
     if (t > ende - 0.05) { if (R() > Math.exp((ende - t) * 0.5)) return; t = ende - 1.05 + R(); }
@@ -245,10 +251,11 @@ export function createWhitewater(d, wave, shared, tS) {
     let best = -1, bd = 9; for (let n = 0; n < 9; n++) { const i = Math.floor(R() * d.ng), o = (q * d.ng + i) * 6; if (d.G[o + 1] === 0) continue; const e = Math.abs(d.G[o + 2] / 1000 - zt), f = Math.min(e, A.breite - e); if (f < bd) { bd = f; best = o; } }
     if (best < 0) return;
     const g = (i) => d.G[best + i] / (i < 3 ? 1000 : 500), X = x + (g(0) - x0) * gr, Y = g(1) * gr, frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.15 + 0.22 * frisch;
+    if (fein) { spray.add(X + (R() - 0.5) * 0.5, Y * 0.85 + R() * 0.15, z, g(3) * 0.35 - 0.4, 0.4 + R() * 1.1, g(5) * 0.35 + (R() - 0.5) * 0.8, 0.10 + k * 0.16, 0.75, 0.25 + R() * 0.35, 1.6, 0, 3 + k); return; }
     // Tropfen folgen der Simulation, der feine Dunst bleibt in der Luft hängen
     if (dunst) spray.add(X, Y + 0.1 + R() * 0.5, z, g(3) * 0.45 - 0.6, 0.8 + g(4) * 0.4 + R() * 1.8, g(5) * 0.4 + (R() - 0.5), 0.40 + k * 0.62, 0.26 + 0.24 * frisch, 0.6 + k * 0.7, 1.5);
     else spray.add(X, Y + 0.05, z, g(3) + (R() - 0.5), g(4) + R() * 0.9, g(5) + (R() - 0.5), 0.03 + k * k * 0.12, 0.8, 0.4 + k * 0.5, 0.6);
-  });
+  }
   return mesh;
 }
 const stufe = (t) => { const x = clamp((t - 0.05) / 0.65); return x * x * (3 - 2 * x); };

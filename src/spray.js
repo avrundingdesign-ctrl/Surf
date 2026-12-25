@@ -18,19 +18,25 @@ export class Spray {
     g.setAttribute('look', new THREE.BufferAttribute(this.look, 3).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { uPx: { value: 800 }, uSun: { value: SUN } },
-      vertexShader: `attribute vec3 look; uniform float uPx; varying vec3 vL; varying float vF;
+      // look.z: 0 bis 1 Gischt, 2 einzelner Tropfen, 3 bis 4 feiner Nebel (nur nah zu sehen)
+      vertexShader: `attribute vec3 look; uniform float uPx; varying vec3 vL; varying float vF, vN;
         void main(){ vec4 p = viewMatrix * vec4(position, 1.); vL = look; vF = smoothstep(.25, 1.1, -p.z);
-        gl_Position = projectionMatrix * p; gl_PointSize = look.y <= 0. ? 0. : clamp(look.x * uPx / max(-p.z, .1), 1.5, 170.); }`,
-      fragmentShader: `varying vec3 vL; varying float vF;
+        gl_Position = projectionMatrix * p; gl_PointSize = look.y <= 0. ? 0. : clamp(look.x * uPx / max(-p.z, .1), 1.5, 170.);
+        float nah = smoothstep(9., 5., -p.z); vN = nah * smoothstep(7., 18., gl_PointSize); if (look.z > 2.5) { vL.y *= nah; if (nah <= 0.) gl_PointSize = 0.; } else vN *= smoothstep(.5, .28, look.x); }`,
+      fragmentShader: `varying vec3 vL; varying float vF, vN;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5); }
         float n(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
         void main(){ vec2 c = gl_PointCoord * 2. - 1.; float r = dot(c, c); if (r > 1.) discard;
           // Einzelner Tropfen: klein, scharf, oben hell, unten dunkel wie das Wasser dahinter
-          if (vL.z > 1.5) { gl_FragColor = vec4(mix(vec3(.20,.42,.44), vec3(1.15,1.12,1.05), smoothstep(.35, -.55, c.y + .35 * c.x)), smoothstep(1., .55, r) * vL.y); }
+          if (vL.z > 1.5 && vL.z < 2.5) { gl_FragColor = vec4(mix(vec3(.20,.42,.44), vec3(1.15,1.12,1.05), smoothstep(.35, -.55, c.y + .35 * c.x)), smoothstep(1., .55, r) * vL.y); }
           else {
           float t = n(c * 2.6 + vL.z * 37.) * .6 + n(c * 6.5 + vL.z * 91.) * .4;
           float a = smoothstep(1., .05, r + (t - .45) * 1.1) * vL.y * vF;
           vec3 col = mix(vec3(.60,.70,.78), vec3(1.05,.98,.88), clamp(.55 - c.y * .45 + (t - .5) * .5, 0., 1.));
+          if (vN > 0.) {      // aus der Nähe ist es keine Flocke, sondern ein Schwarm kleiner Tropfen mit etwas Dunst dazwischen
+            vec2 q = (c * mat2(.8, .6, -.6, .8) + 1.5) * (vL.z > 2.5 ? 2.6 : 1.9), z = floor(q), f = fract(q); float k = h(z + vL.z * 53.), g = fract(k * 57.3), R = .05 + .17 * g * g; vec2 o = .22 + .56 * vec2(fract(k * 13.7), fract(k * 91.1)); vec2 d = f - o; d.y *= .75;
+            float s = smoothstep(R, R * .45, length(d)) * step(.25, k) * smoothstep(1., .7, r); vec3 hell = mix(vec3(.55,.70,.74), vec3(1.12,1.09,1.02), smoothstep(.9, -.6, d.y / R));
+            float a2 = a * .16, a3 = max(s * min(1., vL.y * 1.3) * vF, a2); col = mix(col, mix(col, hell, s), vN); a = mix(a, a3, vN); }
           gl_FragColor = vec4(col, a); }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -39,10 +45,10 @@ export class Spray {
     this.mesh = new THREE.Points(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
 
-  add(x, y, z, vx, vy, vz, size, alpha, life, grow = 1, ruht = 0, tropfen = false) {
+  add(x, y, z, vx, vy, vz, size, alpha, life, grow = 1, ruht = 0, art = 0) {
     const i = this.i; this.ruht[i] = ruht; this.i = (i + 1) % MAX;
     this.p[i * 3] = x; this.p[i * 3 + 1] = y; this.p[i * 3 + 2] = z; this.v[i * 3] = vx; this.v[i * 3 + 1] = vy; this.v[i * 3 + 2] = vz;
-    this.a[i * 4 + 2] = 0; this.a[i * 4 + 3] = life; this.k[i * 3] = size; this.k[i * 3 + 1] = alpha; this.k[i * 3 + 2] = grow; this.look[i * 3 + 2] = tropfen ? 2 : R();
+    this.a[i * 4 + 2] = 0; this.a[i * 4 + 3] = life; this.k[i * 3] = size; this.k[i * 3 + 1] = alpha; this.k[i * 3 + 2] = grow; this.look[i * 3 + 2] = art === true ? 2 : art || R();
   }
 
   // die Bezugswelle hat gewechselt: alles, was in der Luft ist, bleibt über Grund, wo es war
@@ -71,7 +77,9 @@ export class Spray {
     // Eine Kabbelwelle klatscht dem Liegenden ins Gesicht
     if (surfer.spritzer) { const s = surfer, [dx, dz] = wi.richtung; for (let i = 0; i < 90 * s.spritzer; i++) { const k = R(), l = (R() - 0.5) * 1.6; this.add(s.p[0] + s.h[0] * 0.9 + s.right[0] * l, s.p[1] + 0.25 + R() * 0.3, s.p[2] + s.h[2] * 0.9 + s.right[2] * l, dx * (1 + 3 * k) - WAVE.c, 1.0 + R() * 2.6, dz * (1 + 3 * k), 0.02 + R() * 0.08, 0.75, 0.4 + R() * 0.5, 1.5, -WAVE.c); } s.spritzer = 0; }
     // Lippe schlägt ein, danach die Walze: aus der Simulation, sonst gewürfelt
-    if (this.sim) this.sim(this, along); else {
+    // Steht oder liegt der Surfer nah am Schaum, kommt um ihn herum feiner Sprühnebel dazu
+    const px = surfer.p[0], pz = surfer.p[2], weit = Math.hypot(Math.max(0, px - 7.5 * w.L, -2 - px), Math.max(0, w.sAt(pz) > 0 ? 0 : Math.abs(pz - zb))), nah = (fn) => { const d = smooth(9, 3, weit); if (d > 0) this.rate('nebel', 520 * d, dt, () => { this.nz = ((this.nz ?? 0) + 0.618034) % 1; const z = pz + (this.nz - 0.5) * 10; fn(z, w.sAt(z)); }); };
+    if (this.sim) this.sim(this, along, nah); else {
     along('hit', 105, (z, s) => { if (s < -0.4 || s > w.param(z, 'bore', 0) + 2.4) return; const k = R(); at(P.uTip, z, Math.min(s, 0.2)); this.add(o[0] + R() * 1.0, Math.max(0, o[1]) + 0.1 + R() * 0.4, z, 0.5 + R() * 3.4, 2.2 + k * 4.6, (R() - 0.6) * 3, 0.16 + R() * 0.42, 0.62, 0.6 + k * 0.6, 1.8); });
     // Walze
     along('roll', 62, (z, s) => { const d = s - w.param(z, 'bore', 0) - 1.2; if (d < 0 || R() > Math.exp(-d / 11)) return; const y = R(); this.add(5.0 - y * 1.6 + R() * 0.5, y * 1.75, z, 0.4 + R() * 2.4, 0.5 + R() * 2.9, (R() - 0.5) * 1.6, 0.30 + R() * 0.70, 0.55, 0.45 + R() * 0.55, 1.6); });
