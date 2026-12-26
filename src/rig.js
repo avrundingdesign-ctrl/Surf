@@ -74,7 +74,7 @@ export class Rig {
     // Das Brett: Ohne ihn läuft es auf der Wand weiter und wird hochgesogen, bis die Leash straff ist. Dann zieht er es am Heck hinter sich her durch die Welle
     if (!l.straff) {
       l.v *= Math.exp(-dt / 1.2); l.z += l.v * dt; let f = W.frame(l.u, l.z); l.u = Math.min(W.P.uCrest, l.u + 0.2 * f.q / Math.max(f.lu, 1e-3) * dt); f = W.frame(l.u, l.z); const N = V(f.n), H = l.h.clone().addScaledVector(N, -l.h.dot(N)).normalize();
-      l.p.set(f.x, f.y, l.z).addScaledVector(N, 0.05); l.q.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(H.clone().cross(N), N, H.clone().negate())), l.weich ? 1 - Math.exp(-dt / 0.08) : 0); if (!l.weich) { l.weich = 1; l.q.setFromRotationMatrix(M); }
+      l.p.set(f.x, f.y, l.z).addScaledVector(N, 0.05); if (!l.neben) l.neben = new THREE.Vector3().setFromMatrixPosition(M).setZ(M.elements[14] + oz).sub(l.p); l.p.add(l.neben.multiplyScalar(Math.exp(-dt / 0.2))); l.q.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(H.clone().cross(N), N, H.clone().negate())), l.weich ? 1 - Math.exp(-dt / 0.08) : 0); if (!l.weich) { l.weich = 1; l.q.setFromRotationMatrix(M); }
     }
     const F = new THREE.Vector3(fuss.x, fuss.y, fuss.z + oz), nase = new THREE.Vector3(0, 0, -1).applyQuaternion(l.q), heck = l.x ?? l.p.clone().addScaledVector(nase, -lang), seil = heck.clone().sub(F), weit = seil.length();
     if (weit > LEASH || l.straff) { if (!l.straff) { l.straff = true; l.x = heck; } if (!l.x) l.x = F.clone().addScaledVector(n, -LEASH); else if (weit > LEASH) l.x.copy(F).addScaledVector(seil, LEASH / weit);
@@ -91,7 +91,7 @@ export class Rig {
   // Nach dem Durchtauchen kommt das Brett von hinten wieder unter ihn
   anDerLeine(dt, oz) {
     const l = this.leine, M = this.board.matrix; this.leib = M; if (!l) return; this.leib = M.clone(); const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); M.decompose(p, q, s); p.z += oz;
-    if (!l.rest) { l.rest = l.p.clone().sub(p); l.dreh = l.q.clone().multiply(q.clone().invert()); } const g = Math.exp(-dt / 0.13); l.rest.multiplyScalar(g); l.dreh.slerp(new THREE.Quaternion(), 1 - g); if (l.rest.length() < 0.01) { this.leine = null; this.leib = M; return; }
+    if (!l.rest) { l.rest = l.p.clone().sub(p); l.dreh = l.q.clone().multiply(q.clone().invert()); } const g = Math.exp(-dt / 0.16); l.rest.multiplyScalar(g); l.dreh.slerp(new THREE.Quaternion(), 1 - g); if (l.rest.length() < 0.01) { this.leine = null; this.leib = M; return; }
     p.add(l.rest); M.compose(p.setZ(p.z - oz), l.dreh.clone().multiply(q), s);
   }
 

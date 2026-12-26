@@ -387,16 +387,16 @@ export class Surfer {
   tauchen(dt) {
     const W = this.wave, { L } = W;
     if (!this.durch) {
-      const last = norm(add(this.f.n.map((c) => c * Math.max(this.load, 2)), this.right, this.side)), a = norm(add(last.map((c) => c * 0.65), [0, 1, 0], 0.35)), wand = Math.max(smooth(0.2, 0.7, this.f.up[1]), smooth(3.2, 1.4, this.p[0] / L));
+      const last = norm(add(this.f.n.map((c) => c * Math.max(this.load, 2)), this.right, this.side)), a = norm(add(last.map((c) => c * 0.65), [0, 1, 0], 0.35)), wand = this.auf ? 0 : Math.max(smooth(0.2, 0.7, this.f.up[1]), smooth(3.2, 1.4, this.p[0] / L));
       this.durch = { t: 0, nass: 0, leg: this.leg, a, h: [...this.h], kopf: add(this.p, a, this.leg), luft: norm([-0.85, lerp(-0.95, -0.12, wand), -0.55]), unten: norm([-1, -0.12, -0.22]), v: [Math.min(this.v[0], 1) * 0.5, clamp(this.v[1], -1, 2) * 0.3, this.v[2] * 0.9] };
       this.abT = -1; this.air = this.popped = this.inTube = false; this.rest = this.oben = this.auf = null; this.roof = Infinity; this.hold = this.commit = this.want = this.late = 0;
     }
-    const d = this.durch, k = smooth(0.03, 0.40, d.t), ab = smooth(0.12, 0, d.t); d.t += dt;
+    const d = this.durch, k = smooth(0, 0.46, d.t), ab = smooth(0.12, 0, d.t); d.t += dt;
     // Abdrücken, fliegen, eintauchen. Unter Wasser bremst es ihn auf das Tempo des Wassers, und die Welle läuft über ihn weg
-    if (!d.nass) { d.v[1] += (-G * (1 - ab) + TUNE.absprung[1] / 0.06 * ab) * dt; d.v[0] += (-TUNE.absprung[0] - d.v[0]) * (1 - Math.exp(-dt / 0.08)); if (d.t > 0.12 && (d.t > 0.8 || W.ueberall(...add(d.kopf, d.a, 0.25)).nass)) d.nass = dt; }
+    if (!d.nass) { d.v[1] += (-G * (1 - ab) + TUNE.absprung[1] / 0.06 * ab) * dt; d.v[0] += (-TUNE.absprung[0] - d.v[0]) * (1 - Math.exp(-dt / 0.08)); if (d.t > 0.8 || (d.t > 0.2 && [0.2, 0.7].every((x) => W.ueberall(...add(d.kopf, this.nb, x)).nass))) d.nass = dt; }      // zwei Punkte voraus: Die Lippe über ihm ist noch nicht die Wand
     else { d.nass += dt; const g = 1 - Math.exp(-dt / 0.32), hoch = clamp((-TUNE.unten - d.kopf[1]) * 3, -3.2, 2); d.v = [d.v[0] + (-0.78 * WAVE.c - d.v[0]) * g, d.v[1] + (hoch - d.v[1]) * (1 - Math.exp(-dt / 0.14)), d.v[2] * Math.exp(-dt / 0.55)]; }
     d.kopf = add(d.kopf, d.v, dt);
-    const drin = smooth(0, 0.55, d.nass), ziel = norm(d.luft.map((c, i) => lerp(c, d.unten[i], drin))), a = norm(d.a.map((c, i) => lerp(c, ziel[i], k))), quer = norm([-ziel[2], 0, ziel[0]]);
+    const drin = smooth(0, 0.55, d.nass), ziel = norm(d.luft.map((c, i) => lerp(c, d.unten[i], drin))), a = dreheZu(d.a, ziel, k), quer = norm([-ziel[2], 0, ziel[0]]);
     // Erst streckt er sich, unter Wasser rückt der Bezugspunkt von den Füßen zur Brust: Dort liegt gleich wieder das Board
     this.leg = lerp(lerp(d.leg, TUNE.lang, smooth(0, 0.28, d.t)), 0.3, smooth(0.35, 0.95, d.nass)); this.legV = 0; this.crouch *= Math.exp(-dt / 0.08);
     this.nb = a; this.h = tangent(d.h.map((c, i) => lerp(c, quer[i], k)), a); this.right = cross(this.h, a); this.v = [...d.v]; this.p = add(d.kopf, a, -this.leg); this.z = this.p[2]; this.f = W.frame(this.u, this.z);
@@ -512,4 +512,6 @@ export class Surfer {
   get kmh() { return Math.hypot(this.v[0] + WAVE.c, this.v[2]) * 3.6; }
 }
 
+// von der Richtung a zur Richtung b, gleichmäßig gedreht
+const dreheZu = (a, b, k) => { const w = Math.acos(clamp(dot(a, b), -1, 1)), s = Math.sin(w); return s < 1e-3 ? b : norm(add(a.map((c) => c * Math.sin((1 - k) * w) / s), b, Math.sin(k * w) / s)); };
 const tangent = (a, n) => norm(add(a, n, -dot(a, n)));
