@@ -6,6 +6,7 @@ import { smooth } from './profile.js';
 import { WIND_GLSL } from './wind.js';
 import { UFER } from './shorebreak.js';
 import { DEHNE_GLSL, GIPFEL_Z, dehne } from './gipfel.js';
+import { LIPPE_GLSL, PUNKT_GLSL } from './lippe.js';
 
 // Kleine Wellen auf dem Wasser, identisch in JS und GLSL: Höhe, Wellenzahl in x und z, Phase. Sie laufen mit dem Tempo echter Wasserwellen zum Strand.
 // CH liegt überall, DU ist die längere Dünung und kommt nur dazu, solange man im Wasser liegt (see = 0..1)
@@ -56,6 +57,8 @@ uniform highp float uOz, uProg, uXt, uVor, uEnde, uAnfang; uniform float uSeite,
 #define MASSDA
 uniform highp vec4 uMass;      // Maßstab der Welle: Längen, Zeiten, Breite des Kanals, Dichte des Dunstes
 #endif
+uniform vec3 uCrest;           // Spalten der Tabelle: Kamm, Spitze der Lippe, Rücken
+${LIPPE_GLSL}
 ${WIND_GLSL}
 ${CHOP_GLSL}
 ${FORM_GLSL}
@@ -87,15 +90,20 @@ void tab(int i, float s, int ty, out vec4 a, out vec4 b){
   a = mix(texelFetch(tA, ivec2(i,j), 0), texelFetch(tA, ivec2(i,j+1), 0), t);
   b = mix(texelFetch(tB, ivec2(i,j), 0), texelFetch(tB, ivec2(i,j+1), 0), t);
 }
+void reihe(int i, float s, ivec2 ty, float m, out vec4 a, out vec4 b){
+  tab(i, s, m > .999 ? ty.y : ty.x, a, b);
+  if (m > .001 && m < .999){ vec4 a2, b2; tab(i, s, ty.y, a2, b2); a = mix(a, a2, m); b = mix(b, b2, m); }
+}
+void zwischen(float u, float s, ivec2 ty, float m, out vec4 a, out vec4 b){ int i = int(u); vec4 a2, b2; reihe(i, s, ty, m, a, b); reihe(i + 1, s, ty, m, a2, b2); a = mix(a, a2, u - float(i)); b = mix(b, b2, u - float(i)); }
+float gRand = 0.;              // Höhe des Schaumwulstes am Einschlag, siehe lippe.js
 void punkt(int i, float z, out vec4 a, out vec4 b, out float s){
   ivec2 ty; float m; sec(z, s, ty, m);
   #ifdef GIPFEL
   float s0 = s, gq = gQ; s /= sqrt(gq);
   #endif
-  tab(i, s, m > .999 ? ty.y : ty.x, a, b);
-  if (m > .001 && m < .999){ vec4 a2, b2; tab(i, s, ty.y, a2, b2); a = mix(a, a2, m); b = mix(b, b2, m); }
+  reihe(i, s, ty, m, a, b);${PUNKT_GLSL}
   #ifdef GIPFEL
-  s = s0; float x = dehne(a.x, gq); a = vec4(x, a.y * gq, x + (a.z - a.x) * gq, a.w); b.z *= gq;
+  gRand *= gq; s = s0; float x = dehne(a.x, gq); a = vec4(x, a.y * gq, x + (a.z - a.x) * gq, a.w); b.z *= gq;
   #endif
 }
 // Aus dem Punkt der Tabelle wird die Wasseroberfläche: Seegang und Brodeln dazu
@@ -111,7 +119,7 @@ vec3 heben(vec4 a, vec4 b, float z, float s){
     vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9 * uMass.y, uSeite * (z + uOz) * .75) / uMass.x; float r = distance(vec2(a.x + uVor, z), uBoard.xz);
     d += b.w * uMass.x * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42 + (uMass.x > 1. ? (noise3(q * 7.1 + 2.) - .5) * .20 : 0.)) * (1. - .8 * tief) * (1. - uSee * max(1. - smoothstep(1., 3.5, r), smoothstep(8., 18., -a.x)));      // direkt am Brett ruhig: die Physik kennt das Brodeln nicht, es schwappte sonst darüber. Hinter der Welle beruhigt es sich
   }
-  p.xy += n * d; p.x += uVor; return p;
+  p.xy += n * d; p.x += uVor; p.y += gRand; return p;
 }
 vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){ punkt(i, z, a, b, s); return heben(a, b, z, s); }`;
 
@@ -143,13 +151,13 @@ export function createWater(profile, shared, step = 2, gipfel = false) {
   const mat = new THREE.ShaderMaterial({ ...MARKE,
     uniforms, side: THREE.DoubleSide, defines: { ...riese },
     vertexShader: /* glsl */`
-      uniform float uGridZ; uniform vec3 uCrest; varying float vK;
+      uniform float uGridZ; varying float vK;
       varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec3 vM; varying float vH, vF, vW, vWs; varying highp float vU;      // vM: Muster auf der Wand (x), festes Muster (z), Platz am Riff (y). vW mischt
       ${WAVE_GLSL}${am ? ' ' + UFER : ''}
       #ifdef FLECK
       // Feines Netz rund ums Brett: Spalten liegen zwischen den Punkten der Tabelle
       uniform highp float uSp[${NAH}];
-      vec3 fein(float u, float z, out vec4 a, out vec4 b, out float s){ vec4 a2, b2; int i = int(u); float t = fract(u); punkt(i, z, a, b, s); punkt(i + 1, z, a2, b2, s); a = mix(a, a2, t); b = mix(b, b2, t); return heben(a, b, z, s); }
+      vec3 fein(float u, float z, out vec4 a, out vec4 b, out float s){ vec4 a2, b2; int i = int(u); float t = fract(u); punkt(i, z, a, b, s); float r = gRand; punkt(i + 1, z, a2, b2, s); gRand = mix(r, gRand, t); a = mix(a, a2, t); b = mix(b, b2, t); return heben(a, b, z, s); }
       void main(){
         int k = int(position.x + .5); float u = uSp[k], z = uBoard.z + position.z * uNah, e = .16; vec4 a, b, t1, t2; float s, s2;
         vec3 p = fein(u, z, a, b, s), u0 = fein(uSp[min(k + 1, ${NAH - 1})], z, t1, t2, s2), u1 = fein(uSp[max(k - 1, 0)], z, t1, t2, s2), z0 = fein(u, z - e, t1, t2, s2), z1 = fein(u, z + e, t1, t2, s2);      // die Spalten laufen zum Strand, u läuft zum Meer: u1 ist die Spalte davor

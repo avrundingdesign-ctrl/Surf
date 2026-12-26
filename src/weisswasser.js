@@ -150,7 +150,7 @@ export function createWhitewater(d, wave, shared, tS) {
         vec3 p = vec3(h.x, h.y * mix(1., .72, smoothstep(12., 40., s / uMass.y)), z);
         // Solange die Tube offen ist, bleibt sie frei: alles hinter dem Vorhang der Lippe fällt weg
         vec3 L = mix(uLippe[ty.x], uLippe[ty.y], m); vec2 Z = mix(uZu[ty.x], uZu[ty.y], m);
-        float innen = max(p.x - L.x - L.y * sqrt(max(0., L.z - p.y) * .2039), (p.y - L.z) * 3.); vI = mix(innen, 1., smoothstep(Z.x, Z.y, s));${gipfel ? ' p.x = dehne(p.x, gq); p.y *= gq;' : ''}
+        float innen = max(p.x - landet(L.x + L.y * sqrt(max(0., L.z - p.y) * .2039), za / uMass.x, abs(z - cameraPosition.z) / uMass.x), (p.y - L.z) * 3.); vI = mix(innen, 1., smoothstep(Z.x, Z.y, s));${gipfel ? ' p.x = dehne(p.x, gq); p.y *= gq;' : ''}
         vP = p; vV = position.x; vY = h.z; vZ = za; vNn = vec3(0.); vBr = 1.;
         if (nv > 0.){
           vec3 a = stelle(position.x + DV, z) - stelle(position.x - DV, z), b = stelle(position.x, z + .16) - stelle(position.x, z - .16); vNn = normalize(cross(vec3(a.xy, 0.), vec3(b.xy, .32)) + 1e-6);

@@ -14,12 +14,13 @@ import { auspacken, packen } from './paket.js';
 import { Sound } from './audio.js';
 import { rippleTexture, foamTexture } from './textures.js';
 import { createSky, SUN } from './sky.js'; import { Spiegel } from './spiegel.js';
-import { createWater, createNachbarn } from './water.js';
+import { createWater, createNachbarn, WAVE_GLSL } from './water.js';
 import { createBoard } from './board.js';
 import { BOARDS } from './boards.js'; import { BoardMenu, HaltungMenu, StufenMenu } from './boardmenu.js';
 import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
+import { createEinschlag } from './lippe.js';
 import { clamp, smooth, TYPES, WAVE } from './profile.js';
 import { closeoutFuer as closeoutHier, ladeSpot, masse, sonneZurWelle, spotHoehe, spotMenue, wellentempo } from './spot.js';
 import { createLand, stelleLand } from './land.js';
@@ -77,6 +78,7 @@ const figur = await ladeFigur(shared, await pakete.figur); if (figur) {
 const nass = new Eintauchen(spray, shared.uHand.value), linse = new Linse(renderer, SUN);
 const wwDaten = await ladeWeisswasser(await pakete.schaum), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
+const einschlag = createEinschlag(water, WAVE_GLSL, spray.mesh.material.uniforms.uPx); scene.add(einschlag);      // Gischt dort, wo die Lippe aufs Wasser trifft
 await atmen();
 { const m = water.material, [loch, fleck] = water.userData.stoffe; for (const k of [loch, m]) { water.material = k; fleck.visible = nachbarn.children[0].visible = k === loch; renderer.compile(scene, camera); } }      // alles vorab übersetzen, sonst hakt es beim ersten Paddeln
 

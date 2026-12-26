@@ -1,5 +1,5 @@
 // Macht Bilder vom laufenden Spiel: node werkzeug/bilder.mjs <art> <ziel ohne Endung> ["query"] [ansichten]
-//   welle     feste Kameras an der Bruchstelle: vorn, schraeg, nah, oben, hinten
+//   welle     feste Kameras an der Bruchstelle: vorn, schraeg, nah, oben, hinten, rohr (aus der Tube auf den Einschlag der Lippe)
 //   fahrt     aus Sicht des Surfers im Cutback und beim Blick zurück
 //   tube      aus der Tube nach vorn und zurück
 //   paddel    ein Kreislauf im Wasser: warten, anpaddeln, aufstehen, Rückweg, Duckdive, dazu je ein Bild vor und nach dem Wechsel der Bezugswelle
@@ -12,7 +12,7 @@
 // Beispiel: node werkzeug/bilder.mjs welle bild "nur=weich" vorn,nah     (nur=hohl|steil|zu|weich hält eine Sektion fest)
 import { chrome, FREI, SPIEL } from './chrome.mjs';
 const [, , art = 'welle', ziel = 'bild', q = '', only = ''] = process.argv, AUS = `document.querySelectorAll('#hud,#tip,#end').forEach((e) => (e.style.display = 'none'));`;
-const SICHT = { vorn: [[17, 2.2, 6], [4, 1.2, 6]], schraeg: [[13, 2.0, -7], [3.5, 1.2, 6]], nah: [[9.5, 1.5, 1], [4.5, 1.3, 7]], oben: [[16, 9, 10], [3, 0.5, 10]], hinten: [[-7, 5, -4], [4, 1, 8]] };
+const SICHT = { vorn: [[17, 2.2, 6], [4, 1.2, 6]], schraeg: [[13, 2.0, -7], [3.5, 1.2, 6]], nah: [[9.5, 1.5, 1], [4.5, 1.3, 7]], oben: [[16, 9, 10], [3, 0.5, 10]], hinten: [[-7, 5, -4], [4, 1, 8]], rohr: [[1.9, 1.2, 1.5], [3.4, 0.3, 6]] };
 const KUESTE = { strand: [[10, 3, -10], [90, 9, 60], 35], entlang: [[12, 6, -10], [120, 8, -40], 50], nah: [[30, 2, -20], [130, 6, -60], 28], totale: [[-14, 9, 25], [120, 14, -50], 72] };
 const TUBE = [[[2.2, 1.3, 3], [2.4, 1.2, -8]], [[2.2, 1.3, -1], [2.6, 1.2, 9]], [[9, 1.6, -2], [3.5, 1.2, 12]], [[16, 5, 26], [2, 1, 10]]];
 // Bei „schaum“ würfelt das Spiel immer gleich und jede Ansicht beginnt neu, damit sich zwei Läufe Bild für Bild vergleichen lassen. nahe(d, dz, y) stellt die Kamera d Meter vor die Fläche, dz Meter hinter die Bruchstelle:
