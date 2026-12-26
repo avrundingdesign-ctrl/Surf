@@ -11,7 +11,7 @@ import { auspacken, packen } from '../src/paket.js';
 import { Wertung, WERT } from '../src/wertung.js';
 import { STUFEN } from '../src/stufen.js';
 import { SPOTS, baueSpot, closeoutFuer, verlege, waehlen } from '../src/spot.js';
-import * as THREE from 'three'; import { Rig } from '../src/rig.js'; import { Koerper, eingabe } from '../src/pose.js'; import { BOARDS } from '../src/boards.js'; import { skelett } from './figur.mjs';
+import * as THREE from 'three'; import { Rig } from '../src/rig.js'; import { Koerper, eingabe } from '../src/pose.js'; import { BOARDS } from '../src/boards.js'; import { skelett } from './skelett.mjs';
 
 const teil = process.argv[2], an = (t) => !teil || teil === t, P = buildProfile(), DT = 1 / 240, NICHTS = { a: false, d: false, sitz: false, tauch: false, auf: false }, RUHIG = { cutback: false, air: false, tube: false };
 let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };

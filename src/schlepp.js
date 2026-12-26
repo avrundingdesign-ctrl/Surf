@@ -17,15 +17,20 @@ export const ZUG = {
   winkel: [0.10, 0.75], // so weit fährt der Jetski erst geradeaus zum Strand und am Ende schräg die Welle entlang, rad
   quer: 3.7,            // so schnell geht es am Ende die Welle entlang, m/s im Maß der Übungswelle
   hoch: 0.80, schwung: 0.30, halt: [0.42, 1.06],   // Platz auf der Wand: ohne Taste, mit A oder D, Grenzen (0 unten, 1 Kamm)
-  auslauf: 24,          // so weit hinter dem Ende der Bruchlinie ist es geschafft, m im Maß der Zeiten
+  auslauf: [24, 3],     // so weit hinter dem Ende der Bruchlinie ist es geschafft, m im Maß der Zeiten. Links in die Schulter, rechts vor den Felsen schneller hinten raus
+  rechte: 0,            // so viele Wellen sind Rechte, 0 bis 1. Auf ANTEIL, sobald das Bild gespiegelt werden kann (Paket spiegel)
+  serie: 4, zwei: 2,    // höchstens so viele Linke und so viele Rechte hintereinander
+  fels: 120, zwei_mal: 1.3,   // Sturz so nah an den Felsen, m: Es drückt einen ein zweites Mal unter Wasser, so viele Sekunden länger
   augen: [0.9, 1.5], tele: [1.9, 2.3], holen: 3.0, ende: 0.45,   // Szene ohne und mit Sturz: eigene Augen, Tele von der Klippe, der Jetski holt einen ab. ende: Blende am Schluss, s
 };
 const tangent = (a, n) => norm(add(a, n, -dot(a, n)));
 
+export const ANTEIL = 0.3;       // mit serie und zwei wird daraus gut jede dritte Welle
+
 export class Schlepp {
   constructor(wave, surfer) {
     this.wave = wave; this.surfer = surfer; this.ski = { p: [0, 0, 0], v: [0, 0, 0], h: [1, 0, 0], n: [0, 1, 0], gas: 1, da: true };
-    this.paddler = null; this.lineup = { nachbarn: (x) => this.nachbarn(x) }; this.start();
+    this.rechte = ZUG.rechte; this.zufall = Math.random; this.folge = [0, 0]; this.neueWelle = null; this.paddler = null; this.lineup = { nachbarn: (x) => this.nachbarn(x) }; this.start();
   }
   setBoard(b) { this.surfer.setBoard(b); }
   get wer() { return this.surfer; }
@@ -33,11 +38,21 @@ export class Schlepp {
   // s am Surfer im Maß der Übungswelle
   get sn() { return this.wave.sAt(this.surfer.z) / this.wave.mz; }
 
-  start() { this.wellen = 0; this.meldung = null; this.muster = [0, 0]; this.sprung = 0; this.ansSeil(); }
+  // links: Das Startbild bleibt bei der Linken, die Kamera auf der Klippe steht dafür richtig
+  start({ links = false } = {}) { this.nurLinks = links; this.wellen = 0; this.meldung = null; this.muster = [0, 0]; this.sprung = 0; this.ansSeil(); }
   // gleich auf der Welle, für Werkzeuge und Tests
-  stehend() { this.start(); const w = this.wave; w.prog = 0; w.zBreak = w.zAt(0); this.surfer.reset(); this.ab = null; this.unten = 0.1; this.los = this.surfer.f.s / w.mz; this.wellen = 1; this.modus = 'ride'; this.skiWeg(true); }
+  stehend(opt) { this.start(opt); const w = this.wave; w.prog = 0; w.zBreak = w.zAt(0); this.surfer.reset(); this.ab = null; this.unten = 0.1; this.los = this.surfer.f.s / w.mz; this.wellen = 1; this.modus = 'ride'; this.skiWeg(true); }
+
+  // +1 Linke, -1 Rechte. Ausgelost beim Schnitt zurück ans Seil, da ist das Bild schwarz. Beide sind als Linke gerechnet, hier unten ist also immer links vorn
+  get seite() { return this.wave.seite ?? 1; }
+  waehleSeite() {
+    const S = this.wave.swell, L = S.linke ?? S, [links, rechts] = this.folge; if (!L.rechte || !(this.rechte > 0)) return;
+    const r = !this.nurLinks && (this.rechte >= 1 || links >= ZUG.serie || (rechts < ZUG.zwei && this.zufall() < this.rechte)); this.folge = r ? [0, rechts + 1] : [links + 1, 0];
+    if ((r ? L.rechte : L) !== S) { this.wave.nimm(r ? L.rechte : L); this.neueWelle?.(); }
+  }
 
   ansSeil() {
+    this.waehleSeite();
     const w = this.wave, m = w.mz, S = ZUG; this.modus = 'ziehen'; this.t = 0; this.los = null; this.hoch = S.hoch; this.hochV = 0; this.schw = 0;
     w.prog = S.gut[1] * m - 2 * m - WAVE.peel * S.dauer - (w.sVon(6 * m, false) - w.prog); w.zBreak = w.zAt(0); this.z = 6 * m + 0.42 * S.quer * m * S.dauer * 0.55;
     const s = this.surfer; s.reset(); this.seilStelle(0); s.v = [0, 0, 0]; this.alt = [...s.p]; this.v = null; this.leg = 1.28; this.gebeugt = 0;
@@ -85,8 +100,9 @@ export class Schlepp {
     // Die Abfahrt zählt, sobald man unten ist: Höhe, Dauer, größtes Tempo über Grund und wie nah man an der Lippe losgelassen hat
     const ab = this.ab; if (ab && s.status === 'ride') { ab.oben = Math.max(ab.oben, s.p[1]); ab.kmh = Math.max(ab.kmh, s.kmh); if (s.p[1] > ab.oben - 0.6) ab.t = s.time; if (s.hf < 0.22 && ab.oben - s.p[1] > 0.4 * w.swell.wand) { this.ab = null; this.unten = s.time; s.event = { t: s.time, type: 'abfahrt', hoch: ab.oben - s.p[1], dur: s.time - ab.t, kmh: ab.kmh, wand: w.swell.wand, tief: smooth(-15, -5, this.los) }; } }
     this.skiFrei(dt, this.t < 1.1 ? this.ski.p[0] : -13 * m, Math.min(s.z - 30 * m, this.weg.z), 0.8);
-    if (s.status !== 'ride') this.fertig(s.reason, !s.sanft);
-    else if (s.z < w.ende - ZUG.auslauf * m && !s.air) this.fertig('Geschafft: raus über die Schulter', false);
+    // Hinter dem Ende der Bruchlinie ist jeder Weg hinten hinaus geschafft
+    if (s.status !== 'ride' && !(s.sanft && s.z < w.ende)) this.fertig(s.reason, !s.sanft);
+    else if (s.status !== 'ride' || (s.z < w.ende - ZUG.auslauf[+(this.seite < 0)] * m && !s.air)) this.fertig(this.seite < 0 ? 'Geschafft: vor den Felsen raus' : 'Geschafft: raus über die Schulter', false);
   }
 
   ziehen(dt, e) {
@@ -111,16 +127,17 @@ export class Schlepp {
 
   fertig(grund, sturz) {
     const s = this.surfer; if (this.moment === 'frueh' && s.time < (this.los < -15 ? 14 : 6) && /^(Hinten|Zu langsam|Zu weit vor|Die Welle ist|Vom Weiß)/.test(grund)) grund = 'Zu früh losgelassen, die Welle war noch nicht steil genug'; else if (this.moment === 'spaet' && sturz && s.time < 5) grund = 'Zu spät losgelassen, die Lippe war schon da';
-    this.meldung = { grund, sturz, t: this.wave.time }; this.sturz = sturz; this.modus = 'szene'; this.t = 0; this.dauer = ZUG.augen[+!!sturz] + ZUG.tele[+!!sturz] + ZUG.holen; this.geholt = false; const g = this.gleit = { x: s.p[0], z: s.p[2], y: s.p[1], vx: s.v[0], vz: s.v[2] }; s.status = sturz ? 'wipeout' : 'ride'; s.air = false; this.alt = [...s.p]; if (g.x < -4) g.hinten = true;
+    this.meldung = { grund, sturz, t: this.wave.time }; this.sturz = sturz; this.modus = 'szene'; this.t = 0; this.felsen = !!sturz && (this.wave.fels?.(s.z) ?? 999) < ZUG.fels; this.augen = ZUG.augen[+!!sturz] + (this.felsen ? ZUG.zwei_mal : 0); this.dauer = this.augen + ZUG.tele[+!!sturz] + ZUG.holen; this.geholt = false; const g = this.gleit = { x: s.p[0], z: s.p[2], y: s.p[1], vx: s.v[0], vz: s.v[2] }; s.status = sturz ? 'wipeout' : 'ride'; s.air = false; this.alt = [...s.p]; if (g.x < -4) g.hinten = true;
   }
   // Szene: Nach dem Sturz drückt es einen unter Wasser und der Jetski kommt über die Schulter. Sonst gleitet man aus, er legt sich daneben und beide fahren hinaus
   szene(dt) {
     const w = this.wave, s = this.surfer, g = this.gleit, m = w.mz, T = this.t, k = 1 - Math.exp(-dt / 0.9); if (T > this.dauer) return this.ansSeil(); if (T > this.dauer - ZUG.holen) return this.abholen(dt);
-    if (this.sturz) { g.vx += (-6 - g.vx) * k; g.vz += (0 - g.vz) * k; } else { const mit = smooth(1.6, 3.0, T); g.vx += (lerp(-2, 1.5, mit) - g.vx) * k; g.vz += (lerp(-7, -15, mit) - g.vz) * k; }
-    g.x += g.vx * dt; g.z += g.vz * dt; const u = this.uBei(g.x, g.z), f = w.frame(u, g.z); s.u = u; s.z = g.z; s.f = f; g.y += (f.y - (this.sturz ? 0.9 : 0) - g.y) * (1 - Math.exp(-dt / 0.18)); s.p = [f.x, g.y, g.z]; s.v = [g.vx, 0, g.vz]; s.nb = s.nb.map((q, i) => q + (f.n[i] - q) * (1 - Math.exp(-dt / 0.2))); s.nb = norm(s.nb);
+    // Rechts stehen vorn die Felsen: Man bleibt hinter der Welle zurück, statt mit ihr weiter zum Ufer zu treiben
+    if (this.sturz) { g.vx += ((this.seite < 0 ? -0.85 * WAVE.c : -6) - g.vx) * k; g.vz += (0 - g.vz) * k; } else if (this.seite < 0) { g.vx += (-0.95 * WAVE.c - g.vx) * (1 - Math.exp(-dt / 0.6)); g.vz += (-9 - g.vz) * k; } else { const mit = smooth(1.6, 3.0, T); g.vx += (lerp(-2, 1.5, mit) - g.vx) * k; g.vz += (lerp(-7, -15, mit) - g.vz) * k; }
+    g.x += g.vx * dt; g.z += g.vz * dt; const u = this.uBei(g.x, g.z), f = w.frame(u, g.z); s.u = u; s.z = g.z; s.f = f; g.y += (f.y - (this.sturz ? 0.9 - 1.6 * this.luft : 0) - g.y) * (1 - Math.exp(-dt / 0.18)); s.p = [f.x, g.y, g.z]; s.v = [g.vx, 0, g.vz]; s.nb = s.nb.map((q, i) => q + (f.n[i] - q) * (1 - Math.exp(-dt / 0.2))); s.nb = norm(s.nb);
     if (!this.sturz) { const h = tangent([g.vx + WAVE.c, 0, g.vz], s.nb), q = 1 - Math.exp(-dt / 0.3); s.h = tangent(add(s.h.map((a) => a * (1 - q)), h, q), s.nb); } else s.h = tangent(s.h, s.nb);
     s.right = cross(s.h, s.nb); s.w = Math.max(2, Math.hypot(g.vx + WAVE.c, g.vz) * 0.8); s.side *= 1 - k; s.lean *= 1 - k; s.skid = s.stall = 0; s.leg += (1.3 - s.leg) * k; s.crouch = clamp((1.42 - s.leg) / 0.58);
-    this.skiFrei(dt, this.sturz ? g.x + (T < 3 ? -8 : 1.5) : g.x + 1.9, this.sturz ? g.z - 14 * smooth(3.5, 1, T) : g.z - 1.2, this.sturz ? 1.2 : 1.7);
+    this.skiFrei(dt, this.sturz ? g.x + (T < 3 ? -8 : 1.5) : g.x + 1.9 - (this.seite < 0 ? 26 * smooth(2.8, 0.8, T) : 0), this.sturz ? g.z - 14 * smooth(3.5, 1, T) : g.z - 1.2, this.sturz ? 1.2 : 1.7);
   }
   // Letzte Einstellung der Szene, ein Filmschnitt: Man hängt wieder am Seil, vor der nächsten Welle, quer zur Klippe. Weit genug vor der Wand, damit nichts davor liegt
   abholen(dt) {
@@ -132,12 +149,14 @@ export class Schlepp {
   // 0 bis 1: so schwarz ist das Bild beim Schnitt zurück ans Seil
   get blende() { return this.modus === 'szene' ? smooth(this.dauer - ZUG.ende, this.dauer - 0.05, this.t) : this.modus === 'ziehen' ? smooth(ZUG.ende, 0, this.t) : 0; }
   // Kamera der Szene: erst aus den eigenen Augen, dann von der Klippe, dann beim Abholen. null: eigene Augen
-  get sicht() { return this.modus !== 'szene' ? null : this.geholt ? 'holen' : this.t > ZUG.augen[+!!this.sturz] ? 'tele' : null; }
+  get sicht() { return this.modus !== 'szene' ? null : this.geholt ? 'holen' : this.t > this.augen ? 'tele' : null; }
   // Richtung vom Surfer zum Jetski, für den Blick am Seil
   get blick() { const a = this.surfer.p, b = this.ski.p; return { yaw: Math.atan2(b[0] - a[0], -(b[2] - a[2])) }; }
   get amSeil() { return this.modus === 'ziehen' || (this.modus === 'szene' && this.geholt); }
   // 0 bis 1: so viel Weißwasser hat man nach dem Sturz vor den Augen
-  get gespuelt() { return this.modus === 'szene' && this.sturz && !this.sicht ? smooth(0, 0.14, this.t) * (0.95 + 0.04 * Math.sin(this.t * 9)) : 0; }
+  // Dicht vor den Felsen kommt man kurz hoch und bekommt gleich die nächste Ladung ab
+  get gespuelt() { return this.modus === 'szene' && this.sturz && !this.sicht ? smooth(0, 0.14, this.t) * (0.95 + 0.04 * Math.sin(this.t * 9)) - 0.75 * this.luft : 0; }
+  get luft() { return this.felsen ? smooth(1.15, 1.45, this.t) * smooth(2.05, 1.8, this.t) : 0; }
   // Vorschlag des Autopiloten am Seil. Auf der Welle fährt der normale (autopilot.js)
   vorschlag(bei = -9.5) { return this.modus === 'ride' ? null : { steer: 0, back: false, crouch: this.modus === 'ziehen' && this.sn > bei }; }
 
