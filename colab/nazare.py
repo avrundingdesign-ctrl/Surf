@@ -1,10 +1,11 @@
-# Aus den gerechneten Swells von Nazaré ablesen, wo die Linke bricht und wie sie läuft.
+# Aus den gerechneten Swells von Nazaré ablesen, wo die Linke und die Rechte brechen und wie sie laufen.
 #   SPOT=nazare python colab/nazare.py          liest daten/nazare/swell/, schreibt daten/nazare/linien.json und zeigt eine Tabelle
 #   SPOT=nazare python colab/nazare.py bild x.png H6.5_T14_R300_W+0.0     dazu eine Karte
-#   SPOT=nazare python colab/nazare.py spiel       schreibt die drei ausgesuchten Swells nach public/nazare.json
+#   SPOT=nazare python colab/nazare.py spiel       schreibt die ausgesuchten Wellen nach public/nazare.json, je Größe eine Linke und eine Rechte
 #
 # Anders als am Riff gibt es hier keine Kante. Der Swell kreuzt sich mit dem Teil, den der Canyon umlenkt, dadurch stehen mehrere Spitzen
-# nebeneinander. Jede Spitze bricht zuerst in ihrer Mitte, von dort läuft der Bruch nach beiden Seiten. Die Linke läuft nach Norden, vom Felsen weg.
+# nebeneinander. Jede Spitze bricht zuerst in ihrer Mitte, von dort läuft der Bruch nach beiden Seiten. Die Linke läuft nach Norden, vom Felsen weg,
+# die Rechte nach Süden, auf die Landspitze mit dem Leuchtturm zu. Auch sie steht als Linke in der Datei (seite: -1), das Spiel spiegelt das Bild.
 #
 # Gerechnet: Bruchstelle, Ankunft, Höhe, Laufrichtung. Gesetzt sind die Glättung (mit der Wurzel der Größe gestreckt) und die Grenzen, bis wohin man fährt.
 import json, math, os, sys
@@ -46,13 +47,24 @@ def ablesen(d, linie):
     return dict(ort=B, zeit=zeit, H=H, h=h, lauf=lauf, c=c, quer=quer, roh=roh, bogen=np.cumsum(ds), hol=hol)
 
 
-def linke(r):
+def andersherum(r):
+    """Dieselbe Bruchlinie von Nord nach Süd gelesen: Damit ist die Rechte für alles Weitere eine Linke. Ort und Laufrichtung bleiben die echten."""
+    return dict(r, quer=-r['quer'][::-1], bogen=r['bogen'][-1] - r['bogen'][::-1], **{k: r[k][::-1] for k in ('ort', 'zeit', 'H', 'h', 'lauf', 'c', 'roh')})
+
+
+def zum_fels(ort):
+    """Abstand jeder Stelle zu den Felsen der Landspitze und des Strands daneben, m. Fels ist, was im Raster höher als 1 m unter dem Meer liegt."""
+    d = np.load(os.path.join(DATEN, 'boden.npz')); z = d['spot']; x0, y0 = d['spot_ecke']; s = float(d['spot_dx']); j, i = np.nonzero(z > -1); p = np.stack([i * s + x0, j * s + y0], 1); p = p[(abs(p[:, 1]) < 700) & (p[:, 0] < 400)]
+    return np.array([np.hypot(*(p - o).T).min() for o in ort])
+
+
+def linke(r, klein=KLEIN):
     """Alle Strecken, auf denen der Bruch nach Norden läuft: von einer Spitze (größte Höhe am Bruch) so weit, wie die Welle groß genug bleibt.
     Fahrbar ist darin das längste Stück, auf dem der Bruch nach links läuft und langsam genug ist."""
     t, H, n = r['zeit'], r['H'], len(r['zeit']); o = []; w = 25                                         # Spitzen liegen mindestens 100 m auseinander
     for a in [i for i in range(n) if H[i] >= H[max(0, i - w):i + w + 1].max() - 1e-9 and H[i] > 0.6 * H.max()]:
         e = a
-        while e + 1 < n and H[e + 1] > KLEIN * H[a]: e += 1
+        while e + 1 < n and H[e + 1] > klein * H[a]: e += 1
         a0 = a
         while a0 > 0 and H[a0 - 1] > 0.9 * H[a]: a0 -= 1                                             # die Spitze selbst ist breit, los geht es auf ihrer Nordhälfte oder etwas davor
         gut = (r['quer'][a0:e + 1] > 0) & (r['quer'][a0:e + 1] < SCHNELL); k = np.nonzero(gut)[0]
@@ -68,6 +80,10 @@ def linke(r):
 # Die drei Größen fürs Spiel: Swell, welche Linke (Nord der Spitze) und die gewünschte Wand in m. Die gerechnete Höhe H ist die der Wellentheorie (Tal bis Kamm),
 # die Wand im Spiel ist wie an den anderen Spots 1,15-mal so hoch. Der Rest bis zum glatten Wunschwert steht als "passung" in der Datei.
 WAHL = [('H6.5_T18_R285_W+0.0', 338, 12.0), ('H9.0_T14_R285_W+0.0', 13, 15.0), ('H9.0_T18_R315_W+0.0', 247, 20.0)]
+# Die Rechten dazu, gemeint ist hier der Nordwert des Starts. Sie laufen vor der Landspitze entlang und enden FREI Meter vor dem Fels, auch wenn sie dahinter noch weiter brächen.
+# Dafür dürfen sie am Ende kleiner sein als die Linken (Anteil der größten Höhe). Bei 12 m ist der gerechnete Swell größer als die Welle im Spiel, siehe passung
+WAHL_RECHTS = [('H9.0_T18_R300_W+0.0', 128, 12.0), ('H9.0_T14_R285_W+0.0', 0, 15.0), ('H9.0_T18_R285_W+0.0', -9, 20.0)]
+FREI, KLEIN_RECHTS = 62.0, 0.5
 WAND, NETZ, PEEL = 1.15, 2.0, 5.2                                   # wie in sektionen.py
 
 
@@ -81,12 +97,21 @@ def fuers_spiel(r, q, wand):
                 boden=dict(laser=round(float((her == 0).mean()), 2), faecherlot=round(float((her == 1).mean()), 2), modell=round(float((her >= 2).mean()), 2)), c=round(float(np.interp(Y, y, r['c'][s:e + 1]).mean()), 1), dauer=round(float(dt.sum()), 1), laenge=round(float(Y[-1])))
 
 
+def zeige(d, r, q, wand, n, l, o, **mehr):
+    f = fuers_spiel(r, q, wand)
+    if mehr: E, N = np.array(f['ort'], float).T; mehr['fels'] = [round(float(a)) for a in zum_fels(np.stack([E, N], 1))]
+    o.append(dict(hoehe=float(d['H0']), periode=int(d['T']), richtung=int(d['richtung']), stand=float(d['stand']), **f, **mehr)); v = PEEL / np.array(f['k']); g = np.hypot(v, f['c'])
+    print(f"{wand:.0f} m Wand aus {n}: ab {f['ort'][0]} bis {f['ort'][-1]}, {f['laenge']} m am Kamm in {f['dauer']} s, Bruch {v.min():.1f} bis {v.max():.1f} m/s, über Grund {3.6 * g.min():.0f} bis {3.6 * g.max():.0f} km/h, Wand {f['hoehe_wand'][0]} bis {f['hoehe_wand'][-1]} m, Passung {f['passung']}, Boden {f['boden']}")
+
+
 def schreibe_spiel(l):
     o = []
     for n, nord, wand in WAHL:
         d = saintleu.laden(os.path.join(DATEN, 'swell', n + '.npz')); r = ablesen(d, l); q = min(linke(r), key=lambda q: abs(q['spitze'][1] - nord)); assert abs(q['spitze'][1] - nord) < 30, (n, q['spitze'])
-        f = fuers_spiel(r, q, wand); o.append(dict(hoehe=float(d['H0']), periode=int(d['T']), richtung=int(d['richtung']), stand=float(d['stand']), **f)); v = PEEL / np.array(f['k']); g = np.hypot(v, f['c'])
-        print(f"{wand:.0f} m Wand aus {n}: ab {f['ort'][0]} bis {f['ort'][-1]}, {f['laenge']} m am Kamm in {f['dauer']} s, Bruch {v.min():.1f} bis {v.max():.1f} m/s, über Grund {3.6 * g.min():.0f} bis {3.6 * g.max():.0f} km/h, Wand {f['hoehe_wand'][0]} bis {f['hoehe_wand'][-1]} m, Passung {f['passung']}, Boden {f['boden']}")
+        zeige(d, r, q, wand, n, l, o)
+    for n, nord, wand in WAHL_RECHTS:
+        d = saintleu.laden(os.path.join(DATEN, 'swell', n + '.npz')); r = andersherum(ablesen(d, l)); q = min(linke(r, KLEIN_RECHTS), key=lambda q: abs(q['start'][1] - nord)); assert abs(q['start'][1] - nord) < 15, (n, q['start'])
+        s, e = q['i']; nah = zum_fels(r['ort'][s:e + 1]); k = np.nonzero(nah < FREI)[0]; q['i'] = (s, s + int(k[0]) if len(k) else e); zeige(d, r, q, wand, n, l, o, seite=-1)
     json.dump(dict(quelle=saintleu.SPOT['quelle'], netz=NETZ, swells=o), open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'public', 'nazare.json'), 'w', encoding='utf8', newline='\n'), ensure_ascii=False, separators=(',', ':'))
 
 
@@ -97,11 +122,12 @@ if __name__ == '__main__':
     for p in sorted(glob.glob(os.path.join(DATEN, 'swell', '*.npz'))):
         n = os.path.basename(p)[:-4]
         if bild and n != bild[1]: continue
-        d = saintleu.laden(p); r = ablesen(d, l); f = linke(r); print(f'\n{n}: größte Welle am Bruch {r["H"].max():.1f} m bei Nord {r["ort"][r["H"].argmax()][1]:.0f}')
+        d = saintleu.laden(p); r = ablesen(d, l); f = linke(r); g0 = linke(andersherum(r), KLEIN_RECHTS); print(f'\n{n}: größte Welle am Bruch {r["H"].max():.1f} m bei Nord {r["ort"][r["H"].argmax()][1]:.0f}')
         for q in f: print(f"  Linke ab {q['start']} (Spitze Nord {q['spitze'][1]}) bis {q['ende']}: {q['H']:.1f} m hoch in {q['tiefe']} m Tiefe, {q['laenge']} m am Kamm in {q['dauer']:.0f} s = {q['quer']} m/s, Welle {q['c']} m/s nach {q['lauf']}°")
-        alle.append(dict(name=n, linken=f))
+        for q in g0: print(f"  Rechte ab {q['start']} (Spitze Nord {q['spitze'][1]}) bis {q['ende']}: {q['H']:.1f} m hoch in {q['tiefe']} m Tiefe, {q['laenge']} m am Kamm in {q['dauer']:.0f} s = {q['quer']} m/s, Welle {q['c']} m/s nach {q['lauf']}°")
+        alle.append(dict(name=n, linken=f, rechten=g0))
         if bild:
             import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as m; g, a = m.subplots(1, 2, figsize=(20, 10)); i = a[0].pcolormesh(d['E'], d['N'], d['H'], cmap='turbo'); g.colorbar(i, ax=a[0]); a[0].contour(d['E'], d['N'], d['tiefe'], levels=[0, 6, 10, 15, 20, 30], colors='w', linewidths=.7); a[0].contour(d['E'], d['N'], d['bruch'].astype(float), levels=[.5], colors='m', linewidths=1)
             a[0].contour(d['E'], d['N'], np.cos(2 * math.pi * d['zeit'] / d['T']), levels=[.96], colors='k', linewidths=.5); a[0].plot(*r['ort'].T, 'w-', lw=2); [a[0].plot(*r['ort'][slice(*q['i'])].T, 'r-', lw=4) for q in f]; a[0].plot(0, 0, 'r*', ms=14); a[0].set_xlim(-2000, 400); a[0].set_ylim(-400, 1600); a[0].set_title(n)
             y = r['ort'][:, 1]; a[1].plot(y, r['zeit'] - r['zeit'].min(), label='Ankunft s'); a[1].plot(y, r['H'], label='Höhe m'); a[1].plot(y, np.clip(r['quer'], -40, 40), label='Tempo am Kamm m/s'); a[1].grid(); a[1].legend(); g.tight_layout(); g.savefig(bild[0], dpi=55)
-    if not bild: json.dump([dict(a, linken=[{k: v for k, v in q.items() if k != 'i'} for q in a['linken']]) for a in alle], open(os.path.join(DATEN, 'linien.json'), 'w'), ensure_ascii=False)
+    if not bild: json.dump([dict(a, **{s: [{k: v for k, v in q.items() if k != 'i'} for q in a[s]] for s in ('linken', 'rechten')}) for a in alle], open(os.path.join(DATEN, 'linien.json'), 'w'), ensure_ascii=False)
