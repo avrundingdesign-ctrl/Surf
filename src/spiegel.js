@@ -30,6 +30,9 @@ export class Spiegel {
     renderer.renderBufferDirect = (k, ...rest) => { haken(); um = k.projectionMatrix.elements[0] < 0; zeichne.call(renderer, k, ...rest); um = false; };
   }
 
+  // Die Laufrichtung der Welle hat sich geändert (Nazaré: Linke und Rechte). v: Richtung zur Sonne in der Welt
+  neueSonne(v) { this.sonne.fromArray(v); this.sonneZ = v[2]; this.sonne.z *= this.seite; }
+
   // bild: nur das Bild umklappen, ohne Sonne und Muster zurückzudrehen (für die Tests)
   stelle(seite, bild = seite) {
     this.seite = seite; this.shared.uSeite.value = seite; this.sonne.z = seite * this.sonneZ; if (this.bild === bild) return; this.bild = bild; this.camera.updateProjectionMatrix();
