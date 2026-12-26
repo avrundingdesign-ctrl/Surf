@@ -108,7 +108,7 @@ Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Le
 
 ## Stand 26.12.2026
 
-Neu auf `weiter`, gebaut und mit dem Autopiloten getestet, vom Nutzer noch nicht beurteilt: Rechte mit Goofy/Regular, Nias, Hossegor mit A-Frames und Seitenwahl, Durchtauchen im Closeout, Seil und Griff in Nazaré. Bekannt: Mit dem Rücken zur Welle ragt der Körper an der Lippe manchmal groß ins Bild und wirkt von außen in tiefer Hocke zu krumm. Die Bildrate dieses Stands ist noch nicht gemessen.
+Neu auf `weiter`, gebaut und mit dem Autopiloten getestet, vom Nutzer noch nicht beurteilt: Rechte mit Goofy/Regular, Nias, Hossegor mit A-Frames und Seitenwahl, Durchtauchen im Closeout, Seil und Griff in Nazaré. Bekannt: Mit dem Rücken zur Welle ragt der Körper an der Lippe manchmal groß ins Bild und wirkt von außen in tiefer Hocke zu krumm. Bildrate auf dem M4 in Chrome (0,75, 1440x900): 60 fps ohne verpasstes Bild in Hossegor, Nias und auf der Übungswelle, in Safari und auf dem Intel-Notebook nicht gemessen.
 
 ## Stand 25.12.2026
 
