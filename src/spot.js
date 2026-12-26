@@ -43,6 +43,12 @@ export const SPOTS = {
     wort: { hoehe: { 1: 'klein', 1.4: 'mittel', 1.8: 'groß' }, richtung: { 285: 'West', 300: 'Westnordwest', 310: 'Nordwest' }, stand: { '-0.3': 'Ebbe', 0: 'mittel', 0.3: 'Flut' } },
     fuss: 'Die Rechte, Backdoor, fehlt. Höhlen im Riff sieht der Laser nicht. Bäume, Haushöhen und Farben sind geschätzt.',
   },
+  // Die erste Rechte: In nias.json steht seite: -1, Weg und Laufrichtung liegen wie auf der Karte, gerechnet wird sie als Linke. Alles an der Welle ist geschätzt (colab/nias.py). Sonne: Mitte Juni gegen 16.55 Uhr
+  nias: {
+    name: 'Lagundri Bay, Nias', datei: 'nias', bilder: 'nias', passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 210, stand: -0.2 }, weg: 'vom Riffeck bis in den Kanal der Bucht', sonne: [22.4, 295.2],
+    wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, stand: { '-0.2': 'Ebbe', 0.3: 'Flut' } },
+    fuss: 'Gemessen: Lage, Berge und die Kante der Riffplatte. Geschätzt: der Boden unter Wasser und damit die ganze Welle, dazu Palmen, Fassaden und Farben. Einen Tiefenplan der Bucht gibt es nicht, die Welle ist auf gutes Fahren ausgelegt.',
+  },
   // gross: eigene Küste, Jetski statt Paddeln, Tow-Brett (nazare.js, schlepp.js). Sonne: 15. Februar, gegen 16.30 Uhr
   nazare: {
     name: 'Nazaré, Portugal', datei: 'nazare', gross: true, vorgabe: { wand: 15 }, wort: {}, weg: 'von der Spitze der Sandbank in die Schulter', sonne: [16.4, 236],
@@ -187,7 +193,7 @@ export function spotMenue({ ort, daten, swell, land }, vor) {
     vor.before(box); return;
   }
   box.innerHTML = `<p><b>${t(ort.name)}.</b> ${t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), `<span class="hoch">${spotHoehe(swell)}</span>`)}</p>`
-    + WAHL.map(([k, name, wort]) => `<div><span>${t(name)}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ? t(ort.wort[k][v]) : wort(v)}</a>`).join('')}</div>`).join('')
+    + WAHL.filter(([k]) => daten.swells.some((s) => s[k] !== swell[k])).map(([k, name, wort]) => `<div><span>${t(name)}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ? t(ort.wort[k][v]) : wort(v)}</a>`).join('')}</div>`).join('')
     + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
   vor.before(box);
 }
