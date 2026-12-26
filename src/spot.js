@@ -178,7 +178,7 @@ async function ladeGross(ort, opt) {
 
 // Richtung zur Sonne im Bezugssystem der Welle (x zum Strand, gefahren wird nach -z), aus ihrem Stand am Himmel und der Laufrichtung der Welle
 export function sonneZurWelle([hoehe, richtung], swell) {
-  const R = Math.PI / 180, l = swell.lauf.reduce((a, b) => a + b, 0) / swell.lauf.length, w = (richtung - l) * R, h = Math.cos(hoehe * R); return [h * Math.cos(w), Math.sin(hoehe * R), h * Math.sin(w) * (swell.seite ?? 1)];
+  const R = Math.PI / 180, l = swell.lauf.reduce((a, b) => a + b, 0) / swell.lauf.length, w = (richtung - l) * R, h = Math.cos(hoehe * R); return [h * Math.cos(w), Math.sin(hoehe * R), h * Math.sin(w)];
 }
 
 // So hoch wird die Welle, für die Anzeige. plus: Riesenswell

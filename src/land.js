@@ -112,7 +112,7 @@ export function createLand(land, shared, ortSpot = {}, alles = false) {
 // Stellt die Landschaft so hin, dass der Fahrer an seiner Stelle auf der Karte steht und die Welle in ihre echte Richtung läuft
 // vor: so weit steht er neben der Bruchlinie des Riffs, im Bezugssystem der Welle
 export function stelleLand(gruppe, land, wave, z, oz, vor = 0) {
-  const w = (wave.lauf(z) - 90) * RAD, [e, n] = wave.ort(z), x = e - land.kopf.mitte[0], s = -(n - land.kopf.mitte[1]), c = Math.cos(w), q = Math.sin(w), r = wave.swell.seite ?? 1;      // r = -1: Rechte, gerechnet als Linke, darum liegt das Land hier gespiegelt
-  gruppe.rotation.y = r * w; gruppe.scale.z = r; gruppe.position.set(vor - (x * c + s * q), -wave.swell.stand, z - oz - r * (-x * q + s * c));
+  const w = (wave.lauf(z) - 90) * RAD, [e, n] = wave.ort(z), x = e - land.kopf.mitte[0], s = -(n - land.kopf.mitte[1]), c = Math.cos(w), q = Math.sin(w);
+  gruppe.rotation.y = w; gruppe.position.set(vor - (x * c + s * q), -wave.swell.stand, z - oz - (-x * q + s * c));
   if (gruppe.userData.ufer) { gruppe.updateMatrixWorld(); gruppe.userData.ufer.copy(gruppe.matrixWorld).invert(); }
 }
