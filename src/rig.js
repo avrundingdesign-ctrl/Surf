@@ -54,7 +54,7 @@ export class Rig {
     this.spiegel.set(n.x, n.y, n.z, -n.dot(pos) + 0.03 * ab + liegt.heb);      // Wasserspiegel am Brett als Ebene, für alles, was darunter durchscheint
 
     this.body.lerp(n.clone().lerp(new THREE.Vector3(0, 1, 0), 0.5).normalize(), 1 - Math.exp(-dt / 0.15)).normalize();
-    const eye = pos.clone().addScaledVector(n, lerp(0.40, 0.36, p.tief) * (1 - p.sitz)).addScaledVector(this.body, 0.84 * p.sitz).addScaledVector(h, lerp(0.22, -0.25, p.sitz) + 0.10 * p.tief);      // beim Duckdive drücken die Arme das Brett weg, der Kopf bleibt darüber
+    const eye = pos.clone().addScaledVector(n, lerp(0.40, 0.36, p.tief) * (1 - p.sitz)).addScaledVector(this.body, 0.84 * p.sitz).addScaledVector(h, lerp(0.22, -0.25, p.sitz) + 0.10 * p.tief * p.tief);      // beim Duckdive drücken die Arme das Brett weg, der Kopf bleibt darüber. Quadratisch, sonst springen beim Auftauchen nach dem Closeout die Hände
     const vor = Math.cos(p.psi), bx0 = vor > 0 ? Math.max(blick.x, 0.3 * vor) : Math.min(blick.x, 0.3 * vor);      // an einer überhängenden Wand zeigt die Nase nach hinten, der Kopf schaut trotzdem weiter nach vorn
     let yaw = Math.atan2(bx0, -blick.z); this.um += ((input.um && !unten ? 1 : 0) - this.um) * (1 - Math.exp(-dt / 0.1)); if (input.um && !unten) yaw = Math.atan2(-1, -0.25);      // umschauen: aufs Meer, dorthin, wo sie bricht
     while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;

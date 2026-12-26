@@ -69,7 +69,8 @@ export function createSky(shared, echteKueste = false) {
     fragmentShader: `varying vec3 vD; uniform float uUnter, uSee; ${SKY_GLSL}
       void main(){ vec3 d = normalize(vD); float ab = -d.y; vec3 tief = wassertiefe(d); d.y = max(d.y, 0.0005); vec3 c = skyFull(d);
       // Unter dem Horizont ist kein Himmel, sondern Wasser. Zu sehen nur, wenn das Auge eintaucht (uUnter), sonst liegt dort immer die Oberfläche
-      c = mix(c, tief, smoothstep(mix(mix(.05, .02, uSee), -.007, uUnter), mix(mix(.15, .05, uSee), -.003, uUnter), ab)); gl_FragColor = vec4(c, 1.);
+      c = mix(c, tief, smoothstep(mix(mix(.05, .02, uSee), -.007, uUnter), mix(mix(.15, .05, uSee), -.003, uUnter), ab));
+      c = mix(c, tief, smoothstep(.9, 1., uUnter)); gl_FragColor = vec4(c, 1.);      // ganz unter Wasser: Durch feine Lücken in der Wasserdecke blitzte sonst heller Himmel
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`,
