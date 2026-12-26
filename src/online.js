@@ -3,7 +3,7 @@
 // Die Punkte rechnet der Server aus den Manövern selbst nach, siehe fahrt() in wertung.js.
 const WEG = '/api/surf-it/', MERKE = 'szurf.beleg';
 // Diese Spots nimmt der Server an (surf_scores im TRIN-Repo). Ein neuer kommt erst dazu, wenn es dort die Migration gibt. Alle anderen fragen gar nicht erst
-const SPOTS_ONLINE = ['uebung', 'saint-leu', 'pipeline'];
+const SPOTS_ONLINE = ['uebung', 'saint-leu', 'pipeline', 'hossegor', 'nias', 'nazare'];
 
 async function frage(pfad, daten) {
   const r = await fetch(WEG + pfad, daten === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten) });

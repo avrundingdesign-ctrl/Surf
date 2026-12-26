@@ -37,7 +37,7 @@ export const note = (...a) => Math.round(Math.min(10, 10.6 * (1 - Math.exp(-((su
 // --- Punkte für die Online-Bestenliste ---
 // Die Note endet bei 10, die Punkte nicht. Eine Liste je Welle, darum gibt es für schwerere Stufen einen Bonus (Augenmaß, mit dem Autopiloten abgestimmt).
 // Der Server (TRIN-Repo, src/lib/surf-game-score.ts) rechnet genau dasselbe. Beide prüfen sich an derselben Datei surf-it-beispiele.json.
-export const FASSUNG = '1', BONUS = { stufe: { leicht: 1, mittel: 1.15, schwer: 1.3 }, riesig: 1 };
+export const FASSUNG = '2', BONUS = { stufe: { leicht: 1, mittel: 1.15, schwer: 1.3 }, riesig: 1 };
 const FELDER_JE = { tube: { dur: 2 }, air: { dur: 2, deg: 0, height: 2 }, cutback: { w: 2 }, slide: { deg: 0 }, turn: { druck: 2 }, closeout: { druck: 2, spaet: 2 }, abfahrt: { wand: 0, tief: 2 } }, rund = (x, n) => Math.round((x ?? 0) * 10 ** n) / 10 ** n + 0;
 // Was von einer Welle übertragen wird. Gerundet, damit beide Seiten mit denselben Zahlen rechnen
 export function fahrt(w, { spot, stufe, riesig, brett }) {

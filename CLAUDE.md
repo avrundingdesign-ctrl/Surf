@@ -58,11 +58,10 @@ Drumherum: `P` oder `Esc` Pause, `R` zurück ins Line-up, `V` auf der Welle von 
 - Probefahren immer auf http://localhost:5173, dort läuft `weiter`
 - Größere Teile entstehen in eigenen Ordnern unter `.claude/worktrees/` und kommen dann nach `weiter`. In jedem steht in `STAND.md` (nicht im Archiv), was fertig ist und was als Nächstes kommt, damit eine neue Sitzung dort weitermachen kann
 
-### Vor dem nächsten Livegang
+### Beim nächsten Livegang
 
-- Neue Manöver: am Closeout (`closeout` mit `druck` und `spaet`) und in Nazaré (`abfahrt`): Formel auch im TRIN-Repo ändern (`src/lib/surf-game-score.ts`), `FASSUNG` erhöhen, `surf-it-beispiele.json` neu schreiben
-- Neue Spots brauchen im TRIN-Repo eine Migration, `surf_scores` erlaubt nur `uebung`, `saint-leu` und `pipeline`. Danach `SPOTS_ONLINE` in `online.js` erweitern (`hossegor`, `nazare`, `nias`)
-- Entscheiden, was mit den alten Einträgen der Bestenliste passiert
+- Neue Manöver oder Spots: zuerst der Shop (TRIN-Repo), dann das Spiel. Formel in `src/lib/surf-game-score.ts`, Spots in `GAME_SPOTS` dort, dazu eine Migration (`surf_scores` prüft den Spot) und die Texte in `surfIt.ts` (de, en). Im Spiel `SPOTS_ONLINE` in `online.js` und `FASSUNG` in `wertung.js`, danach `node werkzeug/beispiele.mjs schreiben` und die Datei in beide Repos
+- Vorher die Live-Datenbank sichern und nachsehen, ob der Server genau den Stand von `main` im TRIN-Repo hat
 - Dann `weiter` nach `main` und erst danach `werkzeug/hochladen.sh live`
 
 ## Online (trin-clothing.de)
