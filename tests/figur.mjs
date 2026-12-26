@@ -1,12 +1,12 @@
 // Der Körper: fährt den ganzen Kreislauf und prüft, dass Füße auf dem Brett bleiben, nichts springt und nichts ungültig wird
 //   node tests/figur.mjs [brett]
-import { readFileSync } from 'node:fs'; import * as THREE from 'three';
+import { readFileSync } from 'node:fs'; import { fileURLToPath } from 'node:url'; import * as THREE from 'three';
 import { Wave } from '../src/wave.js'; import { buildProfile } from '../src/profile.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot, PaddelPilot } from '../src/autopilot.js'; import { Ablauf } from '../src/ablauf.js'; import { Rig } from '../src/rig.js'; import { BOARDS } from '../src/boards.js'; import { Koerper, eingabe } from '../src/pose.js';
 export function skelett(datei = new URL('../public/surfer.glb', import.meta.url)) {
   const d = readFileSync(datei), j = JSON.parse(d.subarray(20, 20 + d.readUInt32LE(12)).toString()), kn = new Set(j.skins[0].joints), o = j.nodes.map((n, i) => { const x = kn.has(i) ? new THREE.Bone() : new THREE.Object3D(); x.name = n.name; if (n.translation) x.position.fromArray(n.translation); if (n.rotation) x.quaternion.fromArray(n.rotation); if (n.scale) x.scale.fromArray(n.scale); return x; });
   j.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => o[i].add(o[c]))); const w = new THREE.Group(); j.scenes[0].nodes.forEach((i) => w.add(o[i])); const a = j.accessors[j.meshes[j.nodes.find((n) => n.name === 'augen').mesh].primitives[0].attributes.POSITION]; return { wurzel: w, auge: new THREE.Vector3(...a.min).add(new THREE.Vector3(...a.max)).multiplyScalar(0.5) };
 }
-const nur = process.argv[2], namen = Object.keys(BOARDS).filter((n) => !nur || n === nur), P = buildProfile({}); let fehler = 0;
+const direkt = process.argv[1] === fileURLToPath(import.meta.url), nur = process.argv[2], namen = Object.keys(BOARDS).filter((n) => direkt && (!nur || n === nur)), P = buildProfile({}); let fehler = 0;
 for (const name of namen) for (const seed of [3, 8]) {
   const wave = new Wave(P), s = new Surfer(wave), lauf = new Ablauf(wave, s), pilot = new Autopilot(), pilotW = new PaddelPilot({ weg: 'innen' }), rig = new Rig(new THREE.PerspectiveCamera(78, 1.6, 0.08, 4000), new THREE.Group()), { wurzel, auge } = skelett(), k = new Koerper(wurzel, auge), B = BOARDS[name];
   lauf.setBoard(B); k.setBrett(B); wave.reset({ seed, laenge: 170 }); lauf.start({ seed }); pilot.reset(); pilotW.reset(); rig.reset();
@@ -28,4 +28,4 @@ for (const name of namen) for (const seed of [3, 8]) {
   const gut = !z.nan && z.knochen < 0.002 && z.fuss < 0.02 && z.sprung > 0.01 && z.sprung < 0.18 && z.stehen > 300 && z.steckt < 0.012 && z.tief > 0.25 && z.beine[1] - z.beine[0] > 0.12; if (!gut) fehler++;
   console.log(`${gut ? 'ok    ' : 'FEHLER'} ${name.padEnd(10)} seed ${seed}: ${z.stehen} Bilder stehend, ${z.wasser} im Wasser, Füße ${(z.fuss * 100).toFixed(1)} cm daneben, Knochen ${(z.knochen * 1000).toFixed(2)} mm, größter Schritt ${(z.sprung * 100).toFixed(1)} cm (${z.wo}), im Brett ${(z.steckt * 100).toFixed(1)} cm (${z.steckWo}), Hand ${(z.tief * 100).toFixed(0)} cm tief, Unterschenkel schwingt ${((z.beine[1] - z.beine[0]) * 100).toFixed(0)} cm, Hals bis ${(z.hals * 100).toFixed(0)} cm (${(100 * z.lang / z.stehen).toFixed(0)} % der Bilder, ${z.schlimm}), Brettwechsel ${z.ruck}, Becken liegend ${z.becken.map((x) => x.toFixed(2)).join(' bis ')}${z.nan ? ', UNGÜLTIG ' + z.nan : ''}`);
 }
-process.exit(fehler ? 1 : 0);
+if (direkt) process.exit(fehler ? 1 : 0);

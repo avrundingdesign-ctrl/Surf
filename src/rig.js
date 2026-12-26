@@ -82,7 +82,7 @@ export class Rig {
     this.board.matrixAutoUpdate = false; M.compose(ort(l.p.clone()), l.q, new THREE.Vector3(1, 1, 1)); this.board.matrixWorldNeedsUpdate = true;
 
     // Er schaut dorthin, wo die Hände ins Wasser gehen
-    const d0 = h.clone().lerp(n, smooth(0.005, 0.055, s.tief)).normalize(); let yaw = Math.atan2(d0.x, -d0.z); while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;
+    const d0 = h.clone().lerp(n, smooth(0.005, 0.09, s.tief)).normalize(); let yaw = Math.atan2(d0.x, -d0.z); while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;
     spring(this, 'yaw', yaw, 15, dt); spring(this, 'pitch', clamp(Math.asin(clamp(d0.y, -1, 1)), -0.75, -0.08), 10, dt); spring(this, 'fov', 82, 3, dt); this.back = this.flight = this.allein = 0; this.unter = smooth(0.12, 0.45, s.tief);
     this.uebergang('sprung', eye, oz, dt); this.kopf.copy(eye); const [y, pi] = this.umsehen(dt, eye, this.yaw + Math.sin(t * 5.1) * 0.03 * this.unter, this.pitch + Math.sin(t * 6.7 + 1) * 0.03 * this.unter), d = new THREE.Vector3(Math.sin(y) * Math.cos(pi), Math.sin(pi), -Math.cos(y) * Math.cos(pi)), c = this.cam;
     if (external) { c.position.copy(eye).add(new THREE.Vector3(...external)); c.up.set(0, 1, 0); c.lookAt(eye); c.fov = 50; } else { c.position.copy(eye); c.up.set(0, 1, 0).applyAxisAngle(d, -0.22 * k * (1 - this.unter)); c.lookAt(eye.clone().add(d)); c.fov = this.fov; }
@@ -96,7 +96,7 @@ export class Rig {
   }
 
   update(dt, s, input, oz, t, external, m) {
-    if (s.tief > 0) return this.springen(dt, s, oz, t, external); this.leine = null; this.leib = this.board.matrix; this.unter = 0;
+    if (s.tief > 0.004) return this.springen(dt, s, oz, t, external); this.leine = null; this.leib = this.board.matrix; this.unter = 0;
     const n = V(s.nb), h = V(s.h), right = V(s.right), p = V(s.p); p.z -= oz;
     const bump = s.air ? 0 : chop(s.f.x + m[0], s.z + m[1], t, this.see, s.wave.wind.basis);
     p.addScaledVector(n, bump + 0.05);

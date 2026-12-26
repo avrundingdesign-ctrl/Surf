@@ -387,7 +387,7 @@ export class Surfer {
   tauchen(dt) {
     const W = this.wave, { L } = W;
     if (!this.durch) {
-      const last = norm(add(this.f.n.map((c) => c * Math.max(this.load, 2)), this.right, this.side)), a = norm(add(last.map((c) => c * 0.65), [0, 1, 0], 0.35)), wand = this.auf ? 0 : Math.max(smooth(0.2, 0.7, this.f.up[1]), smooth(3.2, 1.4, this.p[0] / L));
+      const a = [...this.nb], wand = this.auf ? 0 : Math.max(smooth(0.2, 0.7, this.f.up[1]), smooth(3.2, 1.4, this.p[0] / L));
       this.durch = { t: 0, nass: 0, leg: this.leg, a, h: [...this.h], kopf: add(this.p, a, this.leg), luft: norm([-0.85, lerp(-0.95, -0.12, wand), -0.55]), unten: norm([-1, -0.12, -0.22]), v: [Math.min(this.v[0], 1) * 0.5, clamp(this.v[1], -1, 2) * 0.3, this.v[2] * 0.9] };
       this.abT = -1; this.air = this.popped = this.inTube = false; this.rest = this.oben = this.auf = null; this.roof = Infinity; this.hold = this.commit = this.want = this.late = 0;
     }
@@ -401,7 +401,7 @@ export class Surfer {
     this.leg = lerp(lerp(d.leg, TUNE.lang, smooth(0, 0.28, d.t)), 0.3, smooth(0.35, 0.95, d.nass)); this.legV = 0; this.crouch *= Math.exp(-dt / 0.08);
     this.nb = a; this.h = tangent(d.h.map((c, i) => lerp(c, quer[i], k)), a); this.right = cross(this.h, a); this.v = [...d.v]; this.p = add(d.kopf, a, -this.leg); this.z = this.p[2]; this.f = W.frame(this.u, this.z);
     for (const n of ['lean', 'weight', 'stall', 'side', 'steer', 'skid', 'slip']) this[n] *= Math.exp(-dt / 0.08); this.load += (G - this.load) * (1 - Math.exp(-dt / 0.1)); this.w += (1.5 - this.w) * (1 - Math.exp(-dt / 0.4)); this.climb = 0;
-    this.tief = d.nass ? lerp(0.12, 1, smooth(0, 0.30, d.nass)) : Math.min(0.11, 0.005 + d.t * 0.25);
+    this.tief = d.nass ? lerp(0.12, 1, smooth(0, 0.30, d.nass)) : Math.min(0.11, 0.005 + d.t * 0.42);
     this.trueb = smooth(0.55, 1.05, d.nass);
     if ((d.nass > 0.6 && d.kopf[0] < -TUNE.hinter * L) || d.t > 4) this.fall('Unter der Welle durchgetaucht', true);
   }
