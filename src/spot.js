@@ -13,7 +13,7 @@ import { alsText, brauche } from './laden.js';
 import { t, zahl as komma } from './sprache.js';
 import { TYPES, TYPE, WAVE, buildProfile, clamp, fallTime, leseFormen, lerp, massstab, smooth, tempoZu } from './profile.js';
 import { grosserTyp, grossesTempo, vorbereiten } from './nazare.js';
-import { GipfelWave } from './gipfel.js';
+import { GipfelWave, geradeaus } from './gipfel.js';
 
 // So weit weicht das Spiel von den gerechneten Wellenformen ab, damit die Tube fahrbar ist. Von uns gesetzt, nicht gemessen:
 // die Lippe fliegt 1,8-mal so weit, bleibt beim Einschlag um ein Viertel der Wandhöhe höher, die Tube bleibt 1,9-mal so lange
@@ -143,7 +143,7 @@ export function verlege(daten, { bank } = {}) {
   if (!bank) return daten;
   return { ...daten, swells: daten.swells.map((s) => {
     const laenge = 2 * Math.round((bank.lang + s.laenge / 2) / 2), dehn = laenge / s.laenge, dauer = laenge / clamp(s.laenge / s.dauer, ...bank.tempo), quer = dauer / s.dauer, [e, n] = s.ort.at(-1), sand = s.strand.at(-1), raus = Math.max(0, bank.frei - sand), H = bank.hoch * Math.max(...s.teile.map((t) => t.H));
-    return { ...s, gipfel: bank.gipfel, laenge, dehn, gemessen: s.ort, dauer, k: s.k.map((k) => (k * quer) / dehn), ort: s.ort.map(([x, y]) => [e + (x - e) * quer - raus, n + (y - n) * dehn]), strand: s.strand.map((d) => sand + (d - sand) * quer + raus), teile: s.teile.map((t) => ({ ...t, von: t.von * dehn, bis: t.bis * dehn, H: Math.max(t.H, H) })) };
+    return { ...s, gipfel: bank.gipfel, frei: bank.frei, ...(bank.gipfel && { gerechnet: s.lauf, lauf: geradeaus(s.lauf) }), laenge, dehn, gemessen: s.ort, dauer, k: s.k.map((k) => (k * quer) / dehn), ort: s.ort.map(([x, y]) => [e + (x - e) * quer - raus, n + (y - n) * dehn]), strand: s.strand.map((d) => sand + (d - sand) * quer + raus), teile: s.teile.map((t) => ({ ...t, von: t.von * dehn, bis: t.bis * dehn, H: Math.max(t.H, H) })) };
   }) };
 }
 

@@ -1,5 +1,5 @@
 // Beachbreak mit Gipfeln: Jede Welle ist anders, bricht nach beiden Seiten und bleibt fahrbar.
-//   node tests/gipfel.mjs [plan|form|fahrt|weg|wende]     ohne Angabe alles
+//   node tests/gipfel.mjs [plan|form|sand|fahrt|weg|wende]     ohne Angabe alles
 import { readFileSync } from 'node:fs';
 import { WAVE, leseFormen } from '../src/profile.js';
 import { SPOTS, baueSpot, closeoutFuer, verlege, waehlen } from '../src/spot.js';
@@ -54,6 +54,13 @@ if (an('form')) {
   check('Jede bricht zuerst am Gipfel, und dort ist der Kamm am höchsten', erst === 0 && hoch < 0.05 * n, `${erst} und ${hoch} Ausnahmen`);
   check('Linke und Rechte sind dieselbe Welle, nur gespiegelt gerechnet', gleich < 1e-9, `höchstens ${gleich.toExponential(1)} m`);
   check('Physik und Shader lesen dieselben Zahlen', tex < 0.06, `s höchstens ${tex.toFixed(3)} daneben`);
+}
+
+if (an('sand')) {
+  // Keiner der Gipfel bricht auf dem Sand. Abstand von der Lippe bis zur Wasserlinie, dort wo sie bricht, am Gipfel und an beiden Enden
+  const o = { eigen: [], ende: [], andere: [], rand: [] }; for (const [k, sw] of daten.swells.entries()) { const w = welle(sw, k + 1); for (let seed = 1; seed < 6; seed++) { w.reset({ seed: seed * 50 + k });
+    for (let i = 0; i < 8; i++) { const b = w.neueBahn({ n: i, set: i >> 2, breit: i % 4 === 2, zu: [false, true, 2][i % 3] }), d = (y) => w.strandFlach(y) + w.roh(y, w.ansicht(b, 1)) * WAVE.c / WAVE.peel; for (const p of b.plan.peaks) if (!p.ruht && Math.abs(p.y) < 600) { o[p.eigen ? 'eigen' : 'andere'].push(d(p.y)); o[p.eigen ? 'ende' : 'rand'].push(d(p.y - p.l.D), d(p.y + p.r.D)); } } } }
+  check('Die eigene Welle bricht weit vor dem Sand, bis zum Ende', Math.min(...o.eigen) > 150 && Math.min(...o.ende) > 45, `Gipfel ${sage(o.eigen)} m davor, Enden ${sage(o.ende)} m`); check('Auch die anderen Gipfel brechen nie auf dem Sand', Math.min(...o.andere) > 80 && Math.min(...o.rand) > 50, `Gipfel ${sage(o.andere)} m davor, Enden ${sage(o.rand)} m`);
 }
 
 if (an('fahrt')) for (const st of ['leicht', 'mittel', 'schwer']) {

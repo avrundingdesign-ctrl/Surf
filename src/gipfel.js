@@ -12,10 +12,14 @@
 import { Wave, KANAL, rng } from './wave.js';
 import { WAVE, clamp, lerp, smooth } from './profile.js';
 
+export const UFER = 0.102, SCHRAEG = 10, FREI = 70;                          // UFER: So viel Meter Ost je Meter Nord läuft die Wasserlinie, über alle Swells gemessen. SCHRAEG: Grad, siehe geradeaus. FREI: So weit vor dem Sand hören die anderen Gipfel spätestens auf zu brechen, m
 export const GIPFEL_Z = 600;                                              // Ausschnitt für den Shader: z lokal von +600 bis -600
 const Z0 = 900, STEP = 0.5, N = 2 * Z0 / STEP + 1, RAND = 6, OFFEN = 60;   // Tabelle über den ganzen Kamm, symmetrisch, damit Umdrehen genau auf die Stützstellen trifft
 const an = (z) => Math.round((Z0 - z) / STEP), halb = (x) => Math.round(x / STEP) * STEP, vier = (x) => Math.round(x * 1e4) / 1e4;
 const RAD = Math.PI / 180;
+
+// Gerechnet laufen manche Swells bis zu 33° schräg auf den Strand. Dann läge die eine Seite der Welle auf dem Sand. Bei uns sind es höchstens 10°
+export const geradeaus = (lauf) => { const quer = 90 + Math.atan(UFER) / RAD, m = lauf.reduce((a, b) => a + b, 0) / lauf.length, um = clamp(m, quer - SCHRAEG, quer + SCHRAEG) - m; return lauf.map((l) => l + um); };
 
 // Um so viel wird ein Punkt der Tabelle in x gestreckt. Weit weg von der Welle gar nicht, sonst schrumpfte das Meer. Der Shader rechnet dasselbe
 export const dehne = (x, q) => x * (1 + (q - 1) * (1 - smooth(16, 60, Math.abs(x))));
@@ -48,9 +52,10 @@ export class GipfelWave extends Wave {
 
   // --- Lage auf der Karte. Der Strand ist auf dem Stück gerade (dort gemessen), die Bruchlinie knickt zu beiden Seiten nach innen ---
   lagen() {
-    const s = this.swell, l = s.lauf.reduce((a, b) => a + b, 0) / s.lauf.length, p = [Math.sin(l * RAD), Math.cos(l * RAD)], ende = s.ort.at(-1), weit = s.strand.at(-1), L = s.laenge, b = s.ufer ?? 0.102;       // ufer: So viel Meter Ost je Meter Nord läuft die Wasserlinie, über alle Swells gemessen
-    this.karte = { l, p, k: [-p[1], p[0]], sand: [ende[0] + p[0] * weit, ende[1] + p[1] * weit], b, o: [0, 0] };
+    const s = this.swell, mittel = (a) => a.reduce((x, y) => x + y, 0) / a.length, l = mittel(s.lauf), l0 = mittel(s.gerechnet ?? s.lauf) * RAD, p = [Math.sin(l * RAD), Math.cos(l * RAD)], ende = s.ort.at(-1), weit = s.strand.at(-1), L = s.laenge;
+    this.karte = { l, p, k: [-p[1], p[0]], sand: [ende[0] + Math.sin(l0) * weit, ende[1] + Math.cos(l0) * weit], b: UFER, o: [0, 0] };
     const c = this.karte, d = this.trift(-L); c.o = [ende[0] - p[0] * d - c.k[0] * L, ende[1] - p[1] * d - c.k[1] * L];
+    const raus = Math.max(0, (s.frei ?? 0) - Math.min(this.strandFlach(L), this.strandFlach(-L)) + 1.15 * this.kM * L * WAVE.c / WAVE.peel); c.o = [c.o[0] - p[0] * raus, c.o[1] - p[1] * raus];      // beide Seiten enden weit genug vor dem Sand
   }
   // Bruchlinie der Sitzung als s: am Gipfel flach, weil er von Welle zu Welle wandert, dann mit dem mittleren Gefälle nach innen
   linie(z) { const d = Math.abs(z), a = 15, b = 15; return -this.kM * (d < a ? 0 : d < a + b ? (d - a) ** 2 / (2 * b) : d - a - b / 2); }
@@ -94,9 +99,11 @@ export class GipfelWave extends Wave {
     });
     const peaks = [{ y: g, typ, q, s: 0, l: seiten[0], r: seiten[1], eigen: true }], jeS = WAVE.c / WAVE.peel, X0 = this.strandFlach(0);
     for (const b of andere) {
-      const y = b.y + halb(8 * (2 * r() - 1)), z = r() * (zwischen ? 0.75 : 1), qb = vier(clamp(b.q * (0.88 + 0.24 * r()) * (zwischen ? 0.72 : breit ? 1.08 : 1), 0.5, 1.05)), s = vier(clamp(-(this.strandFlach(y) - X0 + b.innen) / jeS + 9 * (2 * r() - 1), -130, 14));
+      const y = b.y + halb(8 * (2 * r() - 1)), z = r() * (zwischen ? 0.75 : 1), qb = vier(clamp(b.q * (0.88 + 0.24 * r()) * (zwischen ? 0.72 : breit ? 1.08 : 1), 0.5, 1.05)), s = vier(clamp(-(this.strandFlach(y) - X0 + b.innen) / jeS + 9 * (2 * r() - 1), -130, 60));
       if (z < b.ruht) { peaks.push({ y, q: vier(qb * 0.92), ruht: true }); r(); continue; }
-      const macht = r() < b.zu, seite = (weit) => this.nebenseite(r, halb(Math.max(8, weit * (0.75 + 0.35 * r()))), macht); const [L, R] = b.seite < 0 ? [b.fern, b.nah] : [b.nah, b.fern]; peaks.push({ y, typ: 'steil', q: qb, s, l: seite(L), r: seite(R) });
+      const macht = r() < b.zu, seite = (weit) => this.nebenseite(r, halb(Math.max(8, weit * (0.75 + 0.35 * r()))), macht); const [L, R] = b.seite < 0 ? [b.fern, b.nah] : [b.nah, b.fern], p = { y, typ: 'steil', q: qb, s, l: seite(L), r: seite(R) };
+      for (const [v, c] of [[-1, p.l], [1, p.r]]) p.s = vier(Math.max(p.s, (FREI - this.strandFlach(y + v * c.D)) / jeS + 1.1 * c.teile.reduce((a, t) => a + t.k * t.l, 0)));                        // nie auf dem Sand
+      peaks.push(p);
     }
     for (const p of peaks) if (p.typ) p.typ = this.art(p.typ, p.q * H);
     // Nicht über die Nachbarbank hinaus: zwischen zwei Gipfeln bleiben mindestens 14 m Rinne
