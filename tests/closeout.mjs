@@ -113,8 +113,8 @@ if (an('tauchen')) {
     // Nur ein neuer Druck zählt, und die anderen Griffe bleiben, was sie sind
     const nie = (tu, opt) => viele.map((n) => los(bau, n, { st, tu, ...opt })), kein = (l) => l.every((o) => o.sprung === null && o.grund !== DURCH), puls = (s, t) => t % 0.5 < 0.25;
     // Gehalten heißt: vor dem Fenster gedrückt. Wer erst mitten darin am Closeout ankommt, drückt wirklich neu
-    const halten = nie((s) => ({ steer: 0, back: false, crouch: true })).filter((o) => o.druck === null), stall = nie((s, c, t) => ({ steer: 0, back: true, crouch: puls(s, t) })), hoch = nie((s, c, t) => ({ steer: -1, back: false, crouch: s.hf > 0.5 && puls(s, t) })), frueh = nie((s, c, t) => ({ ...c, crouch: s.f.s < -8.2 * s.wave.Z && puls(s, t) })), ohne = nie((s, c, t) => ({ ...c, crouch: puls(s, t) }), { zu: false });
-    check(`${name}: gehaltenes Strg, Strg + S, Strg + A oben an der Wand, zu früh oder ohne Closeout löst nichts aus`, [halten, stall, hoch, frueh, ohne].every(kein) && halten.length > 12 && halten.some((o) => o.sturz), `je ${halten.length} bis ${viele.length} Fahrten, gehalten: ${halten.filter((o) => o.sturz).length}x erwischt`);
+    const halten = nie((s) => ({ steer: 0, back: false, crouch: true })).filter((o) => o.druck === null), stall = nie((s, c, t) => ({ steer: 0, back: true, crouch: puls(s, t) })), hoch = nie((s, c, t) => ({ steer: -1, back: false, crouch: puls(s, t) })), frueh = nie((s, c, t) => ({ ...c, crouch: s.f.s < -8.2 * s.wave.Z && puls(s, t) })), ohne = nie((s, c, t) => ({ ...c, crouch: puls(s, t) }), { zu: false });
+    check(`${name}: gehaltenes Strg, Strg + S, Strg + A, zu früh oder ohne Closeout löst nichts aus`, [halten, stall, hoch, frueh, ohne].every(kein) && halten.length > 12 && halten.some((o) => o.sturz), `je ${halten.length} bis ${viele.length} Fahrten, gehalten: ${halten.filter((o) => o.sturz).length}x erwischt`);
   }
 
   // Auge, Blick, Brett und Gelenke von Bild zu Bild. Schon beim Fahren sind es bis zu 0,2 m

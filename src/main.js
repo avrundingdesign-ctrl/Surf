@@ -348,7 +348,7 @@ function hud(cmd, dt) {
     if (s.air && s.popped) tip = s.v[1] < 1 ? '<kbd>Strg</kbd> zum Landen' : '';
     else if (s.inTube) tip = s.f.s + (s.stufe.bremse && s.stall > 0.5 ? 0.4 * Math.max(0, s.naeher) : 0) > 1.5 ? '<kbd>S</kbd> loslassen, raus aus der Tube' : '';      // wer noch bremst, braucht den Hinweis früher
     else if (!lernen.fertig && !gross && s.time > 0.6) tip = lernen.step(dt, s, cmd ?? eingabe);
-    else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 || s.tief ? '' : dist > 0 || nah < TUNE.tauchS[0] ? 'Gleich macht alles zu: raus, letzter Turn oder durchtauchen' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Raus mit <kbd>D</kbd>, an die Lippe mit <kbd>A</kbd>, durchtauchen mit <kbd>Strg</kbd>';
+    else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 || s.tief ? '' : dist > 0 || nah < TUNE.tauchS[0] ? 'Gleich macht alles zu: raus, letzter Turn oder durchtauchen' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Raus mit <kbd>D</kbd>, an die Lippe mit <kbd>A</kbd>, durchtauchen mit <kbd>Strg</kbd> allein';
     else if (s.dir > 0 && what === 'Rampe' && dist < 9) tip = s.commit > 0.5 && s.hf > 0.6 ? '<kbd>Strg</kbd> an der Kante loslassen' : s.hf > 0.4 && s.climb < 1 ? 'Rampe: tief anfahren mit <kbd>D</kbd> + <kbd>Strg</kbd>' : 'Hoch mit <kbd>A</kbd>, <kbd>Strg</kbd> halten';
     else if (s.dir > 0 && what === 'Tube' && dist < 6) tip = nah < -2 ? 'Tube: geduckt bremsen mit <kbd>Strg</kbd> + <kbd>S</kbd>' : '<kbd>Strg</kbd> ducken';
     else if (s.dir < 0) tip = nah > -11 ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';

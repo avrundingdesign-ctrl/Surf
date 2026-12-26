@@ -34,7 +34,7 @@ export const TUNE = {
   vorn: [3.8, 8.5], nase: 0.3,     // vorn raus: Fällt die Lippe, ist man so weit vor dem Kamm, m, und die Nase zeigt so weit zum Strand. Sie schlägt 2,7 m davor ein, dazu kommt ein halbes Brett. Ab dem zweiten Wert ist man auch vorher schon draußen
   // Durchtauchen [Gefühl]: s, in dem ein neuer Druck auf Strg vom Board ins Wasser führt, m (1,5 s vor dem Einschlag bis kurz davor), so viel früher muss man je Meter los, den man weiter als tauchX vor dem Kamm steht. Hoch an der Wand mit A bleibt es der Absprung, und wer weiter als tauchVorn davor mit D zum Strand dreht, will vorn raus. Oben auf der Lippe gehört D zum letzten Turn.
   // absprung: Tempo zur Wand und nach oben, m/s. unten: Tiefe unter dem Wellental, m. lang: Auge bis Knöchel gestreckt, m. hinter: So weit hinter dem Kamm taucht man auf, m
-  tauchS: [-7.8, -0.8], tauchX: 1.2, tauchJe: 0.8, tauchVorn: 3, tauchA: [0.5, 1.2], absprung: [3.8, 0.7], unten: 0.55, lang: 1.5, hinter: 4.7,
+  tauchS: [-7.8, -0.8], tauchX: 1.2, tauchJe: 0.8, tauchVorn: 3, absprung: [3.8, 0.7], unten: 0.55, lang: 1.5, hinter: 4.7,
   stand: 1.42, crouch: 0.84, // Augenhöhe über dem Board, m
 };
 
@@ -370,12 +370,13 @@ export class Surfer {
   }
 
   // Closeout: Strg neu gedrückt heißt kopfüber durch die Welle. Wer es vorher schon hält, will pumpen oder steht geduckt in der Tube.
-  // Ein kurzer Moment Bedenkzeit, denn mit S ist es der Stall, mit A hoch an der Wand der Absprung und mit D weit draußen die Fahrt zum Strand
+  // Ein kurzer Moment Bedenkzeit, denn mit S ist es der Stall, mit A der Schwung zur Lippe hoch und mit D weit draußen die Fahrt zum Strand.
+  // Wer A gleich danach loslässt und Strg noch hält, taucht doch
   willTauchen(dt, input) {
     const neu = input.crouch && !this.strg; this.strg = input.crouch;
     if (neu) this.abT = this.kannTauchen() ? 0 : -1; else if (this.abT >= 0) this.abT = this.abT < 0.35 ? this.abT + dt : -1;
-    if (input.back || (input.steer * this.dir < -0.3 && (this.hf > TUNE.tauchA[0] || this.climb > TUNE.tauchA[1])) || (input.steer > 0.3 && (this.auf || (this.h[0] > TUNE.nase && this.p[0] > TUNE.tauchVorn * this.wave.L)))) this.abT = -1;
-    return this.abT > 0.06 && !this.air && this.kannTauchen();
+    if (input.back || (input.steer > 0.3 && (this.auf || (this.h[0] > TUNE.nase && this.p[0] > TUNE.tauchVorn * this.wave.L)))) this.abT = -1;
+    return this.abT > 0.06 && input.steer * this.dir > -0.3 && !this.air && this.kannTauchen();
   }
   kannTauchen() {
     const { L, Z, P } = this.wave, s = this.f.s / Z; if (this.T.gezogen || this.nachT > 0 || !this.wave.machtZu(this.z)) return false;

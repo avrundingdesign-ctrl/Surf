@@ -6,8 +6,8 @@ export class Autopilot {
   constructor({ pump = 'gut', lo = 0.36, hi = 0.72, cutback = true, air = true, tube = true, schluss = 'turn', ab = -4.5 } = {}) { Object.assign(this, { pump, lo, hi, cutback, wantAir: air, wantTube: tube, schluss, ab }); this.reset(); }
   reset() { this.up = false; this.phase = 0; this.t = 0; this.ramp = 0; this.zu = 0; this.hock = false; }
 
-  // Kurz vor dem Closeout heißt ein neuer Druck auf Strg durchtauchen. Wer das nicht will, geht dort nicht mehr neu in die Knie
-  read(s, dt = 1 / 240) { const o = this.denkt(s, dt), W = s.wave; if (W.zu) { if (o.crouch && !this.hock && this.schluss !== 'durch' && W.machtZu(s.z) && s.f.s > -8 * W.Z) o.crouch = false; this.hock = o.crouch; } return o; }
+  // Kurz vor dem Closeout heißt ein neuer Druck auf Strg ohne A durchtauchen. Wer das nicht will, geht dort nicht mehr neu in die Knie
+  read(s, dt = 1 / 240) { const o = this.denkt(s, dt), W = s.wave; if (W.zu) { if (o.crouch && !this.hock && this.schluss !== 'durch' && o.steer > -0.3 && !o.back && W.machtZu(s.z) && s.f.s > -8 * W.Z) o.crouch = false; this.hock = o.crouch; } return o; }
   denkt(s, dt) {
     this.t += dt;
     const W = s.wave, sp = s.f.s / W.Z, next = W.ahead(s.z), id = W.idAt(s.z);
