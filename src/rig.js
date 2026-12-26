@@ -31,6 +31,11 @@ export class Rig {
   // die Bezugswelle hat gewechselt
   schieben(dx) { if (this.auge) this.auge.x += dx; if (this.leine) this.leine.p.x += dx; }
 
+  // Die Welle hat mitten im Spiel die Seite gewechselt, und z ist jetzt sein Gegenteil: derselbe Blick, nur andersherum gerechnet. Auf dem Bildschirm bewegt sich nichts
+  klappen() {
+    this.yaw = Math.PI - this.yaw; this.yawV *= -1; this.schau[0] *= -1; for (const v of [this.body, this.kopf, this.rest, this.auge, this.spiegel]) if (v) v.z *= -1; this.leine = null; this.leib = this.board.matrix;
+  }
+
   // Im Wasser: liegen, sitzen, tauchen, durchgewirbelt werden. m = Versatz des Musters [x, z]
   paddeln(dt, p, input, oz, t, m) {
     const liegt = p.auflage(), n = V(liegt.n), h = V(liegt.h), right = h.clone().cross(n), pos = V(p.p).addScaledVector(n, liegt.heb), oben = V([p.f.x, p.f.y, p.z - oz]), nOben = V(p.f.n); pos.z -= oz; const ab = 1 - p.tief, unten = p.zustand === 'unten';

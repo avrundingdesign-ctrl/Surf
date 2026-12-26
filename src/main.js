@@ -309,6 +309,7 @@ function advance(dt) {
   // Schaumteppich: die alte Welle nimmt ihn beim Wechsel nicht mit, er löst sich langsam auf
   const rest = water.material.uniforms.uRest; rest.value *= Math.exp(-dt / 2.5); if (lauf.sprung) rest.value = Math.max(rest.value, teppich); teppich = see ? lauf.paddler.teppich() : 0;
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
+  if (lauf.geklappt) { for (const o of [rig, spray, trail, nass]) o.klappen(); lauf.geklappt = false; }      // Seite gewechselt und z umgedreht (gipfel.js): Bild und Tasten zieht darstellen() nach
   darstellen(dt, echt(cmd, cmdW === forcedW || selbst || forced ? {} : taste));
   linse.update(dt, see ? lauf.paddler : surfer.tief ? surfer : null, rig, camera); hud(cmd, dt);
   sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel'); gross?.klang(sound, lauf, rig.yaw, mode === 'spiel');

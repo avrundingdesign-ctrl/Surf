@@ -8,6 +8,8 @@ export class Eintauchen {
   constructor(spray, platz) { this.spray = spray; this.platz = platz; this.spur = platz.map(() => ({ X: 0, Z: 0, alter: 9, kraft: 0 })); this.i = 0; this.h = S.map(() => ({ tief: 0, p: new THREE.Vector3(), seit: 0, nass: 0, neu: true })); this.m = null; }
   marke(x, z, kraft) { const s = this.spur[this.i]; this.i = (this.i + 1) % this.spur.length; s.X = x + this.m[0]; s.Z = z + this.m[1]; s.alter = 0; s.kraft = kraft; }
 
+  klappen() { for (const s of this.spur) s.Z *= -1; for (const h of this.h) h.p.z *= -1; if (this.m) this.m[1] *= -1; }      // z ist jetzt sein Gegenteil, siehe rig.js
+
   // m = Versatz zwischen Welle und ruhendem Wasser [x, z], oz = Nullpunkt der Szene
   // M: Lage der Figur
   update(dt, koerper, M, rig, m, oz) {
