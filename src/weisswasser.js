@@ -161,7 +161,7 @@ export function createWhitewater(d, wave, shared, tS) {
         ${shared.tUfer ? 'float land = ufer(p), flach = mix(1., .06, smoothstep(-11., 1.5, land)); vP.y = p.y = p.y * flach - .4 * smoothstep(-1., 5., land); vY *= flach;' : ''}gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; uniform sampler2D tFein, tNah; uniform float uKante; uniform highp float uXt; uniform vec3 uBoard, uBoardH; uniform vec2 uBrett;
+      varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; uniform sampler2D tFein, tNah; uniform float uKante, uUnter; uniform highp float uXt; uniform vec3 uBoard, uBoardH; uniform vec2 uBrett;
       ${SKY_GLSL} ${GEMEINSAM} ${SEC_GLSL}
       void lies(int k, float s, out vec4 D, out vec4 N){
         vec2 o = ort(k, s, vZ); vec3 q = zeit(k, o.x), a = vec3(vV, o.y, tw(k, q.x)); D = texture(tD, a); N = texture(tN, a);
@@ -240,7 +240,7 @@ export function createWhitewater(d, wave, shared, tS) {
         float nah = naehe(dist); vec4 c = vec4(0.); if (nah < 1.) c = fern(V, dist, s, D, N, n0, ng);
         if (nah > 0.){ vec4 e = nahe(V, dist, s, D, N, normalize(mix(n0, vNn, .65)), dPx * vec3(1., 1., uSeite), dPy * vec3(1., 1., uSeite)); c = vec4(c.a > 0. ? mix(c.rgb, e.rgb, nah) : e.rgb, mix(c.a, e.a, nah)); }
         if (c.a < uKante) discard;
-        vec3 col = mix(c.rgb, haze(V), 1. - exp(-dist * uMass.w));
+        vec3 col = mix(c.rgb, haze(V), 1. - exp(-dist * uMass.w)); if (uUnter > 0.) col = mix(col, mix(col * vec3(.55,.86,.92), wassertiefe(V), 1. - exp(-uTief.w * 1.6 * dist)), uUnter);      // durchs Wasser gesehen
         gl_FragColor = vec4(col, c.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

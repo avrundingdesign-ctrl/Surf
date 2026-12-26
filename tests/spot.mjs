@@ -72,6 +72,10 @@ const wo = W.stellen.map((z) => { const [e, n] = w0.ort(z), p = punkt(z, e, n), 
 check('Der Fahrer steht an seiner Stelle auf der Karte', Math.max(...wo) < 0.01, `Abweichung ${Math.max(...wo).toFixed(3)} m, Welle läuft zum Strand hin`);
 check('Die Fahrt bleibt auf dem Wasser', D.swells.every((s) => s.ort.every(([e, n]) => hoehe(e, n) <= (W.strand ? Math.max(0, s.stand) : 0))), W.strand ? 'auch am Ende reicht die Flut darüber' : 'alle Wege über dem Riff'); const top = Math.max(...L.H) / 10;
 check('Berge und Ort stimmen', top > W.berge[0] && top < W.berge[1] && Array.from({ length: K.haeuser }, (_, i) => L.haus[(i * L.haus.length) / K.haeuser + 2] / 10).every((h) => h > 0.5) && /Copernicus/.test(K.quelle), `höchster Punkt ${Math.round(top)} m, ${K.haeuser} Häuser, alle an Land`);
+if (K.strand) {      // Leute, Schirme und Rettungsturm: alle auf dem Trockenen, keiner im anderen, jede Spalte gibt es auf der Tafel
+  const S = K.strand, L2 = S.orte.map(([e, n]) => hoehe(e + K.mitte[0], n + K.mitte[1])), eng = Math.min(...S.orte.flatMap((a, i) => S.orte.slice(i + 1).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1]))));
+  check('Am Strand stehen alle trocken und einzeln', S.orte.length > 40 && L2.every((h) => h > 0.6 && h < 8) && hoehe(S.turm[0] + K.mitte[0], S.turm[1] + K.mitte[1]) > 1.2 && eng > 0.8 && S.orte.every((q) => q[2] >= 0 && q[2] < S.spalten), `${S.orte.length} Leute und Dinge, tiefster Platz ${Math.min(...L2).toFixed(1)} m, engster Abstand ${eng.toFixed(1)} m`);
+}
 
 // Gefahren wird jeder Swell, vier Fahrten je Swell
 const erg = [], offen = D.swells.map((_, i) => i);

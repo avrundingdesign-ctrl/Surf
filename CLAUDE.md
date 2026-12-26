@@ -36,8 +36,12 @@ Drumherum: `P` oder `Esc` Pause, `R` zurück ins Line-up, `V` auf der Welle von 
 - Gipfelwelle (`gipfel.js`, nur Hossegor): Jede Welle hat ihre eigene Bahn und bricht vom Gipfel nach beiden Seiten. `Ablauf.wende()` dreht die Tabellen um, im Raum ändert sich nichts. Nie `wave.wende()` allein aufrufen, sonst wissen Kamera, Gischt und Spur nichts davon. `waehleSeite()` in `ablauf.js` entscheidet beim Aufstehen, `Surfer.herum()` dreht das Brett, wenn die Taste gegen seine Richtung steht. Gemessen mit dem Autopiloten: mit dem Brett in Fahrtrichtung stehen nach 5 s alle noch, gerade angepaddelt mit Taste rund zwei Drittel, gegen die Richtung des Bretts meist nicht
 - Nias (`public/nias.json` aus `colab/nias.py`): die erste echte Rechte. Gemessen sind nur Riffkante, Lage und Berge, **Tiefendaten gibt es nicht**. Höhe, Länge und Tempo sind geschätzt, die Lippenformen aus Saint-Leu übernommen
 - Nazaré (12, 15 oder 20 m Wand, mit dem Jetski hineingezogen, immer Tow-Brett): `schlepp.js` ist der Ablauf statt `ablauf.js`, `nazarespiel.js` alles, was es nur dort gibt (Klippenkameras, Szene danach), `jetski.js` Modell und Seil, `nazareland.js` die Küste mit ihren Bildern, `public/nazare.json` die drei Wellen. Maßstab: `wave.ml` für Längen, `wave.mz` für Zeiten, Tempo und `s`, bei allen anderen Wellen 1, im Shader heißt der Schalter `GROSS`. Klippenkameras brauchen die nahe Bildgrenze bei 6 m. Angepasst: Die Welle läuft 27 bis 34 % schneller als gerechnet, damit sie fahrbar ist. Küste neu rechnen: Schritte oben in `colab/kueste_nazare.py`
+- `riff.js` und `tiefe.js`: der Meeresboden beim Tauchen (Duckdive, Sturz, Durchtauchen im Closeout), nur Aussehen, die Physik kennt ihn nicht. Gezeichnet wird er nur mit dem Auge unter Wasser, Küste, Gischt und Nachbarwellen fallen dafür weg. Er lädt nach dem Start nach, `?grund=aus` lässt ihn weg, dann deckt wie früher `#wipe` alles zu
+  - Je Spot eine Kachel von 9 m (`GRUND` in `riff.js`): Übungswelle und Saint-Leu `korallen`, Pipeline `platte`, Nias `algen`, Hossegor `sand`, Nazaré keine. Gebaut mit Blender, Licht fertig gerechnet: `kueste/riff.py`, vorher mit `-- probe korallen` ansehen. Dateien `public/riff-*` nie von Hand ändern
+  - Tiefe: Pipeline gemessen (`colab/grund.py`), Saint-Leu und Hossegor aus der gerechneten Wellenhöhe, Nias und Übungswelle geschätzt. Angepasst: Der Boden liegt fest wie bei mittlerem Stand, die Tide hebt und senkt nur das Wasser, damit man bei Ebbe näher am Riff ist. Nie flacher als 1,35 m
+  - Ansehen: `node werkzeug/bilder.mjs tauchen bild "spot=pipeline&stand=-0.3"`, Test `tests/grund.mjs`
 - `shorebreak.js`: kleine Welle am Sand, nur Aussehen, nur bei Spots mit `rinne`. `UFER` darin sagt, wie weit ein Punkt hinter der Wasserlinie liegt, `water.js` und `weisswasser.js` lassen die große Welle damit auslaufen, `wave.js` kennt das bewusst nicht. In `main.js` muss das Land vor dem Wasser entstehen, sonst fehlt dem Wasser die Wasserlinie
-- `kueste.js` zeichnet Küsten der Fassung 2 (`fassung` im Kopf der Landschaftsdatei), so soll jede Küste gebaut werden (Wort des Nutzers, 25.12.2026): Orte und Höhen aus Laserdaten (`colab/kronen.py`, `colab/landschaft_pipeline.py`), Pflanzen, Fassaden, Dächer und Sand mit fertigem Licht aus Blender (`kueste/bauen.py`), im Spiel nur noch Bilder. Die Bilder nie von Hand ändern. Saint-Leu hat noch die einfache Küste aus `land.js`. Ansehen mit `bilder.mjs kueste bild "spot=pipeline"`
+- `kueste.js` zeichnet Küsten der Fassung 2 (`fassung` im Kopf der Landschaftsdatei), so soll jede Küste gebaut werden (Wort des Nutzers, 25.12.2026): Orte und Höhen aus Laserdaten (`colab/kronen.py`, `colab/landschaft_pipeline.py`), Pflanzen, Fassaden, Dächer und Sand mit fertigem Licht aus Blender (`kueste/bauen.py`), im Spiel nur noch Bilder. Die Bilder nie von Hand ändern. Saint-Leu hat noch die einfache Küste aus `land.js`. Ansehen mit `bilder.mjs kueste bild "spot=pipeline"`. Pipeline hat 16 Pflanzen (4 Bit in der Landschaftsdatei, sonst 8) und am Strand 71 Leute, Schirme, Bretter und den Rettungsturm (`kueste/strand.py`, `kopf.strand`), alles geschätzt. Neu bauen: `kueste/bauen.py -- baeume`, `kueste/strand.py -- alles`, dann `SPOT=pipeline` mit `landschaft_pipeline.py`, zuletzt `kueste/bauen.py -- boden`
 - `lineup.js`: Unter 180 m Riff wird der Rückweg weniger gerafft. `strand` in `pipeline.json` ist der gemessene Abstand zum Sand, 12 m davor ist für den Paddler Schluss
 - `wind.js`: Windsee, Schaumkronen, Böen, Luftwiderstand und was der Wind mit der Wellenform macht. Was gerechnet, geschätzt und angepasst ist, steht oben in der Datei. Bei `RUHE` (10 km/h ablandig) ändert sich an Fahrgefühl und Wellenform nichts, daran hängen alle Tests außer `wind.mjs`. Physik, Kamera und Shader lesen dieselben Wellen (`hoehe` und `windhoehe`, `windform` steht zweimal: `wind.js` und `water.js`). Dreht der Wind, baut `neueForm` in `main.js` die Wellentabelle neu, am echten Spot mit dessen `passung`. `windmenu.js` ist das Bedienfeld im Menü und in der Pause
 - Körper: `figur.js` lädt `public/surfer.glb` und macht nasse Haut und Stoff daraus, `pose.js` rechnet die Haltung im Raum des Bretts (ohne Bild, testbar). Nur Aussehen: Der Körper richtet sich nach Auge und Brett, nie umgekehrt. Haltungen sind geschätzt, nicht aufgenommen. Hände und Unterarme weichen dem Brett aus (`frei` in `pose.js`), die Beine schwingen im Liegen mit eigener Trägheit (`beine`). `eintauchen.js` macht Tropfen, Schaumwirbel und Ringe an den Händen (`uHand` im Wasser-Shader). Was unter Wasser liegt, wird ein zweites Mal durchscheinend gezeichnet, dafür hinterlässt das Wasser eine Marke im Schablonenbild (`MARKE` in `water.js`)
@@ -55,15 +59,15 @@ Drumherum: `P` oder `Esc` Pause, `R` zurück ins Line-up, `V` auf der Welle von 
 
 ## Zweige
 
-- **`main` = was live ist.** Neues sammelt sich auf `weiter` (Wunsch des Nutzers vom 25.12.2026: erst fertig bauen, nicht jedes Mal live gehen). Nach `main`, auf GitHub und live nur auf sein ausdrückliches Wort. Das Repo auf GitHub ist öffentlich
-- Probefahren immer auf http://localhost:5173, dort läuft `weiter`
-- Größere Teile entstehen in eigenen Ordnern unter `.claude/worktrees/` und kommen dann nach `weiter`. In jedem steht in `STAND.md` (nicht im Archiv), was fertig ist und was als Nächstes kommt, damit eine neue Sitzung dort weitermachen kann
+- **`main` = was live ist, und der einzige dauerhafte Zweig** (Wunsch des Nutzers vom 26.12.2026: keine liegen gebliebenen Unterzweige, `weiter` gibt es nicht mehr). Der Hauptordner `/Users/christophhesse/Surf` steht auf `main`. Auf GitHub und live nur auf sein ausdrückliches Wort. Das Repo auf GitHub ist öffentlich
+- Neues entsteht in einem eigenen Ordner mit eigenem Zweig unter `.claude/worktrees/`, abgezweigt von `main`. In `STAND.md` dort (nicht im Archiv) steht, was fertig ist und was als Nächstes kommt. Zwischendurch committen, nichts nur im Ordner liegen lassen. Nach dem Livegang kommen Ordner und Zweig weg, Rohdaten vorher nach `/Users/christophhesse/Surf/daten/`
+- Probefahren auf http://localhost:5173, dort läuft der Hauptordner. Neues auf einem eigenen Port, den man dem Nutzer nennt
 
 ### Beim nächsten Livegang
 
 - Neue Manöver oder Spots: zuerst der Shop (TRIN-Repo), dann das Spiel. Formel in `src/lib/surf-game-score.ts`, Spots in `GAME_SPOTS` dort, dazu eine Migration (`surf_scores` prüft den Spot) und die Texte in `surfIt.ts` (de, en). Im Spiel `SPOTS_ONLINE` in `online.js` und `FASSUNG` in `wertung.js`, danach `node werkzeug/beispiele.mjs schreiben` und die Datei in beide Repos
 - Vorher die Live-Datenbank sichern und nachsehen, ob der Server genau den Stand von `main` im TRIN-Repo hat
-- Dann `weiter` nach `main` und erst danach `werkzeug/hochladen.sh live`
+- Dann den Zweig nach `main` und erst danach im Hauptordner `werkzeug/hochladen.sh live`
 
 ## Online (trin-clothing.de)
 
@@ -105,6 +109,10 @@ Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Le
 - `public/saint-leu*` nicht neu erzeugen, wenn die Rohdaten fehlen. Auf dem Mac liegen sie nicht
 - Beim echten Spot immer sagen, was gemessen, gerechnet, geschätzt oder angepasst ist
 - Vor jedem Download fragen: Datei, Quelle, Größe
+
+## Stand 27.12.2026
+
+Live seit der Nacht zum 27.12.2026 (Shop unverändert): Meeresboden beim Tauchen (`riff.js`, `tiefe.js`) und die belebte Küste von Pipeline. Der Nutzer hat beides auf sein Wort ohne Probefahrt live genommen, sein Urteil steht aus. Bildrate auf dem M4 in Chrome (0,75, 1440x900): 60 fps ohne verpasstes Bild in Pipeline mit und ohne Küste und beim Tauchen in Saint-Leu und Pipeline. In Safari nur Bilder geprüft, auf dem Intel-Notebook nicht gemessen. Als Nächstes geplant: Saint-Leu mit derselben Art Küste, eigener Mischung und eigenem Licht.
 
 ## Stand 26.12.2026
 
