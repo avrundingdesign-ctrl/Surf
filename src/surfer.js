@@ -400,7 +400,7 @@ export class Surfer {
     }
     const d = this.durch, k = smooth(0, 0.46, d.t), ab = smooth(0.12, 0, d.t); d.t += dt;
     // Abdrücken, fliegen, eintauchen. Unter Wasser bremst es ihn auf das Tempo des Wassers, und die Welle läuft über ihn weg
-    if (!d.nass) { d.v[1] += (-G * (1 - ab) + TUNE.absprung[1] / 0.06 * ab) * dt; d.v[0] += (-TUNE.absprung[0] - d.v[0]) * (1 - Math.exp(-dt / 0.08)); if (d.t > 0.8 || (d.t > 0.2 && [0.2, 0.7].every((x) => W.ueberall(...add(d.kopf, this.nb, x)).nass))) d.nass = dt; }      // zwei Punkte voraus: Die Lippe über ihm ist noch nicht die Wand
+    if (!d.nass) { d.v[1] += (-G * (1 - ab) + TUNE.absprung[1] / 0.06 * ab) * dt; d.v[0] += (-TUNE.absprung[0] - d.v[0]) * (1 - Math.exp(-dt / 0.08)); if (d.t > 1.6 || (d.t > 0.2 && [0.2, 0.45, 0.7, 1].every((x) => W.ueberall(...add(d.kopf, this.nb, x)).nass))) d.nass = dt; }      // mehrere Punkte voraus: Die Lippe über ihm ist noch nicht die Wand. Wer oben vom Kamm springt, fliegt länger
     else { d.nass += dt; const g = 1 - Math.exp(-dt / 0.32), hoch = clamp((-TUNE.unten - d.kopf[1]) * 3, -3.2, 2); d.v = [d.v[0] + (-0.78 * WAVE.c - d.v[0]) * g, d.v[1] + (hoch - d.v[1]) * (1 - Math.exp(-dt / 0.14)), d.v[2] * Math.exp(-dt / 0.55)]; }
     d.kopf = add(d.kopf, d.v, dt);
     const drin = smooth(0, 0.55, d.nass), ziel = norm(d.luft.map((c, i) => lerp(c, d.unten[i], drin))), a = dreheZu(d.a, ziel, k), quer = norm([-ziel[2], 0, ziel[0]]);

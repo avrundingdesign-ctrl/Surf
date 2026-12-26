@@ -11,7 +11,7 @@ export class Autopilot {
   denkt(s, dt) {
     this.t += dt;
     const W = s.wave, sp = s.f.s / W.Z, next = W.ahead(s.z), id = W.idAt(s.z);
-    if (s.air) { this.ramp = 0; this.up = false; this.phase = 0; return { steer: 0, crouch: s.v[1] < 1.5, back: false }; }
+    if (s.air) { this.ramp = 0; this.up = false; this.phase = 0; return { steer: 0, crouch: s.v[1] < 1.5 && !(this.schluss === 'durch' && W.machtZu(s.z) && sp <= this.ab), back: false }; }      // im Closeout wäre das schon der Druck zum Durchtauchen
 
     // Closeout: warten, bis die Lippe nah ist, dann hoch und oben herum, oder zum Strand
     if (W.machtZu(s.z) && this.schluss === 'durch' && (this.zu || sp > -10)) { this.zu = 1; return sp > this.ab ? { steer: 0, back: false, crouch: true } : { steer: clamp((s.hf - 0.4) * 3 + s.climb * 0.22, -1, 1), back: false, crouch: false }; }
