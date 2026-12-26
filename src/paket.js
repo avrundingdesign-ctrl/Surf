@@ -4,6 +4,7 @@
 import { Aufnahme, BREIT, HART } from './aufnahme.js';
 
 const JEDES = 3, LEER = 65535;                                   // LEER steht für „unendlich" (kein Dach über dem Kopf)
+// Beachbreak (gipfel.js): Die Tabellen einer Welle wären ein Vielfaches der Fahrt. Gepackt wird nur ihr Bauplan, der Abspieler rechnet sie daraus wieder aus
 const NICHT = new Set(['swell', 'rand', 'only', 'laenge', 'tempo']);      // steht schon in der Adresse oder wird zum Ansehen nicht gebraucht
 const runden = (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v);
 
@@ -20,7 +21,7 @@ export async function packen(auf, lage = {}) {
     if (a > b) a = b = 0; const weit = b - a || 1; spalten.push([a, weit]); let vor = 0;
     for (let i = 0; i < n; i++) { const x = wahl[i][k], q = Number.isFinite(x) ? Math.round((x - a) / weit * (LEER - 1)) : LEER; werte[k * n + i] = q - vor; vor = q; }
   }
-  const welle = Object.fromEntries(Object.entries(auf.welle).filter(([k, v]) => !NICHT.has(k) && typeof v !== 'function'));
+  const { bahn, seite, sitz, seed } = auf.welle, welle = bahn ? { plan: bahn.plan, seite, sitz, seed } : Object.fromEntries(Object.entries(auf.welle).filter(([k, v]) => !NICHT.has(k) && typeof v !== 'function'));
   const kopf = new TextEncoder().encode(JSON.stringify({ v: 1, n, bilder: auf.bilder.length, spalten, lage, ereignisse: auf.ereignisse, welle }, (k, v) => (k === 'spalten' ? v : runden(k, v)))), alles = new Uint8Array(4 + kopf.length + werte.byteLength);
   // Erst alle hohen, dann alle niedrigen Bytes: gleiches steht beisammen und packt sich besser
   new DataView(alles.buffer).setUint32(0, kopf.length, true); alles.set(kopf, 4); const o = 4 + kopf.length, m = werte.length; for (let i = 0; i < m; i++) { alles[o + i] = werte[i] >> 8; alles[o + m + i] = werte[i] & 255; }

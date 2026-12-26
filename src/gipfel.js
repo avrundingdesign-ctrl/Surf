@@ -177,6 +177,8 @@ export class GipfelWave extends Wave {
     return (bahn[name] = { S: um(bahn.S), K: seite > 0 ? bahn.K : um(bahn.K).map((k) => -k), A: um(bahn.A), B: um(bahn.B), M: um(bahn.M), Q: um(bahn.Q), W: um(bahn.W), sec, g, ende, zuAb, zu: zuAb > -Infinity, hinten: g + hinten.D });
   }
   nimmBahn(bahn) { this.bahn = bahn; Object.assign(this, this.ansicht(bahn)); }
+  // Eine Fahrt aus dem Netz (paket.js): aus dem Bauplan wieder die Welle. Nur was zur Welle gehört, der Rest kommt vom Swell in der Adresse
+  ausPlan({ plan, seite, sitz, seed }) { const bahn = this.male(plan); return { bahn, seite, sitz, seed, ...this.ansicht(bahn, seite) }; }
   waehle() {}                                                                                      // jede Welle hat ihre Bahn, siehe nimmBahn
   // Auf die andere Seite wechseln: z wird sein Gegenteil, im Raum bleibt alles, wo es ist. Immer über Ablauf.wende, sonst liegt der Surfer falsch
   wende() { this.seite = -this.seite; this.nimmBahn(this.bahn); this.zBreak = this.zAt(0); }
