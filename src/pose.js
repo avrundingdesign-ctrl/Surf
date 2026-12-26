@@ -13,11 +13,11 @@ const lage = (vorn, oben) => { const z = vorn.clone().normalize(), x = oben.clon
 // dasselbe für ein Paar: erst a, dann b so gut es geht
 const paar = (a, b) => { const x = a.clone().normalize(), z = x.clone().cross(b).normalize(), y = z.clone().cross(x); return new Q4().setFromRotationMatrix(M.makeBasis(x, y, z)); };
 const von = (a0, b0, a1, b1) => paar(a1, b1).multiply(paar(a0, b0).invert());
-// Alles, was die Haltung wissen muss, aus dem Zustand des Spiels. Das Brett steht genau so, wie rig.js es gelegt hat
+// Alles, was die Haltung wissen muss, aus dem Zustand des Spiels. Das Brett steht genau so, wie rig.js es gelegt hat (leib = Brett, nur beim Durchtauchen der Körper selbst)
 export function eingabe(rig, see, s, p, t) {
-  const inv = rig.board.matrix.clone().invert(), auge = rig.kopf.clone().applyMatrix4(inv), oben = rig.body.clone().transformDirection(inv);
+  const inv = rig.leib.clone().invert(), auge = rig.kopf.clone().applyMatrix4(inv), oben = rig.body.clone().transformDirection(inv);
   if (see) return { art: 'wasser', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: 0, sitz: p.sitz, tief: p.tief, armT: p.armT, halt: p.halt, zustand: p.zustand, gleitet: p.gleitet, psi: p.psi, dreh: rig.schau[0] };
-  return { art: 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, griff: rig.griff ? { p: rig.griff.p.clone().applyMatrix4(inv), achse: rig.griff.achse.clone().transformDirection(inv), zug: rig.griff.zug.clone().transformDirection(inv) } : null };
+  return { art: 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, sprung: s.tief > 0 ? smooth(0.005, 0.085, s.tief) : 0, griff: rig.griff ? { p: rig.griff.p.clone().applyMatrix4(inv), achse: rig.griff.achse.clone().transformDirection(inv), zug: rig.griff.zug.clone().transformDirection(inv) } : null };
 }
 // Überblenden zwischen zwei Drehungen auf dem einmal gewählten Weg. slerp nimmt immer den kürzeren, bei fast 180° wechselt der von Bild zu Bild
 const weg = (a, b, k) => { const d = clamp(a.dot(b), -0.9999, 0.9999), t = Math.acos(d), s = Math.sin(t), p = s < 1e-3 ? 1 - k : Math.sin((1 - k) * t) / s, q = s < 1e-3 ? k : Math.sin(k * t) / s; return new Q4(a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q, a.w * p + b.w * q).normalize(); };
@@ -66,6 +66,16 @@ export class Koerper {
     // Am Seil (Nazaré): beide Hände am Griff vor der Brust, die Ellbogen nach unten
     // Am Seil hält nur die vordere Hand, die hintere kommt nicht heran und bleibt in der Balance
     if (e.griff) for (const i of [1]) { const s = i ? 1 : -1; h.arm[i] = { w: 0, p: e.griff.p.clone().addScaledVector(e.griff.achse, s * 0.075).addScaledVector(e.griff.zug, -0.085).add(v(0, 0.028, 0)), o: v(), f: e.griff.zug.clone(), m: v(0, -1, 0).addScaledVector(e.griff.zug, e.griff.zug.y), ell: v(s * 0.55, -1, 0.2), faust: 0.95 }; }
+    return h;
+  }
+
+  // Kopfüber ins Wasser (Closeout): lang gestreckt, Arme voraus, Beine zusammen. y läuft von den Füßen zum Kopf, der Bauch zeigt nach -x, links ist +z
+  strecken(e) {
+    const A = e.auge, h = { becken: lage(v(-1, 0.06, 0), v(0.06, 1, 0)), brust: lage(v(-1, 0.02, 0), v(0.02, 1, 0)), kopf: lage(v(-1, 0.45, 0), v(0.45, 1, 0)), bein: [], arm: [] };
+    for (const s of [1, -1]) {
+      h.bein.push({ p: v(A.x + 0.05, A.y - 1.47, A.z + s * 0.06), q: lage(v(-0.35, -1, 0), v(-1, 0.35, 0)), knie: v(-1, -0.1, s * 0.1) });
+      h.arm.push({ w: 0, p: v(A.x - 0.05, A.y + 0.36, A.z + s * 0.07), o: v(), f: v(-0.05, 1, -s * 0.10), m: v(-1, 0, 0), ell: v(-0.2, 0, s), faust: -0.10 });
+    }
     return h;
   }
 
@@ -161,7 +171,7 @@ export class Koerper {
       this.sitz += clamp(e.sitz - this.sitz, -dt / 0.42, dt / 0.42); if (this.sitz > 0) { const sitz = this.sitzen(e); gleich(sitz, h); const q = smooth(0.05, 0.95, this.sitz); h = Koerper.mische(h, sitz, q);
         // Die Füße gehen im Bogen außen um die Hüfte herum nach vorn, auf der geraden Linie liefen sie durch sie hindurch
         if (q < 1) { const bo = Math.sin(Math.PI * q); h.bein.forEach((k, i) => k.p.add(v((i ? 1 : -1) * 0.34 * bo, -0.22 * bo, 0))); } }
-    } else h = this.stehen(e);
+    } else { h = this.stehen(e); if (e.sprung > 0) { const s = this.strecken(e); gleich(s, h); h = Koerper.mische(h, s, e.sprung); } }
 
     // Aufstehen, Hinlegen: Die letzte Haltung wird festgehalten und am Ende Gelenk für Gelenk in die neue überblendet
     if (this.art !== e.art) { if (this.art && this.lokal) { this.alt = this.lokal; this.lokal = null; this.mix = 0; } this.art = e.art; }

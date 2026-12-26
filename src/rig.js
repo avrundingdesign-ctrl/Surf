@@ -2,15 +2,18 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from './profile.js';
 import { chop, ruecken } from './water.js';
+import { TUNE } from './surfer.js';
 
 const vor = new THREE.Vector3();
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const spring = (o, k, target, w, dt) => { const v = k + 'V'; const a = (target - o[k]) * w * w - 2 * w * o[v]; o[v] += a * dt; o[k] += o[v] * dt; };
 
+const LEASH = 1.9;      // vom Knöchel bis zum Heck, m
 export class Rig {
-  constructor(camera, board) { this.spiegel = new THREE.Vector4(0, 1, 0, 0); this.cam = camera; this.board = board; this.reset(); }
+  // leib: Raum, in dem die Haltung gerechnet wird. Das ist das Brett, nur beim Durchtauchen der Körper selbst
+  constructor(camera, board) { this.spiegel = new THREE.Vector4(0, 1, 0, 0); this.leib = board.matrix; this.cam = camera; this.board = board; this.reset(); }
   reset() {
-    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, allein: 0, hub: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null, unter: 0, kopf: new THREE.Vector3(0, 1.4, 0), schau: [0, 0] });
+    Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, allein: 0, hub: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null, unter: 0, kopf: new THREE.Vector3(0, 1.4, 0), schau: [0, 0], leine: null, leib: this.board.matrix });
     this.body = new THREE.Vector3(0, 1, 0);
   }
   // Beim Aufstehen und Hinlegen sitzt der Kopf plötzlich anders. Der Unterschied klingt weich ab
@@ -25,7 +28,7 @@ export class Rig {
     if (!s[0] && !s[1]) return [y, pi]; const p = clamp(pi + s[1], Math.min(pi, -1.32), Math.max(pi, 1.2)), vor = 0.075 * smooth(0.35, 1.25, -p) * smooth(0, 0.5, -s[1]); y += s[0]; eye.x += Math.sin(y) * vor; eye.z -= Math.cos(y) * vor; eye.y -= vor * 0.3; return [y, p];
   }
   // die Bezugswelle hat gewechselt
-  schieben(dx) { if (this.auge) this.auge.x += dx; }
+  schieben(dx) { if (this.auge) this.auge.x += dx; if (this.leine) this.leine.p.x += dx; }
 
   // Im Wasser: liegen, sitzen, tauchen, durchgewirbelt werden. m = Versatz des Musters [x, z]
   paddeln(dt, p, input, oz, t, m) {
@@ -41,7 +44,7 @@ export class Rig {
     // Brett: im Sitzen taucht das Heck ein, beim Duckdive zeigt die Nase erst nach unten, dann nach oben
     const kipp = 0.22 * p.sitz + (p.zustand === 'tauchen' ? (p.weg ? 0.4 : -0.45) * Math.sin(Math.PI * clamp(p.tief)) : 0), roll = p.roll * 0.9 + (p.rolle && !unten ? Math.PI * smooth(0.1, 0.9, p.tief) : 0);
     const up = n.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll)), nose = h.clone().multiplyScalar(Math.cos(kipp)).addScaledVector(n, Math.sin(kipp)).normalize(), bx = nose.clone().cross(up).normalize(), by = bx.clone().cross(nose), b = pos.clone().addScaledVector(n, -0.12 * p.sitz);
-    this.board.matrixAutoUpdate = false; this.board.matrix.makeBasis(bx, by, nose.clone().negate()).setPosition(b.x, b.y, b.z); this.board.matrixWorldNeedsUpdate = true;
+    this.board.matrixAutoUpdate = false; this.board.matrix.makeBasis(bx, by, nose.clone().negate()).setPosition(b.x, b.y, b.z); this.board.matrixWorldNeedsUpdate = true; this.anDerLeine(dt, oz);
     this.spiegel.set(n.x, n.y, n.z, -n.dot(pos) + 0.03 * ab + liegt.heb);      // Wasserspiegel am Brett als Ebene, für alles, was darunter durchscheint
 
     this.body.lerp(n.clone().lerp(new THREE.Vector3(0, 1, 0), 0.5).normalize(), 1 - Math.exp(-dt / 0.15)).normalize();
@@ -60,7 +63,40 @@ export class Rig {
      c.position.copy(eye); c.up.copy(kopf); c.lookAt(eye.clone().add(d)); c.fov = this.fov; c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
 
+  // Kopfüber vom Brett durch die Welle (Closeout, tauchen() in surfer.js): p sind die Füße, nb zeigt von ihnen zum Kopf, der Bauch von rechts nach links
+  springen(dt, s, oz, t, external) {
+    const M = this.board.matrix, ort = (v) => v.set(v.x, v.y, v.z - oz), n = V(s.nb), h = V(s.h), r = V(s.right), eye = ort(V(s.p)).addScaledVector(n, s.leg), fuss = eye.clone().addScaledVector(n, -TUNE.lang), k = smooth(0.005, 0.09, s.tief), W = s.wave;
+    if (this.art !== 'sprung' || !this.leine) this.leine = { p: new THREE.Vector3(), q: new THREE.Quaternion(), x: null, u: s.u, z: s.p[2] - (this.art === 'stehen' ? 0 : 1), v: s.v[2], h: h.clone(), straff: this.art !== 'stehen', dreh: null, weich: 0 };
+    const l = this.leine, lang = 0.46 * s.board.length;
+    // Der Körper: Am Anfang steht er noch so, wie das Brett ihn trug
+    const B = new THREE.Matrix4().makeBasis(r, n, h.clone().negate()), q = new THREE.Quaternion().setFromRotationMatrix(B); l.dreh ??= this.art === 'stehen' ? q.clone().invert().multiply(new THREE.Quaternion().setFromRotationMatrix(M)) : new THREE.Quaternion(); l.dreh.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt / 0.09)); q.multiply(l.dreh);
+    this.leib = new THREE.Matrix4().compose(eye.clone().addScaledVector(n, -s.leg), q, new THREE.Vector3(1, 1, 1)); this.body.lerp(n, 1 - Math.exp(-dt / 0.05)).normalize();
+    // Das Brett: Ohne ihn läuft es auf der Wand weiter und wird hochgesogen, bis die Leash straff ist. Dann zieht er es am Heck hinter sich her durch die Welle
+    if (!l.straff) {
+      l.v *= Math.exp(-dt / 1.2); l.z += l.v * dt; let f = W.frame(l.u, l.z); l.u = Math.min(W.P.uCrest, l.u + 0.45 * f.q / Math.max(f.lu, 1e-3) * dt); f = W.frame(l.u, l.z); const N = V(f.n), H = l.h.clone().addScaledVector(N, -l.h.dot(N)).normalize();
+      l.p.set(f.x, f.y, l.z).addScaledVector(N, 0.05); l.q.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(H.clone().cross(N), N, H.clone().negate())), l.weich ? 1 - Math.exp(-dt / 0.08) : 0); if (!l.weich) { l.weich = 1; l.q.setFromRotationMatrix(M); }
+    }
+    const F = new THREE.Vector3(fuss.x, fuss.y, fuss.z + oz), nase = new THREE.Vector3(0, 0, -1).applyQuaternion(l.q), heck = l.x ?? l.p.clone().addScaledVector(nase, -lang), seil = heck.clone().sub(F), weit = seil.length();
+    if (weit > LEASH || l.straff) { if (!l.straff) { l.straff = true; l.x = heck; } if (!l.x) l.x = F.clone().addScaledVector(n, -LEASH); else if (weit > LEASH) l.x.copy(F).addScaledVector(seil, LEASH / weit);
+      const zu = l.x.clone().sub(F).normalize(), N = new THREE.Vector3(0, 1, 0).applyQuaternion(l.q); N.addScaledVector(zu, -N.dot(zu)).normalize(); l.q.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(zu.clone().cross(N), N, zu.clone().negate())), 1 - Math.exp(-dt / 0.18)); l.p.copy(l.x).addScaledVector(nase.set(0, 0, -1).applyQuaternion(l.q), lang); }
+    this.board.matrixAutoUpdate = false; M.compose(ort(l.p.clone()), l.q, new THREE.Vector3(1, 1, 1)); this.board.matrixWorldNeedsUpdate = true;
+
+    // Er schaut dorthin, wo die Hände ins Wasser gehen
+    const d0 = h.clone().lerp(n, k).normalize(); let yaw = Math.atan2(d0.x, -d0.z); while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;
+    spring(this, 'yaw', yaw, 11, dt); spring(this, 'pitch', clamp(Math.asin(clamp(d0.y, -1, 1)), -0.75, -0.08), 9, dt); spring(this, 'fov', 82, 3, dt); this.back = this.flight = this.allein = 0; this.unter = smooth(0.12, 0.45, s.tief);
+    this.uebergang('sprung', eye, oz, dt); this.kopf.copy(eye); const [y, pi] = this.umsehen(dt, eye, this.yaw + Math.sin(t * 5.1) * 0.03 * this.unter, this.pitch + Math.sin(t * 6.7 + 1) * 0.03 * this.unter), d = new THREE.Vector3(Math.sin(y) * Math.cos(pi), Math.sin(pi), -Math.cos(y) * Math.cos(pi)), c = this.cam;
+    if (external) { c.position.copy(eye).add(new THREE.Vector3(...external)); c.up.set(0, 1, 0); c.lookAt(eye); c.fov = 50; } else { c.position.copy(eye); c.up.set(0, 1, 0).applyAxisAngle(d, -0.22 * k * (1 - this.unter)); c.lookAt(eye.clone().add(d)); c.fov = this.fov; }
+    c.updateProjectionMatrix(); c.updateMatrixWorld();
+  }
+  // Nach dem Durchtauchen kommt das Brett von hinten wieder unter ihn
+  anDerLeine(dt, oz) {
+    const l = this.leine, M = this.board.matrix; this.leib = M; if (!l) return; this.leib = M.clone(); const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); M.decompose(p, q, s); p.z += oz;
+    if (!l.rest) { l.rest = l.p.clone().sub(p); l.dreh = l.q.clone().multiply(q.clone().invert()); } const g = Math.exp(-dt / 0.13); l.rest.multiplyScalar(g); l.dreh.slerp(new THREE.Quaternion(), 1 - g); if (l.rest.length() < 0.01) { this.leine = null; this.leib = M; return; }
+    p.add(l.rest); M.compose(p.setZ(p.z - oz), l.dreh.clone().multiply(q), s);
+  }
+
   update(dt, s, input, oz, t, external, m) {
+    if (s.tief > 0) return this.springen(dt, s, oz, t, external); this.leine = null; this.leib = this.board.matrix; this.unter = 0;
     const n = V(s.nb), h = V(s.h), right = V(s.right), p = V(s.p); p.z -= oz;
     const bump = s.air ? 0 : chop(s.f.x + m[0], s.z + m[1], t, this.see, s.wave.wind.basis);
     p.addScaledVector(n, bump + 0.05);
