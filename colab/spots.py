@@ -47,6 +47,8 @@ SPOTS = {
                    faelle=((5.0, 6.5, 9.0), (14, 18), (285, 300, 315), (0.0,)), mitte=(6.5, 300, 0.0), fein=10.0),
     # Kein gemessener Boden, darum keine Rechnung: Weg, Höhe und Tempo der Welle stehen in nias.py. Nur die Riffkante ist gemessen
     'nias': dict(daten='daten/nias', datei='nias', quelle='Riffkante: Copernicus GLO-30 (Radar 2011 bis 2015). Eine Messung des Bodens gibt es nicht: Riff und Welle sind geschätzt', e0=357000, n0=61000, meridian=99),
+    # Uluwatu: auch kein gemessener Boden. Die Bruchlinie steht in Satellitenbildern (bruchlinie.py), Weg, Höhe und Tempo der Welle in uluwatu.py. Südhalbkugel, darum zählt Nord hier negativ ab dem Äquator
+    'uluwatu': dict(daten='daten/uluwatu', datei='uluwatu', quelle='Bruchlinie: Sentinel-2 (Copernicus, 16 Bilder 2019 bis 2026). Tempo, Höhe und Abfolge der Sektionen: aus Videos abgelesen. Eine Messung des Bodens gibt es nicht: Riff und Form der Welle sind geschätzt', e0=288000, n0=-976400, meridian=117),
 }
 NAME = os.environ.get('SPOT', 'saint-leu'); SPOT = SPOTS[NAME]; DATEN = os.path.join(WURZEL, SPOT['daten'])
 
