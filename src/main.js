@@ -183,11 +183,11 @@ Object.assign(input.on, {
 // --- Wertung ---
 let auf = null, aufN = 0, eingabe = { steer: 0, back: false, crouch: false }, karteT = 0;
 function verfolge() {                                            // nach jedem Rechenschritt im Spiel
-  if (lauf.modus === 'ride') { if (!wertung.lauf) { wertung.beginn(surfer); if (ZAEHLT) online.beginn(); auf = new Aufnahme(wave, surfer); auf.set = lauf.lineup.merke(); aufN = 0; live.neu(); } wertung.step(surfer); if (aufN++ % 4 === 0) auf.nimm(surfer, eingabe); }
+  if (lauf.modus === 'ride') { if (!wertung.lauf) { wertung.beginn(surfer); if (ZAEHLT) online.beginn(); auf = new Aufnahme(wave, surfer); auf.set = lauf.lineup.merke?.(); aufN = 0; live.neu(); } wertung.step(surfer); if (aufN++ % 4 === 0) auf.nimm(surfer, eingabe); }
   else if (wertung.lauf) welleFertig(lauf.meldung.grund, lauf.meldung.sturz);
 }
 // Andere Wellenform (Wind, Riesenswell): alte Aufnahmen passen nicht mehr zum Wasser. Läuft gerade eine Welle, beginnt ihre Aufnahme neu
-nachForm = () => { for (const w of wertung.wellen) w.auf = null; if (auf) { auf = new Aufnahme(wave, surfer); auf.set = lauf.lineup.merke(); } zeigePause(); };
+nachForm = () => { for (const w of wertung.wellen) w.auf = null; if (auf) { auf = new Aufnahme(wave, surfer); auf.set = lauf.lineup.merke?.(); } zeigePause(); };
 const REKORD = { welle: 'beste Welle', zwei: 'beste zwei', tube: 'längste Tube' };
 function welleFertig(grund, sturz) {
   const w = wertung.ende(surfer, { grund, sturz }); if (!w) return; w.auf = auf; auf = null;

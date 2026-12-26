@@ -178,7 +178,7 @@ export function sonneZurWelle([hoehe, richtung], swell) {
 }
 
 // So hoch wird die Welle, für die Anzeige. plus: Riesenswell
-export const spotHoehe = (swell, plus = 0) => komma(Math.max(...swell.teile.map((t) => t.H)) + plus);
+export const spotHoehe = (swell, plus = 0) => komma(Math.max(...swell.teile.map((t) => t.H)) * (swell.gipfel ? 1.15 : 1) + plus);      // Beachbreak: die größte im Set, siehe gipfel.js
 // Zeigt im Menü die Swell-Wahl. Ein Klick lädt die Seite mit dem neuen Swell
 export function spotMenue({ ort, daten, swell, land }, vor) {
   const box = document.createElement('div'), zu = (k, v) => { const q = new URLSearchParams(location.search); for (const [n] of WAHL) q.set(n, n === k ? v : swell[n]); return '?' + q; };
@@ -190,7 +190,7 @@ export function spotMenue({ ort, daten, swell, land }, vor) {
       + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
     vor.before(box); return;
   }
-  const hoch = `<span class="hoch">${spotHoehe(swell)}</span>`, was = swell.gipfel ? t('Jede Welle ist anders, meist {0} m {1}. Die größeren sind bis {2} m hoch.', 5 * Math.round(0.17 * swell.laenge), t(ort.weg), hoch) : t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), hoch);
+  const hoch = `<span class="hoch">${spotHoehe(swell)}</span>`, was = swell.gipfel ? t('Jede Welle ist anders, meist {0} m {1}. Die größeren sind bis {2} m hoch.', 5 * Math.round(0.135 * swell.laenge), t(ort.weg), hoch) : t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), hoch);
   box.innerHTML = `<p><b>${t(ort.name)}.</b> ${was}</p>`
     + WAHL.map(([k, name, wort]) => `<div><span>${t(name)}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ? t(ort.wort[k][v]) : wort(v)}</a>`).join('')}</div>`).join('')
     + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
