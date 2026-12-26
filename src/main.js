@@ -288,7 +288,7 @@ function advance(dt) {
   const rest = water.material.uniforms.uRest; rest.value *= Math.exp(-dt / 2.5); if (lauf.sprung) rest.value = Math.max(rest.value, teppich); teppich = see ? lauf.paddler.teppich() : 0;
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
   darstellen(dt, echt(cmd, cmdW === forcedW || selbst || forced ? {} : taste));
-  linse.update(dt, see ? lauf.paddler : null, rig, camera); hud(cmd, dt);
+  linse.update(dt, see ? lauf.paddler : surfer.tief ? surfer : null, rig, camera); hud(cmd, dt);
   sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel'); gross?.klang(sound, lauf, rig.yaw, mode === 'spiel');
 }
 // Der Stand des echten Spiels für darstellen()
@@ -319,7 +319,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   // Das Netz ist dort am feinsten, wo die Kamera steht. Von der Klippe aus sind das 900 m daneben, die Lippe hätte dann Ecken: dort liegt die Mitte beim Surfer
   const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : gross ? lauf.nachbarn(oz) : []); gross?.schnitt(!film && mode !== 'pause', lauf);
-  const unten = !see && !draussen && !external && s.tief ? 0.86 * clamp((s.tief - 0.35) * 2.2) : 0;      // im Closeout durchgetaucht
+  const unten = !see && !draussen && !external && s.tief ? (0.45 + 0.41 * (s.trueb ?? 0)) * clamp((s.tief - 0.35) * 2.2) : 0;      // im Closeout durchgetaucht
   $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : unten || (gross && !film ? lauf.gespuelt : 0);
 }
 

@@ -16,8 +16,8 @@ const von = (a0, b0, a1, b1) => paar(a1, b1).multiply(paar(a0, b0).invert());
 // Alles, was die Haltung wissen muss, aus dem Zustand des Spiels. Das Brett steht genau so, wie rig.js es gelegt hat (leib = Brett, nur beim Durchtauchen der Körper selbst)
 export function eingabe(rig, see, s, p, t) {
   const inv = rig.leib.clone().invert(), auge = rig.kopf.clone().applyMatrix4(inv), oben = rig.body.clone().transformDirection(inv);
-  if (see) return { art: 'wasser', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: 0, sitz: p.sitz, tief: p.tief, armT: p.armT, halt: p.halt, zustand: p.zustand, gleitet: p.gleitet, psi: p.psi, dreh: rig.schau[0] };
-  return { art: 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, sprung: s.tief > 0 ? smooth(0.005, 0.085, s.tief) : 0, griff: rig.griff ? { p: rig.griff.p.clone().applyMatrix4(inv), achse: rig.griff.achse.clone().transformDirection(inv), zug: rig.griff.zug.clone().transformDirection(inv) } : null };
+  if (see) return { art: 'wasser', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, raum: rig.leib, lean: 0, sitz: p.sitz, tief: p.tief, armT: p.armT, halt: p.halt, zustand: p.zustand, gleitet: p.gleitet, psi: p.psi, dreh: rig.schau[0] };
+  return { art: 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, raum: rig.leib, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, sprung: s.tief > 0 ? smooth(0.005, 0.085, s.tief) : 0, griff: rig.griff ? { p: rig.griff.p.clone().applyMatrix4(inv), achse: rig.griff.achse.clone().transformDirection(inv), zug: rig.griff.zug.clone().transformDirection(inv) } : null };
 }
 // Überblenden zwischen zwei Drehungen auf dem einmal gewählten Weg. slerp nimmt immer den kürzeren, bei fast 180° wechselt der von Bild zu Bild
 const weg = (a, b, k) => { const d = clamp(a.dot(b), -0.9999, 0.9999), t = Math.acos(d), s = Math.sin(t), p = s < 1e-3 ? 1 - k : Math.sin((1 - k) * t) / s, q = s < 1e-3 ? k : Math.sin(k * t) / s; return new Q4(a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q, a.w * p + b.w * q).normalize(); };
@@ -74,7 +74,7 @@ export class Koerper {
     const A = e.auge, h = { becken: lage(v(-1, 0.06, 0), v(0.06, 1, 0)), brust: lage(v(-1, 0.02, 0), v(0.02, 1, 0)), kopf: lage(v(-1, 0.45, 0), v(0.45, 1, 0)), bein: [], arm: [] };
     for (const s of [1, -1]) {
       h.bein.push({ p: v(A.x + 0.05, A.y - 1.47, A.z + s * 0.06), q: lage(v(-0.35, -1, 0), v(-1, 0.35, 0)), knie: v(-1, -0.1, s * 0.1) });
-      h.arm.push({ w: 0, p: v(A.x - 0.05, A.y + 0.36, A.z + s * 0.07), o: v(), f: v(-0.05, 1, -s * 0.10), m: v(-1, 0, 0), ell: v(-0.2, 0, s), faust: -0.10 });
+      h.arm.push({ w: 0, p: v(A.x - 0.20, A.y + 0.34, A.z + s * 0.09), o: v(), f: v(0.08, 1, -s * 0.12), m: v(-1, 0, 0), ell: v(-0.5, 0, s), faust: -0.10 });
     }
     return h;
   }
@@ -174,7 +174,12 @@ export class Koerper {
     } else { h = this.stehen(e); if (e.sprung > 0) { const s = this.strecken(e); gleich(s, h); h = Koerper.mische(h, s, e.sprung); } }
 
     // Aufstehen, Hinlegen: Die letzte Haltung wird festgehalten und am Ende Gelenk für Gelenk in die neue überblendet
-    if (this.art !== e.art) { if (this.art && this.lokal) { this.alt = this.lokal; this.lokal = null; this.mix = 0; } this.art = e.art; }
+    if (this.art !== e.art) {
+      if (this.art && this.lokal) { this.alt = this.lokal; this.lokal = null; this.mix = 0;
+        // Nach dem Durchtauchen gilt wieder der Raum des Bretts. Haltung und Hände bleiben dabei, wo sie sind
+        if (this.sprung && e.raum) { const um = e.raum.clone().invert().multiply(this.raum); this.alt.pelvis.premultiply(new Q4().setFromRotationMatrix(um)); this.haende?.forEach((p) => p.applyMatrix4(um)); } }
+      this.art = e.art; }
+    this.sprung = e.sprung > 0; if (this.sprung) (this.raum ??= new THREE.Matrix4()).copy(e.raum);
     if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / (see ? 0.50 : 0.55));
     this.jetzt = h;
 

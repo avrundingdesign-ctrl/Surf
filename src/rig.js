@@ -73,7 +73,7 @@ export class Rig {
     this.leib = new THREE.Matrix4().compose(eye.clone().addScaledVector(n, -s.leg), q, new THREE.Vector3(1, 1, 1)); this.body.lerp(n, 1 - Math.exp(-dt / 0.05)).normalize();
     // Das Brett: Ohne ihn läuft es auf der Wand weiter und wird hochgesogen, bis die Leash straff ist. Dann zieht er es am Heck hinter sich her durch die Welle
     if (!l.straff) {
-      l.v *= Math.exp(-dt / 1.2); l.z += l.v * dt; let f = W.frame(l.u, l.z); l.u = Math.min(W.P.uCrest, l.u + 0.45 * f.q / Math.max(f.lu, 1e-3) * dt); f = W.frame(l.u, l.z); const N = V(f.n), H = l.h.clone().addScaledVector(N, -l.h.dot(N)).normalize();
+      l.v *= Math.exp(-dt / 1.2); l.z += l.v * dt; let f = W.frame(l.u, l.z); l.u = Math.min(W.P.uCrest, l.u + 0.2 * f.q / Math.max(f.lu, 1e-3) * dt); f = W.frame(l.u, l.z); const N = V(f.n), H = l.h.clone().addScaledVector(N, -l.h.dot(N)).normalize();
       l.p.set(f.x, f.y, l.z).addScaledVector(N, 0.05); l.q.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(H.clone().cross(N), N, H.clone().negate())), l.weich ? 1 - Math.exp(-dt / 0.08) : 0); if (!l.weich) { l.weich = 1; l.q.setFromRotationMatrix(M); }
     }
     const F = new THREE.Vector3(fuss.x, fuss.y, fuss.z + oz), nase = new THREE.Vector3(0, 0, -1).applyQuaternion(l.q), heck = l.x ?? l.p.clone().addScaledVector(nase, -lang), seil = heck.clone().sub(F), weit = seil.length();
@@ -82,8 +82,8 @@ export class Rig {
     this.board.matrixAutoUpdate = false; M.compose(ort(l.p.clone()), l.q, new THREE.Vector3(1, 1, 1)); this.board.matrixWorldNeedsUpdate = true;
 
     // Er schaut dorthin, wo die Hände ins Wasser gehen
-    const d0 = h.clone().lerp(n, k).normalize(); let yaw = Math.atan2(d0.x, -d0.z); while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;
-    spring(this, 'yaw', yaw, 11, dt); spring(this, 'pitch', clamp(Math.asin(clamp(d0.y, -1, 1)), -0.75, -0.08), 9, dt); spring(this, 'fov', 82, 3, dt); this.back = this.flight = this.allein = 0; this.unter = smooth(0.12, 0.45, s.tief);
+    const d0 = h.clone().lerp(n, smooth(0.005, 0.055, s.tief)).normalize(); let yaw = Math.atan2(d0.x, -d0.z); while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;
+    spring(this, 'yaw', yaw, 15, dt); spring(this, 'pitch', clamp(Math.asin(clamp(d0.y, -1, 1)), -0.75, -0.08), 10, dt); spring(this, 'fov', 82, 3, dt); this.back = this.flight = this.allein = 0; this.unter = smooth(0.12, 0.45, s.tief);
     this.uebergang('sprung', eye, oz, dt); this.kopf.copy(eye); const [y, pi] = this.umsehen(dt, eye, this.yaw + Math.sin(t * 5.1) * 0.03 * this.unter, this.pitch + Math.sin(t * 6.7 + 1) * 0.03 * this.unter), d = new THREE.Vector3(Math.sin(y) * Math.cos(pi), Math.sin(pi), -Math.cos(y) * Math.cos(pi)), c = this.cam;
     if (external) { c.position.copy(eye).add(new THREE.Vector3(...external)); c.up.set(0, 1, 0); c.lookAt(eye); c.fov = 50; } else { c.position.copy(eye); c.up.set(0, 1, 0).applyAxisAngle(d, -0.22 * k * (1 - this.unter)); c.lookAt(eye.clone().add(d)); c.fov = this.fov; }
     c.updateProjectionMatrix(); c.updateMatrixWorld();
