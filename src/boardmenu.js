@@ -9,6 +9,7 @@ const CSS = `
   #stufen button { font:inherit; font-weight:600; color:inherit; padding:5px 16px; border:1.5px solid rgba(244,239,228,.28); border-radius:8px; background:rgba(4,26,34,.35); cursor:pointer }
   #stufen button:hover { border-color:rgba(244,239,228,.7) } #stufen button[aria-checked=true] { border-color:var(--ink); background:var(--ink); color:var(--deep) }
   #stufen button:focus-visible { outline:3px solid var(--coral); outline-offset:2px } #stufen span { font-size:14px; margin-left:8px } #stufen b { flex-basis:100%; font-weight:600; margin-bottom:-2px }
+  #haltung { display:flex } #haltung button:first-child { border-radius:6px 0 0 6px } #haltung button:last-child { border-radius:0 6px 6px 0; margin-left:-1.5px } #ein #haltung button[aria-checked=true] { background:var(--ink); color:var(--deep); border-color:var(--ink) }
   #boards { display:grid; grid-template-columns:repeat(${BOARD_IDS.length},152px) minmax(170px,300px); gap:10px; align-items:stretch; margin:0 0 26px; cursor:default; max-width:100% }
   #boards button { font:inherit; color:inherit; text-align:left; padding:12px 11px 10px; border:1.5px solid rgba(244,239,228,.28); border-radius:8px; background:rgba(4,26,34,.35); cursor:pointer }
   #boards button:hover { border-color:rgba(244,239,228,.7) } #boards button[aria-checked=true] { border-color:var(--ink); background:rgba(4,26,34,.72) }
@@ -80,6 +81,18 @@ export class BoardMenu {
   }
   // Zeile für die Pause, el wird neu gefüllt
   zeile(el) { if (this.nur) { el.textContent = t(this.nur.name); return; } el.replaceChildren(...BOARD_IDS.map((id) => { const c = document.createElement('button'); c.type = 'button'; c.textContent = t(BOARDS[id].name); c.setAttribute('aria-pressed', id === this.id); c.addEventListener('click', () => this.pick(id)); return c; })); }
+}
+
+// Goofy oder Regular: Welcher Fuß steht vorn? Gilt sofort. Das Fahren ändert sich nicht, nur wohin der Körper schaut
+export const HALTUNGEN = { goofy: ['Goofy', 'Rechter Fuß vorn'], regular: ['Regular', 'Linker Fuß vorn'] };
+export class HaltungMenu {
+  constructor(el, wanted, lager, onPick) {
+    this.lager = lager; this.onPick = onPick; this.id = [wanted, lager.getItem('szurf.haltung'), 'goofy'].find((i) => Object.hasOwn(HALTUNGEN, i ?? ''));
+    el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', t('Haltung'));
+    this.knoepfe = Object.entries(HALTUNGEN).map(([id, [name, was]]) => { const c = document.createElement('button'); c.type = 'button'; c.setAttribute('role', 'radio'); c.textContent = t(name); c.title = t(was); c.addEventListener('click', (e) => { if (e.detail) c.blur(); this.pick(id); }); el.append(c); return [id, c]; }); this.show();
+  }
+  pick(id) { if (id === this.id) return; this.id = id; this.lager.setItem('szurf.haltung', id); this.show(); this.onPick(); }
+  show() { for (const [id, c] of this.knoepfe) c.setAttribute('aria-checked', id === this.id); }
 }
 
 // Leicht, mittel, schwer. Pfeil hoch und runter wechselt, auch in der Pause

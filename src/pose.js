@@ -19,6 +19,12 @@ export function eingabe(rig, see, s, p, t) {
   if (see) return { art: 'wasser', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: 0, sitz: p.sitz, tief: p.tief, armT: p.armT, halt: p.halt, zustand: p.zustand, gleitet: p.gleitet, psi: p.psi, dreh: rig.schau[0] };
   return { art: 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, griff: rig.griff ? { p: rig.griff.p.clone().applyMatrix4(inv), achse: rig.griff.achse.clone().transformDirection(inv), zug: rig.griff.zug.clone().transformDirection(inv) } : null };
 }
+// Steht einer andersherum auf dem Brett, als hier gerechnet wird (Bauch nach +x), wird alles, was hineingeht, links und rechts vertauscht. figur.js klappt dafür die fertige Figur um.
+// ruecken: Er hat dabei die Welle im Rücken, denn die liegt in der Rechnung immer links
+export function andersherum(e) {
+  const um = (o) => { for (const x of Object.values(o)) if (x?.isVector3) x.x *= -1; else if (x && x === e.griff) { um(x); x.achse?.negate(); } }; um(e);      // achse zeigt von der linken zur rechten Faust
+  e.lean *= -1; e.ruecken = true; if (e.armT) { e.armT = [e.armT[1], e.armT[0]]; e.halt = [e.halt[1], e.halt[0]]; e.dreh *= -1; e.psi *= -1; } return e;
+}
 // Überblenden zwischen zwei Drehungen auf dem einmal gewählten Weg. slerp nimmt immer den kürzeren, bei fast 180° wechselt der von Bild zu Bild
 const weg = (a, b, k) => { const d = clamp(a.dot(b), -0.9999, 0.9999), t = Math.acos(d), s = Math.sin(t), p = s < 1e-3 ? 1 - k : Math.sin((1 - k) * t) / s, q = s < 1e-3 ? k : Math.sin(k * t) / s; return new Q4(a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q, a.w * p + b.w * q).normalize(); };
 const gleich = (h, ref) => { for (const n of Object.keys(h)) { const x = h[n], y = ref?.[n]; if (!x || !y || typeof x !== 'object') continue; if (x.isQuaternion) { if (x.dot(y) < 0) x.set(-x.x, -x.y, -x.z, -x.w); } else if (!x.isVector3) gleich(x, y); } };
@@ -47,14 +53,14 @@ export class Koerper {
 
   // --- Haltungen ---
   stehen(e) {
-    const { crouch: c, weight: g } = e, B = this.brett, l = this.lean, auf = this.luft, mitte = (B.fuss[0] + B.fuss[1]) / 2;
+    const { crouch: c, weight: g } = e, B = this.brett, l = this.lean, auf = this.luft, mitte = (B.fuss[0] + B.fuss[1]) / 2, rw = e.ruecken ? 1 : 0;
     // Das Becken bleibt über den Füßen, der Rücken neigt sich zum Kopf hin. Im harten Turn liegt der Kopf weit neben dem Brett
     const soll = v(0.10 + 0.17 * c, lerp(0.80, 0.43, c), mitte + 0.02 + 0.08 * g), strecke = e.auge.clone().sub(v(0, 0.07, mitte)), D = strecke.length(); soll.lerp(v(0.05, 0.07, mitte).addScaledVector(strecke, 1 - 0.73 / Math.max(D, 0.9)), smooth(1.0, 1.32, D));      // fast gestreckt: Füße, Becken und Kopf in einer Linie
     const U = e.auge.clone().sub(soll); const weit = U.length(); U.normalize(); const kipp = new Q4().setFromUnitVectors(v(0, 1, 0), U);
     const lehne = (grad, vor) => { const a = grad * RAD, d = v(-Math.cos(a), 0, -Math.sin(a)), n = vor * RAD, z = d.clone().multiplyScalar(Math.cos(n)).setY(-Math.sin(n)), y = d.clone().multiplyScalar(Math.sin(n)).setY(Math.cos(n)); return kipp.clone().multiply(lage(z, y)); };
     const rund = lerp(6, 26, c) + 14 * smooth(0.72, 0.5, weit), oben = e.welt.clone().lerp(e.oben, 0.4).normalize();      // je näher der Kopf am Becken, desto runder der Rücken
     this.achse = U.clone().add(e.welt).normalize();
-    const h = { becken: lehne(24 + 8 * l, -rund * 0.7), brust: lehne(50 + 24 * l - 10 * g, rund), kopf: lage(v(0, -0.25, -1), oben), bein: [], arm: [] };
+    const h = { becken: lehne(24 - 6 * rw + 8 * l, -rund * 0.7), brust: lehne(50 - 14 * rw + 24 * l - 10 * g, rund), kopf: lage(v(0, -0.25, -1), oben), bein: [], arm: [] };
     for (const i of [0, 1]) {                                                     // 0 = links = hinten, 1 = rechts = vorn
       const z = B.fuss[i], gr = i ? 34 : 6, a = gr * RAD, vorn = v(-Math.cos(a), 0, -Math.sin(a)), kn = (i ? 32 : 26 + 26 * c) * RAD, steig = (B.hoch(0, z - 0.06) - B.hoch(0, z + 0.06)) / 0.12, up = v(0, 1, steig).normalize(); vorn.addScaledVector(up, -vorn.dot(up));
       h.bein.push({ p: v(0.055, B.hoch(0, z) - 0.002, z).addScaledVector(up, this.knoechel), q: lage(vorn, up), knie: v(-Math.cos(kn), 0.25, -Math.sin(kn)) });
@@ -63,6 +69,12 @@ export class Koerper {
     // vordere Hand zeigt, wo es hingeht, die hintere hält dagegen. In der Tube zieht die hintere durch die Wand
     h.arm[1] = { w: 1, p: v(), o: v(-0.17 + 0.20 * l + 0.24 * (e.runter ?? 0), -0.27 - 0.07 * c + 0.16 * auf + at, -0.50 + 0.05 * c + 0.06 * (e.runter ?? 0)), f: v(-0.30 + 0.35 * l, -0.10 + 0.25 * auf, -1), m: v(-0.15, -1, 0.10), ell: v(0.25, -1, 0.35), faust: -0.05 };
     h.arm[0] = { w: 1, p: v(), o: v(lerp(-0.20 - 0.12 * l, -0.44, tb), lerp(-0.16 + 0.10 * Math.abs(l) + 0.20 * auf - 0.04 * c + r, -0.12, tb), lerp(0.45, 0.22, tb)), f: v(-0.75, -0.05 + 0.3 * auf, 0.60), m: v(0.05, -1, 0.15), ell: v(0.45, -1, 0.15), faust: 0.04 };
+    // Mit dem Rücken zur Welle in der Tube („Pig Dog“): Das hintere Knie fällt nach innen, die hintere Hand hält die Kante vor den Zehen, die vordere streift durch die Wand hinter der Schulter
+    if (rw && tb > 0.001) {
+      const z = B.fuss[1] + 0.13, x = B.breit(z), greif = { w: 0, p: v(-x - 0.035, B.hoch(x * 0.96, z) + 0.035, z), o: v(), f: v(0.55, -1, -0.25), m: v(1, 0.15, -0.1), ell: v(-0.8, -0.3, 0.7), faust: 0.55 };
+      h.arm[0] = Koerper.mische(h.arm[0], greif, smooth(0, 1, tb)); h.arm[1] = Koerper.mische(h.arm[1], { w: 1, p: v(), o: v(0.36, -0.06 + at, -0.40), f: v(0.45, 0.05, -1), m: v(0.75, -0.65, 0.2), ell: v(0.35, -1, 0.5), faust: -0.05 }, tb);
+      const k = (52 + 26 * tb) * RAD; h.bein[0].knie.lerp(v(-Math.cos(k), -0.15, -Math.sin(k)), tb);
+    }
     // Am Seil (Nazaré): beide Hände am Griff vor der Brust, die Ellbogen nach unten
     // Am Seil hält nur die vordere Hand, die hintere kommt nicht heran und bleibt in der Balance
     if (e.griff) for (const i of [1]) { const s = i ? 1 : -1; h.arm[i] = { w: 0, p: e.griff.p.clone().addScaledVector(e.griff.achse, s * 0.075).addScaledVector(e.griff.zug, -0.085).add(v(0, 0.028, 0)), o: v(), f: e.griff.zug.clone(), m: v(0, -1, 0).addScaledVector(e.griff.zug, e.griff.zug.y), ell: v(s * 0.55, -1, 0.2), faust: 0.95 }; }

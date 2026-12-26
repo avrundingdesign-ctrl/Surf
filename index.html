@@ -15,7 +15,7 @@
   #gain { position:absolute; left:42px; bottom:108px; font:600 22px/1 "Bahnschrift","Segoe UI",sans-serif; color:#ffd9a0; opacity:0 }
   #line { position:absolute; right:40px; bottom:40px; width:280px } #line .bar { height:3px; border-radius:2px; background:linear-gradient(90deg,#fff 0 12%,#7fe3d0 30% 58%,rgba(244,239,228,.28) 85%) }
   #line i { position:absolute; top:-5px; width:13px; height:13px; margin-left:-6px; border-radius:50%; background:var(--ink); box-shadow:0 0 0 3px rgba(6,34,43,.35) }
-  #line div.t { display:flex; justify-content:space-between; font-size:13px; margin-top:12px; opacity:.85 }
+  #line div.t { display:flex; justify-content:space-between; font-size:13px; margin-top:12px; opacity:.85 } #line.rechts .bar { transform:scaleX(-1) } #line.rechts div.t { flex-direction:row-reverse }
   #next { position:absolute; right:40px; bottom:84px; font:600 22px/1 "Bahnschrift","Segoe UI",sans-serif } #next.hot { color:#ffd9a0 }
   #tip { position:absolute; left:0; right:0; top:11%; text-align:center; font-size:22px; font-weight:600; opacity:0; transition:opacity .3s } #tip.on { opacity:1 }
   #weg { position:absolute; left:40px; bottom:36px; display:none; align-items:center; gap:16px; font:600 22px/1 "Bahnschrift","Segoe UI",sans-serif } #weg i { width:0; height:0; border:11px solid transparent; border-top:0; border-bottom:26px solid var(--ink); filter:drop-shadow(0 1px 6px rgba(0,25,35,.6)) }
@@ -85,14 +85,14 @@
   <div class="titel"><h1>Surf It</h1><a id="marke" data-fest href="/surf-it" aria-label="Zurück zu TRIN"><span>by</span><i class="logo"></i></a></div>
   <dl>
     <dt>Im Wasser</dt><dd><kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, <kbd>Leertaste</kbd> aufstehen</dd>
-    <dt>Auf der Welle</dt><dd><kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> beim Runterfahren halten, unten loslassen: das gibt Tempo</dd>
+    <dt>Auf der Welle</dt><dd data-seite><kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> beim Runterfahren halten, unten loslassen: das gibt Tempo</dd>
     <dt>Jederzeit</dt><dd><kbd>P</kbd> Pause, <kbd>R</kbd> zurück ins Line-up, <kbd>V</kbd> von außen</dd>
   </dl>
   <div id="stufen"></div>
   <p id="rekord"></p>
   <div id="boards"></div>
   <button id="go">Ins Line-up</button>
-  <div id="ein"><label><span>Ton</span> <input id="ton" type="range" min="0" max="100" step="5"></label><button type="button" id="hinweise"></button><button type="button" id="koerper" hidden></button><button type="button" id="voll">Vollbild <kbd>F</kbd></button><button type="button" id="mehrTasten">Alle Tasten</button><button type="button" id="liste" hidden>Bestenliste <kbd>L</kbd></button></div>
+  <div id="ein"><label><span>Ton</span> <input id="ton" type="range" min="0" max="100" step="5"></label><div id="haltung"></div><button type="button" id="hinweise"></button><button type="button" id="koerper" hidden></button><button type="button" id="voll">Vollbild <kbd>F</kbd></button><button type="button" id="mehrTasten">Alle Tasten</button><button type="button" id="liste" hidden>Bestenliste <kbd>L</kbd></button></div>
   <nav id="andere"><a data-spot="">Übungswelle</a> <a data-spot="hossegor">Hossegor</a> <a data-spot="saint-leu">Saint-Leu</a> <a data-spot="pipeline">Pipeline</a> <a data-spot="nazare">Nazaré</a> <a id="sprache" data-fest></a></nav>
 </div>
 <div class="layer" id="end" role="dialog" aria-label="Pause"><div class="tafel">
@@ -110,13 +110,13 @@
 <div class="layer" id="tasten" role="dialog" aria-label="Alle Tasten"><div class="tafel">
   <h2>Alle Tasten</h2>
   <div class="spalten"><div><h3>Auf der Welle</h3><dl>
-    <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>die Wand hoch und runter carven</dd>
+    <dt data-seite><kbd>A</kbd> <kbd>D</kbd></dt><dd>die Wand hoch und runter carven</dd>
     <dt><kbd>Strg</kbd></dt><dd>in die Knie. Beim Runterfahren halten, unten loslassen: das gibt Tempo</dd>
     <dt><kbd>S</kbd></dt><dd>zurückschauen, dabei leicht bremsen</dd>
     <dt><kbd>Strg</kbd>+<kbd>S</kbd></dt><dd>stallen: hart bremsen, Blick nach vorn. So lässt du dich in die Tube fallen, <kbd>S</kbd> loslassen gibt wieder Fahrt</dd>
-    <dt><kbd>D</kbd>+<kbd>S</kbd>, dann <kbd>S</kbd>+<kbd>A</kbd></dt><dd>Cutback zum Weißwasser und wieder heraus</dd>
+    <dt data-seite><kbd>D</kbd>+<kbd>S</kbd>, dann <kbd>S</kbd>+<kbd>A</kbd></dt><dd>Cutback zum Weißwasser und wieder heraus</dd>
     <dt><kbd>Strg</kbd> antippen</dt><dd>mitten im Turn mit <kbd>S</kbd>: tritt das Heck weg. <kbd>S</kbd> loslassen, dann greift es wieder</dd>
-    <dt><kbd>Strg</kbd>+<kbd>A</kbd></dt><dd>auf die Rampe zu, an der Kante <kbd>Strg</kbd> loslassen: Air. In der Luft drehen mit <kbd>A</kbd> <kbd>D</kbd></dd>
+    <dt data-seite><kbd>Strg</kbd>+<kbd>A</kbd></dt><dd>auf die Rampe zu, an der Kante <kbd>Strg</kbd> loslassen: Air. In der Luft drehen mit <kbd>A</kbd> <kbd>D</kbd></dd>
   </dl></div><div><h3>Im Wasser</h3><dl>
     <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>im Wechsel paddeln, einseitig lenken</dd>
     <dt><kbd>Leertaste</kbd></dt><dd>aufstehen, sobald die Welle das Brett mitnimmt</dd>

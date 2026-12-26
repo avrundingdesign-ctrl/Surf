@@ -8,7 +8,8 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const spring = (o, k, target, w, dt) => { const v = k + 'V'; const a = (target - o[k]) * w * w - 2 * w * o[v]; o[v] += a * dt; o[k] += o[v] * dt; };
 
 export class Rig {
-  constructor(camera, board) { this.spiegel = new THREE.Vector4(0, 1, 0, 0); this.cam = camera; this.board = board; this.reset(); }
+  constructor(camera, board) { this.seite = this.vorn = 1;      // vorn: -1 = Rücken zur Welle
+    this.spiegel = new THREE.Vector4(0, 1, 0, 0); this.cam = camera; this.board = board; this.reset(); }
   reset() {
     Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, allein: 0, hub: 0, flight: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null, unter: 0, kopf: new THREE.Vector3(0, 1.4, 0), schau: [0, 0] });
     this.body = new THREE.Vector3(0, 1, 0);
@@ -21,7 +22,7 @@ export class Rig {
   // Blick mit der Maus: kommt auf den Blick des Spiels obendrauf und klingt nach dem Loslassen aus. Ohne Maus ändert sich nichts.
   // Wer nach unten schaut, beugt den Kopf vor: das Auge wandert ein Stück nach vorn
   umsehen(dt, eye, y, pi) {
-    const m = this.maus ?? { an: false, x: 0, y: 0 }, s = this.schau, k = 1 - Math.exp(-dt / (m.an ? 0.045 : 0.20)); s[0] += ((m.an ? m.x : 0) - s[0]) * k; s[1] += ((m.an ? m.y : 0) - s[1]) * k; if (!m.an && Math.abs(s[0]) + Math.abs(s[1]) < 1e-4) s[0] = s[1] = 0;
+    const m = this.maus ?? { an: false, x: 0, y: 0 }, s = this.schau, mx = m.x * this.seite, k = 1 - Math.exp(-dt / (m.an ? 0.045 : 0.20)); s[0] += ((m.an ? mx : 0) - s[0]) * k; s[1] += ((m.an ? m.y : 0) - s[1]) * k; if (!m.an && Math.abs(s[0]) + Math.abs(s[1]) < 1e-4) s[0] = s[1] = 0;
     if (!s[0] && !s[1]) return [y, pi]; const p = clamp(pi + s[1], Math.min(pi, -1.32), Math.max(pi, 1.2)), vor = 0.075 * smooth(0.35, 1.25, -p) * smooth(0, 0.5, -s[1]); y += s[0]; eye.x += Math.sin(y) * vor; eye.z -= Math.cos(y) * vor; eye.y -= vor * 0.3; return [y, p];
   }
   // die Bezugswelle hat gewechselt
@@ -35,7 +36,7 @@ export class Rig {
     const blick = h.clone();                                                    // vor dem Seegang, sonst nickt der Kopf bei jeder kleinen Welle
     const X = p.f.x + m[0], Z = p.z + m[1], w = ruecken(p.f.x, p.f.n[1], this.see), D = p.u === null ? 0 : p.wave.versatz(p.u, p.f.s, p.f.mx), e = 0.6,
       B = p.wave.wind.basis, WS = p.wave.windsee(p.f, p.u, w),
-      H = (a, b) => (1 - w) * chop(X + D + a, Z + b, t, this.see, B) + w * chop(X + a, Z + b, t, this.see, B) + (WS ? WS(a, b) : 0),      // dieselben zwei Muster wie im Shader
+      sw = p.wave.seite, H = (a, b) => (1 - w) * chop(X + D + a, sw * (Z + b), t, this.see, B) + w * chop(X + a, sw * (Z + b), t, this.see, B) + (WS ? WS(a, b) : 0),      // dieselben zwei Muster wie im Shader
       sx = (H(e, 0) - H(-e, 0)) / (2 * e), sz = (H(0, e) - H(0, -e)) / (2 * e);
     pos.addScaledVector(n, (H(0, 0) + 0.03) * ab); n.addScaledVector(new THREE.Vector3(1, 0, 0), -sx * ab).addScaledVector(new THREE.Vector3(0, 0, 1), -sz * ab).normalize(); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n);      // das Brett liegt auf dem Seegang
     // Brett: im Sitzen taucht das Heck ein, beim Duckdive zeigt die Nase erst nach unten, dann nach oben
@@ -62,7 +63,7 @@ export class Rig {
 
   update(dt, s, input, oz, t, external, m) {
     const n = V(s.nb), h = V(s.h), right = V(s.right), p = V(s.p); p.z -= oz;
-    const bump = s.air ? 0 : chop(s.f.x + m[0], s.z + m[1], t, this.see, s.wave.wind.basis);
+    const bump = s.air ? 0 : chop(s.f.x + m[0], s.wave.seite * (s.z + m[1]), t, this.see, s.wave.wind.basis);
     p.addScaledVector(n, bump + 0.05);
     // Kabbelige Wand: Das Board geht mit jeder kleinen Welle mit und kippt darauf, die Knie fangen die Hälfte ab
     const WS = s.air ? null : s.wave.windsee(s.f, s.u), hub = WS ? WS() : 0, e = 0.5; this.hub += (hub - this.hub) * (1 - Math.exp(-dt / 0.35));
@@ -95,7 +96,7 @@ export class Rig {
     this.allein = input.back && !input.crouch && Math.abs(input.steer) < 0.05 ? this.allein + dt : 0;
     const glance = this.allein > 0.12 ? 1 : 0;
     this.back += (glance - this.back) * (1 - Math.exp(-dt / 0.09));
-    if (s.dir > 0) yaw = lerp(yaw, -2.72, this.back); else yaw += 2.4 * this.back;   // S allein: Blick über die Schulter. Strg + S: Blick bleibt vorn
+    if (s.dir > 0) yaw = lerp(yaw, this.vorn > 0 ? -2.72 : 2.86, this.back); else yaw += 2.4 * this.back;   // S allein: Blick über die Schulter, mit dem Rücken zur Welle also über die Strandseite. Strg + S: Blick bleibt vorn
     while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;
     const pitch = -0.27 + clamp(look.y, -0.5, 0.5) * 0.55 - 0.05 * s.crouch + 0.10 * this.back - (this.amSeil ? 0.06 : 0) - this.flight * clamp(0.10 - s.v[1] * 0.035, 0, 0.32);
     if (this.first) { this.yaw = yaw; this.pitch = pitch; this.first = false; }

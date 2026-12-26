@@ -128,8 +128,8 @@ export function createKueste(land, shared, ortSpot) {
       vec2 uv = vU.xy, k = vK.zw; vec4 t = textureGrad(tHaus, vK.xy + mix(clamp(uv, .004, .996), fract(uv), vU.z) * k, dFdx(uv) * k, dFdy(uv) * k); float frei = mix(clamp((t.a - .25) / .75, 0., 1.), 1., vU.z);
       vec3 c = t.rgb * vT.rgb * (vec3(.36, .39, .44) * vT.a + vec3(2.1, 1.75, 1.32) * vS * frei); ${ENDE} }` });
   const baum = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: mit({ tBaum: { value: tBaum } }),
-    vertexShader: `attribute vec4 eck, art; varying vec3 vW; varying vec4 vA; varying vec3 vU; uniform vec3 uSun; uniform float uT; ${TIEFE}
-      void main(){ vec4 w = modelMatrix * vec4(position, 1.); vec2 d = normalize((w.xyz - cameraPosition).xz); w.xz += vec2(-d.y, d.x) * (eck.x + sin(uT * 1.3 + art.a * 40. + position.x * .05) * .010 * eck.y); w.y += eck.y;
+    vertexShader: `attribute vec4 eck, art; varying vec3 vW; varying vec4 vA; varying vec3 vU; uniform vec3 uSun; uniform float uT, uSeite; ${TIEFE}
+      void main(){ vec4 w = modelMatrix * vec4(position, 1.); vec2 d = normalize((w.xyz - cameraPosition).xz); w.xz += uSeite * vec2(-d.y, d.x) * (eck.x + sin(uT * 1.3 + art.a * 40. + position.x * .05) * .010 * eck.y); w.y += eck.y;
       vU = vec3(eck.zw, acos(clamp(-dot(d, normalize(uSun.xz)), -1., 1.)) / ${(Math.PI / 4).toFixed(6)}); vA = vec4(floor(art.x * 255. / 32. + .5), art.yzw); vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     fragmentShader: `varying vec3 vW, vU; varying vec4 vA; uniform sampler2D tBaum; ${SKY_GLSL} void main(){
       // Am Rand des Bildes bleiben, sonst mischt sich in der Ferne das Nachbarbild hinein

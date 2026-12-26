@@ -9,11 +9,12 @@ export class Eintauchen {
   marke(x, z, kraft) { const s = this.spur[this.i]; this.i = (this.i + 1) % this.spur.length; s.X = x + this.m[0]; s.Z = z + this.m[1]; s.alter = 0; s.kraft = kraft; }
 
   // m = Versatz zwischen Welle und ruhendem Wasser [x, z], oz = Nullpunkt der Szene
-  update(dt, koerper, rig, m, oz) {
+  // M: Lage der Figur
+  update(dt, koerper, M, rig, m, oz) {
     // Das ruhende Wasser bewegt sich im Bezugssystem der Welle, Spritzer müssen mit
     const alt = this.m ?? m, wx = dt > 0 ? THREE.MathUtils.clamp((alt[0] - m[0]) / dt, -14, 14) : 0; this.m = [m[0], m[1]];
     if (koerper && dt > 0) {
-      const E = rig.spiegel, M = rig.board.matrix, welt = (n) => koerper.b[n].p.clone().applyMatrix4(M), tief = (p) => -(E.x * p.x + E.y * p.y + E.z * p.z + E.w);
+      const E = rig.spiegel, welt = (n) => koerper.b[n].p.clone().applyMatrix4(M), tief = (p) => -(E.x * p.x + E.y * p.y + E.z * p.z + E.w);
       S.forEach((s, i) => {
         const h = this.h[i], finger = welt('middle_03_' + s), hand = welt('hand_' + s), ell = welt('lowerarm_' + s), t = tief(finger), v = h.neu ? new THREE.Vector3() : finger.clone().sub(h.p).divideScalar(dt); if (v.length() > 12) v.set(0, 0, 0); h.seit += dt;
         // Stelle, an der der Arm gerade durch die Oberfläche geht
