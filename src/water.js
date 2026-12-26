@@ -331,9 +331,11 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
   // Drei Sektionstabellen: eine für Wellen, die im Kanal auslaufen, zwei für den Closeout am Ende und mitten in der Welle (wave.js). Jede Welle liest ihre eigene, die Formeln sind dieselben.
   // Feines Netz und 3D-Weißwasser gehören immer zur Bezugswelle und lesen denselben Verweis uniforms.tS
   const sek = [0, 1, 2].map(() => mk(new Float32Array(SEC_N * 4), SEC_N, 1)); uniforms.tS.value = sek[0];
+  // Hat der Spot Wellen mit und ohne Tube, kommen dieselben drei noch einmal ohne
+  if (profile.typen.some((T) => T.offen !== undefined)) for (let i = 0; i < 3; i++) sek.push(mk(new Float32Array(SEC_N * 4), SEC_N, 1));
   const mesh = new THREE.Mesh(g, mat);
-  mesh.userData.sektionen = (wave, oz) => sek.forEach((t, zu) => { if (zu && !wave.bahnen?.[zu]) return; wave.fill(oz, t.image.data, zu); t.needsUpdate = true; });
-  mesh.userData.sek = sek; mesh.userData.welle = (zu) => { uniforms.tS.value = sek[+zu || 0]; };
+  mesh.userData.sektionen = (wave, oz) => sek.forEach((t, i) => { const zu = i % 3; if (zu && !wave.bahnen?.[zu]) return; wave.fill(oz, t.image.data, zu, i > 2); t.needsUpdate = true; });
+  mesh.userData.sek = sek; mesh.userData.von = (zu, offen) => sek[(+zu || 0) + (offen ? 3 : 0)]; mesh.userData.welle = (zu, offen) => { uniforms.tS.value = mesh.userData.von(zu, offen); };
   // Beachbreak: Jede Welle hat ihre eigene Tafel. So viele, wie zugleich zu sehen sind, die am längsten nicht gebrauchte wird überschrieben
   if (gipfel) { let uhr = 0; for (let i = 3; i < 7; i++) sek.push(mk(new Float32Array(SEC_N * 4), SEC_N, 1));
     mesh.userData.tafel = (wave, bahn, oz) => { let t = sek.find((x) => x.userData.bahn === bahn); if (!t) { t = sek.reduce((a, b) => ((b.userData.uhr ?? 0) < (a.userData.uhr ?? 0) ? b : a)); t.userData.oz = null; } const u = t.userData; u.uhr = ++uhr; if (u.oz !== oz || u.seite !== wave.seite) { Object.assign(u, { bahn, oz, seite: wave.seite }); wave.fill(oz, t.image.data, bahn); t.needsUpdate = true; } return t; };
@@ -374,6 +376,6 @@ export function createNachbarn(profile, water, anzahl = 4, gipfel = false) {
     const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: riese ? 0.5 : 0.06 }, ...(riese ? { uGridZ: { value: 0 } } : {}), tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { ...(riese ? { GROSS: 1 } : gipfel ? { GIPFEL: 1 } : {}), NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
     m.frustumCulled = false; m.visible = false; gruppe.add(m);
   }
-  gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; if (riese) m.material.uniforms.uGridZ.value = w.mitte; m.material.uniforms.tS.value = w.tafel ?? water.userData.sek[+w.zu || 0]; } });
+  gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; if (riese) m.material.uniforms.uGridZ.value = w.mitte; m.material.uniforms.tS.value = w.tafel ?? water.userData.von(w.zu, w.offen); } });
   return gruppe;
 }

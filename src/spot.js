@@ -53,11 +53,11 @@ export const SPOTS = {
     fuss: 'Gemessen: Lage, Berge und die Kante der Riffplatte. Geschätzt: der Boden unter Wasser mit seinen Korallen und damit die ganze Welle, dazu Palmen, Fassaden und Farben. Einen Tiefenplan der Bucht haben wir nicht, die Welle ist auf gutes Fahren ausgelegt.',
   },
   // Drei Wellen an einem Riff, Größe und Wasserstand entscheiden, welche bricht (name je Swell in uluwatu.json, gebaut mit colab/uluwatu.py). Wo sie bricht, steht in Satellitenbildern, Ablauf und Tempo sind aus Videos abgelesen.
-  // closeout: Anteil und Länge stehen je Swell in der Datei (zu, zuLaenge). Sonne: Ende Juni gegen 16.40 Uhr
+  // closeout: Anteil und Länge stehen je Swell in der Datei (zu, zuLaenge), ebenso, wie viele Wellen eine Tube haben (tube). Sonne: Ende Juni gegen 16.40 Uhr
   uluwatu: {
     name: 'Uluwatu, Bali', datei: 'uluwatu', bilder: 'nias', wasser: 'flasche', passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 200, stand: 0.7 }, weg: 'am Riff entlang', sonne: [19.3, 298.6], closeout: { leicht: 0.5 },
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 200: 'Südsüdwest', 225: 'Südwest' }, stand: { '-0.7': 'Ebbe', 0.7: 'Flut' } },
-    fuss: 'Gemessen: wo die Welle bricht (Satellitenbilder), Lage und Höhe der Klippe. Aus Videos abgelesen: Ablauf, Größe und Tempo. Geschätzt: der Boden unter Wasser und damit die Form der Welle, dazu Fels, Pflanzen und Farben. Angepasst: Tempo und Closeouts, damit man sie fahren kann.',
+    fuss: 'Gemessen: wo die Welle bricht (Satellitenbilder), Lage und Höhe der Klippe. Aus Videos abgelesen: Ablauf, Größe und Tempo. Geschätzt: der Boden unter Wasser und damit die Form der Welle, wie oft sie eine Tube hat, dazu Fels, Pflanzen und Farben. Angepasst: Tempo und Closeouts, damit man sie fahren kann.',
   },
   // gross: eigene Küste, Jetski statt Paddeln, Tow-Brett (nazare.js, schlepp.js). Sonne: 15. Februar, gegen 16.30 Uhr
   nazare: {
@@ -136,7 +136,7 @@ export class SpotWave extends Wave {
 // Hossegor, wo jede Welle ihre eigene Bahn hat: Die am kleinen Swell gerechneten Formen schließen kurz nach dem Einschlag, da kommt kaum jemand hinein. Hohle Stücke nehmen dort die
 // Form vom großen Swell, auf ihre Höhe gebracht [angepasst]
 function mitForm(T, t, swell, formen, passung, wind) {
-  if (!formen?.length || t.art === 'weich') return T; if (swell.gipfel) formen = formen.filter((f) => (t.art === 'hohl' ? !f.name.endsWith('klein') : f.name !== 'anfang_klein'));
+  if (!formen?.length || t.art === 'weich' || T.wand) return T; if (swell.gipfel) formen = formen.filter((f) => (t.art === 'hohl' ? !f.name.endsWith('klein') : f.name !== 'anfang_klein'));
   const wo = swell.gemessen ?? swell.ort, o = wo[Math.min(Math.round((t.von + t.bis) / 20 / (swell.dehn ?? 1)), wo.length - 1)], fern = (f) => Math.hypot(f.ort[0] - o[0], f.ort[1] - o[1]) / 100 + 2 * Math.abs(Math.log(T.H / f.H)), f = formen.reduce((a, b) => (fern(b) < fern(a) ? b : a));
   const q = T.H / f.H, mitWind = (p) => (wind ? wind.passen(p) : p), P = mitWind({ ...passung, ...(T.H < 2.3 ? KLEIN : {}) }), e = f.s.at(-1) * Math.sqrt(q) * P.dehn, n = { ...T, sim: f, ...P, hollow: 0, bore: [e - 1.8, e + 4.5] }; n.jetV = Math.max(0.5, (f.wurf * q * mitWind(passung).weit - 0.55 * (T.H / 3)) / fallTime(T)); return n;
 }
@@ -149,13 +149,21 @@ export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = nu
   return c ? { anteil: anteil ?? (swell.schluss === 'rinne' ? c.rinne : c.zu) * (leicht ? c.leicht : 1), laenge: clamp(swell.laenge * c.teil, 12, 40), k: 0.08, frueh: { laenge: clamp(swell.laenge * 0.6, 30, 60), k: 0.05, teil: c.frueh * (leicht ? c.leicht : 1) } } : null;
 }
 
+// Uluwatu: Steile Stücke sind dort eine lange, offene Wand, deren Kante bröckelt. Die an Saint-Leu gerechnete Form würfe auch hier eine weite Lippe, dann sähe jede Welle nach Tube aus.
+// Wurf und Steilheit sind nach einem Video von einem 3-m-Tag gesetzt [geschätzt]
+const WAND = { jetV: 2.1, face: 0.86, bore: [-0.4, 6.2] };
+const offeneWand = (T) => { const w = Math.sqrt(T.H / 3); return { ...T, wand: true, jetV: WAND.jetV * w, face: WAND.face, bore: WAND.bore.map((b) => b * w) }; };
+
 // Alle Sektionstypen dieses Swells, dazu die auslaufende Schulter im Pass
 // wind: ohne Angabe gilt die Form für schwachen ablandigen Wind
 // closeout: macht der Spot manchmal zu, kommt hinten noch eine Sektion dazu, die auf einmal bricht
 export const typenFuer = (swell, formen, passung = PASSUNG, wind = null, plus = 0, closeout = null) => {
-  const typ = (t) => { const T = sektionstyp(t, plus), F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }, letzte = swell.teile.at(-1);
-  const liste = [...swell.teile.map(typ), { ...sektionstyp({ art: 'weich', H: letzte.H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }, ...(closeout || swell.gipfel ? [typ({ ...letzte, art: 'zu' })] : [])];
+  const nachTube = (i) => swell.tube !== undefined && swell.teile[i - 1]?.art === 'hohl' && swell.teile[i].art === 'steil', typ = (t, i) => { const G = sektionstyp(t, plus), T = swell.tube !== undefined && G.id === 'steil' && !nachTube(i) ? offeneWand(G) : G, F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }, letzte = swell.teile.at(-1);
+  const liste = [...swell.teile.map((t, i) => typ(t, i)), { ...sektionstyp({ art: 'weich', H: letzte.H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }, ...(closeout || swell.gipfel ? [typ({ ...letzte, art: 'zu' })] : [])];
   if (swell.gipfel && !swell.teile.some((t) => sektionstyp(t).id === 'steil')) liste.push(typ({ ...letzte, art: 'steil' }));                  // jede Bahn braucht steile Wände (gipfel.js)
+  // Uluwatu: Nicht jede Welle hat eine Tube (tube je Swell in der Datei). Jedes hohle Stück bekommt einen offenen Zwilling, gleich groß und gleich schnell. Welche Welle welchen nimmt, steht in lineup.js.
+  // Das steile Stück dahinter ebenso: Bräche dort gleich die offene Wand, fiele die Tube beim Herausfahren über einem zusammen
+  if (swell.tube !== undefined) swell.teile.forEach((t, i) => { if (t.art === 'hohl' || nachTube(i)) { liste[i] = { ...liste[i], offen: liste.length }; liste.push(typ({ ...t, art: 'steil', iribarren: 0.8 })); } });
   // Linke und Rechte in Nazaré tauschen ihre Tabelle während des Spiels, also brauchen beide gleich viele Zeilen
   for (let n = ((swell.linke ?? swell.rechte)?.teile.length ?? 0) + 1; liste.length < n;) liste.push(liste.at(-1)); return liste;
 };
@@ -168,7 +176,7 @@ export function wellentempo(swell, typen = typenFuer(swell)) {
 // Längenmaßstab für buildProfile, gilt nach wellentempo
 export const masse = (swell, plus) => { const gross = !!swell?.teile[0].gross; return { L: plus || gross ? massstab() : 1, gross: gross ? massstab() : 1 }; };
 // Tabelle und Welle für einen Swell. Stellt dabei das Wellentempo des Spiels um
-export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus, opt.closeout); WAVE.c = wellentempo(swell, typen); return Object.assign(new (swell.gipfel ? GipfelWave : SpotWave)(buildProfile({ ...opt, typen, ...masse(swell, opt.plus) }), swell, opt.closeout), { rinne: !!opt.rinne }); }
+export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus, opt.closeout); WAVE.c = wellentempo(swell, typen); return Object.assign(new (swell.gipfel ? GipfelWave : SpotWave)(buildProfile({ ...opt, typen, ...masse(swell, opt.plus) }), swell, opt.closeout), { rinne: !!opt.rinne, tubeAnteil: swell.tube ?? 1 }); }
 
 // Die Bank liegt weiter draußen (Wunsch des Nutzers, 25.12.2026: „Closeouts geschehen meistens auf dem Meer“, man soll nicht am Ende jeder Welle auf dem Strand landen).
 // Angepasst: Im September 2020 brachen die meisten Linken 10 bis 60 m vor dem Sand und waren 25 bis 50 m lang. Hier endet jede mindestens `frei` Meter davor, ist lang + die halbe

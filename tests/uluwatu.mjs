@@ -3,14 +3,15 @@
 // Liegt die Klippe auf der richtigen Seite und nie in der Welle? Fährt es sich gut?
 import { readFileSync, statSync } from 'node:fs'; import { execFile } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { availableParallelism } from 'node:os';
 import { leseFormen } from '../src/profile.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot } from '../src/autopilot.js'; import { BOARDS } from '../src/boards.js'; import { STUFEN } from '../src/stufen.js';
-import { Group, Vector3 } from 'three'; import { leseLand, stelleLand } from '../src/land.js'; import { SPOTS, baueSpot, closeoutFuer, typenFuer, waehlen, wellentempo } from '../src/spot.js';
+import { Group, Vector3 } from 'three'; import { leseLand, stelleLand } from '../src/land.js'; import { Lineup } from '../src/lineup.js'; import { SEC_N } from '../src/wave.js'; import { SPOTS, baueSpot, closeoutFuer, typenFuer, waehlen, wellentempo } from '../src/spot.js';
 
 const S = SPOTS.uluwatu, DT = 1 / 240, NR = process.argv[2], pfad = (n) => new URL('../public/' + n, import.meta.url), datei = (n) => { const b = readFileSync(pfad(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const D = JSON.parse(readFileSync(pfad('uluwatu.json'), 'utf8')), formen = leseFormen(datei('uluwatu-formen.bin')), LINIE = { tube: false, air: false, cutback: false }, BRETTER = Object.keys(BOARDS), welle = (sw) => baueSpot(sw, { formen, passung: S.passung });
 const name = (s) => `${S.wort.hoehe[s.hoehe]}, ${s.stand > 0 ? 'Flut' : 'Ebbe'}, ${S.wort.richtung[s.richtung]}`;
 
-function fahrt(w, brett, stufe, pilot) {
-  const s = new Surfer(w, BOARDS[brett]), a = new Autopilot(pilot); s.setStufe(STUFEN[stufe]); w.reset(); s.reset(); let i, n = 0, sprung = 0, satz = 0, luft = false, heil = true, p = null, v = 0;
+// offen: die Welle ohne Tube. Tempo und Bruchlinie sind dieselben, nur die hohlen Stücke sind steil
+function fahrt(w, brett, stufe, pilot, offen = false) {
+  const s = new Surfer(w, BOARDS[brett]), a = new Autopilot(pilot); s.setStufe(STUFEN[stufe]); w.reset(); w.oeffne(offen); s.reset(); let i, n = 0, sprung = 0, satz = 0, luft = false, heil = true, p = null, v = 0;
   while (s.time < 90 && s.status === 'ride' && s.z > w.ende) {
     if (n++ % 4 === 0) i = a.read(s, 1 / 60); w.step(DT); s.step(DT, i); const q = Math.hypot(...s.v);
     if (p) { const d = Math.hypot(s.p[0] - p[0], s.p[1] - p[1], s.p[2] - p[2]) - Math.max(q, v) * DT; if (luft && !s.air) satz = Math.max(satz, d); else sprung = Math.max(sprung, d); } p = [...s.p]; v = q; luft = s.air;
@@ -19,9 +20,9 @@ function fahrt(w, brett, stufe, pilot) {
   return { brett, stufe, weit: Math.min(1, s.z / w.ende), t: s.time, tube: s.tubeBest, sprung, satz, heil };
 }
 if (NR) {      // Kindprozess: ein Swell
-  const w = welle(D.swells[+NR]), linie = [], tube = [];
-  for (const st of Object.keys(STUFEN)) { for (const b of BRETTER) linie.push([LINIE, { ...LINIE, lo: 0.45 }].map((o) => fahrt(w, b, st, o)).sort((a, b) => b.weit - a.weit)[0]); tube.push([{ lo: 0.45 }, {}].map((o) => fahrt(w, 'shortboard', st, { air: false, cutback: false, ...o })).sort((a, b) => b.weit - a.weit || b.tube - a.tube)[0]); }
-  console.log(JSON.stringify({ linie, tube })); process.exit();
+  const w = welle(D.swells[+NR]), linie = [], tube = [], wand = [];
+  for (const st of Object.keys(STUFEN)) { for (const b of BRETTER) for (const [l, offen] of w.wechselt ? [[linie, false], [wand, true]] : [[linie, false]]) l.push([LINIE, { ...LINIE, lo: 0.45 }].map((o) => fahrt(w, b, st, o, offen)).sort((a, b) => b.weit - a.weit)[0]); tube.push([{ lo: 0.45 }, {}].map((o) => fahrt(w, 'shortboard', st, { air: false, cutback: false, ...o })).sort((a, b) => b.weit - a.weit || b.tube - a.tube)[0]); }
+  console.log(JSON.stringify({ linie, tube, wand })); process.exit();
 }
 
 let bad = 0; const check = (n, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${n}  (${info})`); if (!ok) bad++; };
@@ -35,7 +36,15 @@ check('Der Racetrack ist je Größe die schnellste', schnellste(nimm(1, -0.7)) >
 check('Südwest bricht schneller als Südsüdwest', D.swells.filter((s) => s.richtung === 225).every((s) => peel(s) > 1.05 * peel(nimm(s.hoehe, s.stand))), `${peel(nimm(1.6, 0.7)).toFixed(1)} gegen ${peel(nimm(1.6, 0.7, 225)).toFixed(1)} m/s im Mittel`);
 const zu = (s, leicht) => closeoutFuer(S, s, leicht).anteil; check('Zu macht sie am Racetrack bei Ebbe und groß, sonst nicht', nimm(1, 0.7).zu === 0 && V.zu === 0 && nimm(1.6, -0.7).zu > 0.2 && nimm(2.4, 0.7).zu >= 0.4 && D.swells.every((s) => zu(s, true) <= zu(s) * 0.6 + 1e-9 && closeoutFuer(S, s).laenge < 0.4 * s.laenge), D.swells.filter((s) => s.richtung === 200).map((s) => `${name(s).split(', S')[0]} ${Math.round(100 * zu(s))} %`).join(', '));
 const je = [1, 1.6, 2.4].map((h) => nimm(h, 0.7)), H = je.map((s) => Math.max(...s.teile.map((t) => t.H))), c = je.map((s) => wellentempo(s)); check('Drei klar verschiedene Größen', H[0] < H[1] - 0.5 && H[1] < H[2] - 0.5 && c[0] < c[1] && c[1] < c[2] && H[2] * 1.15 < 4.7, `Wand ${H.map((h) => (1.15 * h).toFixed(1)).join(' / ')} m`);
-const steil = Math.max(...D.swells.flatMap((s) => s.k.slice(1).map((k, i) => Math.abs(k - s.k[i])))); check('Das Tempo ändert sich weich', steil < 0.08, `je Stützstelle höchstens ${steil.toFixed(3)}`);
+const steil = Math.max(...D.swells.flatMap((s) => s.k.slice(1).map((k, i) => Math.abs(k - s.k[i])))); // Wie oft es eine Tube gibt: Uluwatu ist vor allem eine lange Wand. Gezählt wird, was wirklich im Fahrplan steht
+const plan = (s) => { const w = welle(s); let n = 0, mit = 0; for (let k = 1; k <= 40; k++) { w.reset({ seed: k }); const L = new Lineup(w); L.reset({ seed: k }); w.time += 400; L.planen(); for (const x of L.wellen) { n++; mit += w.wechselt && !x.offen; } } return mit / n; };
+const oft = new Map(D.swells.map((s) => [s, s.hoehe > 1 ? plan(s) : 0])), S0 = D.swells.filter((s) => s.richtung === 200), pz = (x) => `${Math.round(100 * x)} %`;
+check('Die meisten Wellen sind Wand, eine Tube gibt es vor allem am Racetrack bei Ebbe', oft.get(V) > 0.1 && oft.get(V) < 0.3 && oft.get(nimm(1.6, -0.7)) > 0.5 && oft.get(nimm(1.6, -0.7)) < 0.7 && oft.get(nimm(2.4, 0.7)) < 0.25 && oft.get(nimm(2.4, -0.7)) < 0.35 && D.swells.every((s) => s.hoehe === 1 || Math.abs(oft.get(s) - s.tube) < 0.08), S0.map((s) => `${name(s).split(', S')[0]} ${pz(oft.get(s))}`).join(', '));
+{ const w = welle(V), a = []; w.reset(); for (const o of [false, true]) { w.oeffne(o); const ids = new Set(), z0 = []; for (let z = -1; z > w.ende; z -= 1) { ids.add(w.idAt(z)); z0.push(w.sAt(z)); } a.push({ ids: [...ids].join(' '), z0, vor: w.ahead(-90).id, bild: (() => { const f = new Float32Array(4 * SEC_N); w.fill(0, f, 0); return f.filter((_, i) => i % 4 === 1).some((t) => w.typen[t].id === 'hohl'); })() }); }
+  check('Ohne Tube ist es dieselbe Welle, nur offen, für Physik und Bild', a[0].z0.every((s, i) => s === a[1].z0[i]) && /hohl/.test(a[0].ids) && !/hohl/.test(a[1].ids) && a[0].vor === 'hohl' && a[1].vor === 'steil' && a[0].bild && !a[1].bild, `${a[0].ids} gegen ${a[1].ids}`); }
+{ const wurf = (s, offen) => { const w = welle(s); w.reset(); w.oeffne(offen); let m = 0; for (let z = -8; z > w.ende; z -= 2) m = Math.max(m, w.param(z, 'jetV') / Math.sqrt(w.param(z, 'H') / 3)); return m; }, gross = D.swells.filter((s) => s.hoehe > 1), o = Math.max(...D.swells.map((s) => wurf(s, true))), t = Math.min(...gross.map((s) => wurf(s, false)));
+  check('Ohne Tube wirft sie nirgends eine weite Lippe, sonst sieht jede Welle hohl aus', o < 2.3 && t > 3.5, `Wurf auf 3 m Wand höchstens ${o.toFixed(1)} m/s, mit Tube ${t.toFixed(1)}`); }
+check('Das Tempo ändert sich weich', steil < 0.08, `je Stützstelle höchstens ${steil.toFixed(3)}`);
 check('Klein bricht sie ohne Tube, sonst mit', D.swells.every((s) => typenFuer(s, formen, S.passung).some((t) => t.id === 'hohl' && t.sim?.name) === s.hoehe > 1), 'die Form der Lippe ist von Saint-Leu');
 
 // Landschaft: Beim Fahren liegt die Klippe rechts, zum Strand hin (+x). Karte und Spiel müssen übereinstimmen
@@ -51,9 +60,9 @@ const teile = ['uluwatu.json', 'uluwatu-formen.bin', 'uluwatu-land.bin', 'uluwat
 const erg = [], offen = D.swells.map((_, i) => i), eins = (i) => new Promise((ok, no) => execFile(process.execPath, [fileURLToPath(import.meta.url), String(i)], { maxBuffer: 1e7 }, (e, out) => (e ? no(e) : ok(JSON.parse(out)))));
 await Promise.all(Array.from({ length: Math.max(1, Math.min(6, availableParallelism() >> 1)) }, async () => { while (offen.length) { const i = offen.shift(); erg.push({ i, s: D.swells[i], ...(await eins(i)) }); } })); erg.sort((a, b) => a.i - b.i);
 for (const e of erg) console.log(`       ${name(e.s).padEnd(26)} ${e.s.laenge} m, ${Math.round(e.linie[0].t)} s, Tube ${e.tube.map((t) => `${t.tube.toFixed(1)}${t.weit < 1 ? ` (bis ${Math.round(100 * t.weit)} %)` : ''}`).join(' / ')} s auf ${Object.keys(STUFEN).join(', ')}, zu früh Schluss: ${e.linie.filter((f) => f.weit < 1).map((f) => `${f.brett} ${f.stufe} ${Math.round(f.weit * 100)} %`).join(', ') || 'nie'}`);
-const alle = erg.flatMap((e) => [...e.linie, ...e.tube]), echt = erg.flatMap((e) => e.linie), vor = erg.find((e) => e.s === V), hohl = erg.filter((e) => e.s.hoehe > 1);
+const alle = erg.flatMap((e) => [...e.linie, ...e.tube, ...e.wand]), echt = erg.flatMap((e) => [...e.linie, ...e.wand]), vor = erg.find((e) => e.s === V), hohl = erg.filter((e) => e.s.hoehe > 1);
 check('Mit jedem Brett auf jeder Stufe bis ans Ende', echt.every((f) => f.weit >= 1), `${echt.filter((f) => f.weit >= 1).length} von ${echt.length} Fahrten`);
-check('Die Vorgabe dauert so lange wie im Video', [...vor.linie, ...vor.tube].every((f) => f.t > 35 && f.t < 50), `${Math.min(...vor.linie.map((f) => f.t)).toFixed(0)} bis ${Math.max(...vor.linie.map((f) => f.t)).toFixed(0)} s, im Video rund 47`);
+check('Die Vorgabe dauert so lange wie im Video', [...vor.linie, ...vor.tube, ...vor.wand].every((f) => f.t > 35 && f.t < 50), `${Math.min(...vor.linie.map((f) => f.t)).toFixed(0)} bis ${Math.max(...vor.linie.map((f) => f.t)).toFixed(0)} s, im Video rund 47`);
 check('Tube klappt auf mittel und groß, auf jeder Stufe', hohl.every((e) => e.tube.every((t) => t.tube > 3 && t.weit > 0.9)), `mindestens ${Math.min(...hohl.flatMap((e) => e.tube.map((t) => t.tube))).toFixed(1)} s`);
 check('Keine Sprünge und keine unmöglichen Werte', alle.every((f) => f.heil && f.sprung < 0.25 && f.satz < 0.5), `höchstens ${Math.max(...alle.map((f) => f.sprung)).toFixed(2)} m, beim Aufsetzen ${Math.max(...alle.map((f) => f.satz)).toFixed(2)} m`);
 console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);

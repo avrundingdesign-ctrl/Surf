@@ -19,5 +19,9 @@ Alles auf dem Mac, ohne Colab. Python immer `daten/venv/bin/python -I`, davor `S
 | Welche Welle bei welchem Stand, Closeout am Racetrack, Südwest schneller | Surfguides |
 | Anteil der Closeouts, Tempo im Spiel (5 bis 10 m/s) | angepasst, damit der Autopilot mit jedem Brett durchkommt |
 | Boden, Form der Welle, Tidenhub ±0,7 m, wie viel schneller Südwest ist | geschätzt |
+| Wie viele Wellen eine Tube haben: Vorgabe 20 %, Racetrack bei Ebbe 60 %, groß 15 und 25 %, klein keine | geschätzt. Surfguides nennen nur die Orte: Racetrack bei Ebbe, Outside Corner selten |
+| Offene Wand mit bröckelnder Kante (`WAND` in `spot.js`) | nach dem Video vom 3-m-Tag gesetzt |
+
+Tube ja oder nein entscheidet jede Welle für sich (`tube` je Swell, `lineup.js`), Tempo und Bruchlinie sind dabei gleich. Hohle Stücke und das steile Stück direkt dahinter haben dafür einen offenen Zwilling (`offen` in `typenFuer`). Zum Ansehen: `?tube=1` immer, `?tube=0` nie.
 
 Schneller als 10 m/s fällt der Autopilot aus der Tube. Enden Tuben zu abrupt, schließt sie hinter einem: `k` nach jeder hohlen Sektion erst steigen lassen.

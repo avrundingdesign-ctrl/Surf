@@ -70,6 +70,13 @@ export class Wave {
   // zu: macht diese Welle zu? Danach meinen S, sec und alles, was darauf rechnet, ihre Fassung
   // zu: false, true für die späte oder 2 für die frühe Fassung
   waehle(zu) { this.zu = !!zu && !!this.bahnen && (zu > 1 && this.bahnen.length > 2 ? 2 : true); if (this.bahnen) Object.assign(this, this.bahnen[+this.zu]); }
+  // --- Tube nur auf manchen Wellen: Ein hohles Stück kann in der Formentabelle einen offenen Zwilling haben (offen, typenFuer in spot.js) ---
+  // tausch: Welle ohne Tube, sie nimmt statt jeder hohlen Form deren Zwilling. Bruchlinie und Tempo sind dieselben. tubeAnteil: so viele Wellen sind hohl (lineup.js)
+  tausch = null;
+  tubeAnteil = 1;
+  get wechselt() { return this.typen.some((T) => T.offen !== undefined); }
+  zwillinge() { return this.typen.map((T, i) => T.offen ?? i); }
+  oeffne(offen) { this.tausch = offen && this.wechselt ? this.zwillinge() : null; }
   // Steht man vor oder in dem Stück, das auf einmal bricht?
   machtZu(z) { return this.zu && z < this.zuAb + 3 && z > this.ende - 12; }
 
@@ -120,7 +127,7 @@ export class Wave {
   mixAt(z) {
     const g = clamp((Z0 - z) / STEP, 0, this.S.length - 2), i = Math.floor(g), t = g - i, { A, B, M } = this;
     const same = A[i] === A[i + 1] && B[i] === B[i + 1];
-    return { a: A[i], b: B[i], m: same ? lerp(M[i], M[i + 1], t) : M[i] };
+    const T = this.tausch; return { a: T ? T[A[i]] : A[i], b: T ? T[B[i]] : B[i], m: same ? lerp(M[i], M[i + 1], t) : M[i] };
   }
   // Stelle, an der gerade s herrscht (S fällt monoton nach -z)
   zAt(s) {
@@ -132,7 +139,7 @@ export class Wave {
   typeAt(z) { const m = this.mixAt(z); return m.m > 0.5 ? m.b : m.a; }
   idAt(z) { return this.typen[this.typeAt(z)].id; }
   // nächste Sektion voraus mit Abstand
-  ahead(z) { for (const c of this.sec) if (c.z < z) return { type: c.type, id: this.typen[c.type].id, dist: z - c.z, len: c.z - c.end, closeout: !!c.closeout }; return null; }
+  ahead(z) { for (const c of this.sec) if (c.z < z) { const type = this.tausch ? this.tausch[c.type] : c.type; return { type, id: this.typen[type].id, dist: z - c.z, len: c.z - c.end, closeout: !!c.closeout }; } return null; }
   param(z, key, i) { const m = this.mixAt(z), f = (t) => (i === undefined ? this.typen[t][key] : this.typen[t][key][i]); return lerp(f(m.a), f(m.b), m.m); }
 
   // bikubisch aus Tabelle A: [x, y]
@@ -259,11 +266,11 @@ export class Wave {
   }
 
   // Sektionsdaten für den Shader, relativ zum Ursprung oz
-  fill(oz, out, zu = this.zu) {
-    this.sAt(oz - SEC_N * STEP); const { S, A, B, M } = this.bahnen ? this.bahnen[+zu || 0] : this;
+  fill(oz, out, zu = this.zu, offen = !!this.tausch) {
+    const T = offen ? this.zwillinge() : null; this.sAt(oz - SEC_N * STEP); const { S, A, B, M } = this.bahnen ? this.bahnen[+zu || 0] : this;
     for (let i = 0; i < SEC_N; i++) {
       const j = clamp((Z0 - (oz + SEC_Z - i * STEP)) / STEP, 0, S.length - 1), n = Math.round(j), o = i * 4;
-      out[o] = S[n] + (j < 0 ? -j * STEP : 0); out[o + 1] = A[n]; out[o + 2] = B[n]; out[o + 3] = M[n];
+      out[o] = S[n] + (j < 0 ? -j * STEP : 0); out[o + 1] = T ? T[A[n]] : A[n]; out[o + 2] = T ? T[B[n]] : B[n]; out[o + 3] = M[n];
     }
   }
 }
