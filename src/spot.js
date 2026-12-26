@@ -68,6 +68,11 @@ export function sektionstyp(t, plus = 0) {
   return { ...B, H, jetV: B.jetV * w, hollow: hohl, bore: B.bore.map((b) => b * w), boreH: B.boreH * q, ...(plus ? { mal: q } : {}) };
 }
 
+// Wert einer Liste entlang der Welle, ein Eintrag je fünf Stützstellen. Ohne Liste: weit weg
+const entlang = (l, z, netz) => { if (!l) return 999; const g = clamp(-z / (5 * netz), 0, l.length - 1.001), i = Math.floor(g); return lerp(l[i], l[i + 1], g - i); };
+
+const TAFELN = new WeakMap();                                // fertige Tabellen je Welle, siehe nimm
+
 export class SpotWave extends Wave {
   // swell: ein Eintrag aus saint-leu.json. profile muss mit typenFuer(swell) gebaut sein, siehe baueSpot
   // eigen: der Closeout dieses Spots. Was die Stufe für die Übungswelle vorsieht, gilt hier nicht
@@ -75,6 +80,7 @@ export class SpotWave extends Wave {
 
   reset({ swell = this.swell, seed = 1, eigen = this.eigen ?? null } = {}) {
     this.bahnen = null; this.zu = false; this.eigen = eigen;
+    if (swell.teile[0].gross) this.seite = swell.seite ?? 1;   // Nazaré: +1 die Linke, -1 die Rechte. Gerechnet wird beides als Linke, Welt-z = seite · z. Steht dadurch auch in jeder Aufnahme
     this.swell = swell; this.netz = 2 * (swell.dehn ?? 1); this.ende = -swell.laenge; this.anfang = swell.teile[0].gross ? 22 * this.mz : Infinity;
     this.time = 0; this.prog = 0; this.S = []; this.K = []; this.A = []; this.B = []; this.M = []; this.at = 0; this.only = null; this.seed = seed;
     const n = swell.teile.length;
@@ -84,6 +90,15 @@ export class SpotWave extends Wave {
     this.zBreak = 0; this.baueCloseout(eigen);
   }
   addSections() {}
+  // Nazaré: dieselbe Größe als Linke oder als Rechte. Form, Tempo und Sektionen wechseln auf einmal, Zeit und Wind laufen weiter. Das Bild zieht main.js nach.
+  // Die Tabellen bleiben liegen, neu gerechnet wird nur, wenn der Wind sich geändert hat (rund 0,1 s auf dem M4)
+  nimm(swell) {
+    const w = this.wind, wert = `${w.ablandig.toFixed(2)} ${w.auflandig.toFixed(2)}`, alle = TAFELN.get(this) ?? TAFELN.set(this, new Map([[this.swell, { wert: '0.00 0.00', c: WAVE.c, P: this.P }]])).get(this); let g = alle.get(swell);
+    if (g?.wert !== wert) { const typen = typenFuer(swell, null, null, w); WAVE.c = wellentempo(swell, typen); alle.set(swell, g = { wert, c: WAVE.c, P: buildProfile({ typen, ...masse(swell) }) }); }
+    WAVE.c = g.c; this.form(g.P); if (this.swell === swell) return; const { time } = this; this.reset({ swell }); this.time = time;
+  }
+  // So weit ist es von der Bruchlinie bis zu den Felsen, m. Steht nur bei den Rechten von Nazaré in der Datei
+  fels(z) { return entlang(this.swell.fels, z, this.netz); }
   // An der Kante kleiner Wellen liegen die Stützstellen fast aufeinander. Ohne Untergrenze springt das Board dort über viele hinweg
   frame(u, z) { const f = super.frame(u, z); f.lu = Math.max(f.lu, 0.0015); return f; }
 
@@ -103,7 +118,7 @@ export class SpotWave extends Wave {
   // Stelle auf der Karte: Ost und Nord in Metern ab der Ecke des Spots (Saint-Leu UTM 40 Süd ab 320000/7655000, Pipeline UTM 4 Nord ab 596000/2394000)
   ort(z) { const o = this.swell.ort, g = clamp(-z / (5 * this.netz), 0, o.length - 1.001), i = Math.floor(g); return [lerp(o[i][0], o[i + 1][0], g - i), lerp(o[i][1], o[i + 1][1], g - i)]; }
   // So weit ist es von der Bruchlinie bis zum Sand, m. Gemessen, steht nur bei Spots mit nahem Strand in der Datei
-  strand(z) { const l = this.swell.strand; if (!l) return 999; const g = clamp(-z / (5 * this.netz), 0, l.length - 1.001), i = Math.floor(g); return lerp(l[i], l[i + 1], g - i); }
+  strand(z) { return entlang(this.swell.strand, z, this.netz); }
   // Laufrichtung der Welle dort, Grad ab Nord, über 60 m gemittelt
   lauf(z) { const l = this.swell.lauf; let s = 0; for (let k = -30; k <= 30; k += 5) { const g = clamp(-(z + k) / (5 * this.netz), 0, l.length - 1.001), i = Math.floor(g); s += lerp(l[i], l[i + 1], g - i); } return s / 13; }
 }
@@ -128,7 +143,9 @@ export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = nu
 // closeout: macht der Spot manchmal zu, kommt hinten noch eine Sektion dazu, die auf einmal bricht
 export const typenFuer = (swell, formen, passung = PASSUNG, wind = null, plus = 0, closeout = null) => {
   const typ = (t) => { const T = sektionstyp(t, plus), F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }, letzte = swell.teile.at(-1);
-  return [...swell.teile.map(typ), { ...sektionstyp({ art: 'weich', H: letzte.H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }, ...(closeout ? [typ({ ...letzte, art: 'zu' })] : [])];
+  const liste = [...swell.teile.map(typ), { ...sektionstyp({ art: 'weich', H: letzte.H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }, ...(closeout ? [typ({ ...letzte, art: 'zu' })] : [])];
+  // Linke und Rechte in Nazaré tauschen ihre Tabelle während des Spiels, also brauchen beide gleich viele Zeilen
+  for (let n = ((swell.linke ?? swell.rechte)?.teile.length ?? 0) + 1; liste.length < n;) liste.push(liste.at(-1)); return liste;
 };
 
 // Kleine Wellen laufen langsamer: gleiches Verhältnis von Tempo zu Wandhöhe wie in der Übungswelle (Froude)
@@ -173,7 +190,7 @@ export async function ladeSpot(opt) {
 // Nazaré: keine Riffform, die Küste lädt main.js selbst (ladeKueste). ?wand=12|15|20 wählt die Welle
 async function ladeGross(ort, opt) {
   const daten = vorbereiten(JSON.parse(alsText(await brauche(ort.datei + '.json')))), wunsch = opt.has('wand') && Number.isFinite(+opt.get('wand')) ? +opt.get('wand') : ort.vorgabe.wand, swell = daten.swells.reduce((a, b) => (Math.abs(b.wand - wunsch) < Math.abs(a.wand - wunsch) ? b : a));
-  return { ort, daten, swell, gross: true, typen: (wind) => typenFuer(swell, null, null, wind), wave: baueSpot(swell) };
+  return { ort, daten, swell, gross: true, wave: baueSpot(swell) };
 }
 
 // Richtung zur Sonne im Bezugssystem der Welle (x zum Strand, gefahren wird nach -z), aus ihrem Stand am Himmel und der Laufrichtung der Welle

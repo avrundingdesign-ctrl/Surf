@@ -32,6 +32,9 @@ export const TUNE = {
   schlag: [-5, 0.8, 3.5], schlagDruck: 8, schlagT: 0.4, nachSchlag: 1.3,
   lippe: [-7, 0.8], lippeH: 0.62, lippeT: 0.30, lippeE: 0.55, lippeDruck: 0.75, lippeBein: 1.16,     // so weit vor dem Einschlag, m, und ab dieser Höhe geht es oben auf die Lippe, so lange dauert der Bogen um ihre Spitze, s, so weit dahinter liegt das Board, m, und so viel vom Druck eines Turns an der Wand trägt die Lippe. Dort steht er tiefer, Augenhöhe in m
   vorn: [3.8, 8.5], nase: 0.3,     // vorn raus: Fällt die Lippe, ist man so weit vor dem Kamm, m, und die Nase zeigt so weit zum Strand. Sie schlägt 2,7 m davor ein, dazu kommt ein halbes Brett. Ab dem zweiten Wert ist man auch vorher schon draußen
+  // Durchtauchen [Gefühl]: s, in dem ein neuer Druck auf Strg vom Board ins Wasser führt, m (1,5 s vor dem Einschlag bis kurz davor), so viel früher muss man je Meter los, den man weiter als tauchX vor dem Kamm steht. Hoch an der Wand mit A bleibt es der Absprung, und wer weiter als tauchVorn davor mit D zum Strand dreht, will vorn raus. Oben auf der Lippe gehört D zum letzten Turn.
+  // absprung: Tempo zur Wand und nach oben, m/s. unten: Tiefe unter dem Wellental, m. lang: Auge bis Knöchel gestreckt, m. hinter: So weit hinter dem Kamm taucht man auf, m
+  tauchS: [-7.8, -0.8], tauchX: 1.2, tauchJe: 0.8, tauchVorn: 3, absprung: [3.8, 0.7], unten: 0.55, lang: 1.5, hinter: 4.7,
   stand: 1.42, crouch: 0.84, // Augenhöhe über dem Board, m
 };
 
@@ -68,7 +71,7 @@ export class Surfer {
     this.tube = 0; this.tubeOut = 0; this.roof = Infinity; this.headHit = 0; this.inTube = false;
     this.airs = 0; this.tubeBest = 0; this.airBest = 0; this.event = null; this.hf = 0.6; this.climb = 0;
     this.skid = 0; this.skidT = 0; this.skidMax = 0; this.slides = 0; this.tap = 0; this.arm = 0; this.cock = 0; this.push = 0; this.over = 0; this.rest = null; this.ruhe = 0; this.schwer = 0; this.netto = 0; this.naeher = 0; this.haltT = 0; this.gebremst = 9; this.lahmT = 0; this.hintenT = 0; this.traege = 0;      // traege: Bremse von außen, m/s² (Nazaré, wenn das Brett noch nicht gleitet). Sonst 0
-    this.oben = null; this.nachT = 0; this.auf = null;
+    this.oben = null; this.nachT = 0; this.auf = null; this.strg = true; this.abT = -1; this.durch = null; this.tief = this.trueb = 0;      // tief: 0 auf dem Board, über 0 kopfüber unterwegs, ab 0,12 im Wasser, 1 ganz unten. trueb: 0 klare Sicht, 1 wie beim Duckdive
   }
 
   // Pop-up: übernimmt Ort, Tempo und Richtung vom liegenden Surfer. Er kommt aus der Hocke hoch
@@ -80,6 +83,7 @@ export class Surfer {
 
   step(dt, input) {
     if (this.status !== 'ride') return;
+    if (this.durch || (this.wave.zu && this.willTauchen(dt, input))) return this.tauchen(dt);
     this.time += dt; this.pumpAge += dt; this.cutbackAge += dt;
     // mz: Maßstab für Zeiten, Tempo und s, ml für Längen. 1 überall außer auf sehr großen Wellen. Die Fahrhilfen rechnen mit wn und sn, das sind Tempo und s im Maß der Übungswelle
     const W = this.wave, T = this.T, L = this.stufe, echt = L.echt, mz = W.mz, ml = W.ml;
@@ -365,6 +369,44 @@ export class Surfer {
     if (!this.nachT) this.oben = { druck: a.druck, s: B.s / Z, ab: 0 };
   }
 
+  // Closeout: Strg neu gedrückt heißt kopfüber durch die Welle. Wer es vorher schon hält, will pumpen oder steht geduckt in der Tube.
+  // Ein kurzer Moment Bedenkzeit, denn mit S ist es der Stall, mit A der Schwung zur Lippe hoch und mit D weit draußen die Fahrt zum Strand.
+  // Wer A gleich danach loslässt und Strg noch hält, taucht doch
+  willTauchen(dt, input) {
+    const neu = input.crouch && !this.strg; this.strg = input.crouch;
+    if (neu) this.abT = this.kannTauchen() ? 0 : -1; else if (this.abT >= 0) this.abT = this.abT < 0.35 ? this.abT + dt : -1;
+    if (input.back || (input.steer > 0.3 && (this.auf || (this.h[0] > TUNE.nase && this.p[0] > TUNE.tauchVorn * this.wave.L)))) this.abT = -1;
+    return this.abT > 0.06 && input.steer * this.dir > -0.3 && !this.air && this.kannTauchen();
+  }
+  kannTauchen() {
+    const { L, Z, P } = this.wave, s = this.f.s / Z; if (this.T.gezogen || this.nachT > 0 || !this.wave.machtZu(this.z)) return false;
+    return this.dir > 0 && (this.auf ? !this.auf.T : this.u <= P.uTip) && s > TUNE.tauchS[0] && s < TUNE.tauchS[1] - TUNE.tauchJe * Math.max(0, this.p[0] / L - TUNE.tauchX);
+  }
+
+  // Vom Board in die Wand, unter der Lippe durch, hinter der Welle wieder hoch. Geführt, nicht gerechnet: Der Kopf fliegt, bis er im Wasser ist, dann nimmt es ihn mit.
+  // p sind ab jetzt die Füße und nb zeigt von ihnen zum Kopf. Das Board zeichnet rig.js an der Leash hinterher. Die Uhr der Welle steht: Dafür gibt es keine Punkte
+  tauchen(dt) {
+    const W = this.wave, { L } = W;
+    if (!this.durch) {
+      const a = [...this.nb], wand = this.auf ? 0 : Math.max(smooth(0.2, 0.7, this.f.up[1]), smooth(3.2, 1.4, this.p[0] / L));
+      this.durch = { t: 0, nass: 0, leg: this.leg, a, h: [...this.h], kopf: add(this.p, a, this.leg), luft: norm([-0.85, lerp(-0.95, -0.12, wand), -0.55]), unten: norm([-1, -0.12, -0.22]), v: [Math.min(this.v[0], 1) * 0.5, clamp(this.v[1], -1, 2) * 0.3, this.v[2] * 0.9] };
+      this.abT = -1; this.air = this.popped = this.inTube = false; this.rest = this.oben = this.auf = null; this.roof = Infinity; this.hold = this.commit = this.want = this.late = 0;
+    }
+    const d = this.durch, k = smooth(0, 0.46, d.t), ab = smooth(0.12, 0, d.t); d.t += dt;
+    // Abdrücken, fliegen, eintauchen. Unter Wasser bremst es ihn auf das Tempo des Wassers, und die Welle läuft über ihn weg
+    if (!d.nass) { d.v[1] += (-G * (1 - ab) + TUNE.absprung[1] / 0.06 * ab) * dt; d.v[0] += (-TUNE.absprung[0] - d.v[0]) * (1 - Math.exp(-dt / 0.08)); if (d.t > 0.8 || (d.t > 0.2 && [0.2, 0.7].every((x) => W.ueberall(...add(d.kopf, this.nb, x)).nass))) d.nass = dt; }      // zwei Punkte voraus: Die Lippe über ihm ist noch nicht die Wand
+    else { d.nass += dt; const g = 1 - Math.exp(-dt / 0.32), hoch = clamp((-TUNE.unten - d.kopf[1]) * 3, -3.2, 2); d.v = [d.v[0] + (-0.78 * WAVE.c - d.v[0]) * g, d.v[1] + (hoch - d.v[1]) * (1 - Math.exp(-dt / 0.14)), d.v[2] * Math.exp(-dt / 0.55)]; }
+    d.kopf = add(d.kopf, d.v, dt);
+    const drin = smooth(0, 0.55, d.nass), ziel = norm(d.luft.map((c, i) => lerp(c, d.unten[i], drin))), a = dreheZu(d.a, ziel, k), quer = norm([-ziel[2], 0, ziel[0]]);
+    // Erst streckt er sich, unter Wasser rückt der Bezugspunkt von den Füßen zur Brust: Dort liegt gleich wieder das Board
+    this.leg = lerp(lerp(d.leg, TUNE.lang, smooth(0, 0.28, d.t)), 0.3, smooth(0.35, 0.95, d.nass)); this.legV = 0; this.crouch *= Math.exp(-dt / 0.08);
+    this.nb = a; this.h = tangent(d.h.map((c, i) => lerp(c, quer[i], k)), a); this.right = cross(this.h, a); this.v = [...d.v]; this.p = add(d.kopf, a, -this.leg); this.z = this.p[2]; this.f = W.frame(this.u, this.z);
+    for (const n of ['lean', 'weight', 'stall', 'side', 'steer', 'skid', 'slip']) this[n] *= Math.exp(-dt / 0.08); this.load += (G - this.load) * (1 - Math.exp(-dt / 0.1)); this.w += (1.5 - this.w) * (1 - Math.exp(-dt / 0.4)); this.climb = 0;
+    this.tief = d.nass ? lerp(0.12, 1, smooth(0, 0.30, d.nass)) : Math.min(0.11, 0.005 + d.t * 0.42);
+    this.trueb = smooth(0.55, 1.05, d.nass);
+    if ((d.nass > 0.6 && d.kopf[0] < -TUNE.hinter * L) || d.t > 4) this.fall('Unter der Welle durchgetaucht', true);
+  }
+
   // Unter der Lippe: Zeit zählen, Kopf einziehen
   barrel(dt) {
     const f = this.f, W = this.wave;
@@ -471,4 +513,6 @@ export class Surfer {
   get kmh() { return Math.hypot(this.v[0] + WAVE.c, this.v[2]) * 3.6; }
 }
 
+// von der Richtung a zur Richtung b, gleichmäßig gedreht
+const dreheZu = (a, b, k) => { const w = Math.acos(clamp(dot(a, b), -1, 1)), s = Math.sin(w); return s < 1e-3 ? b : norm(add(a.map((c) => c * Math.sin((1 - k) * w) / s), b, Math.sin(k * w) / s)); };
 const tangent = (a, n) => norm(add(a, n, -dot(a, n)));

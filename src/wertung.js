@@ -55,7 +55,8 @@ export class Wertung {
   beginn(s) { this.lauf = { manoever: [], ereignis: s.event, weg: 0, tempo: 0, n: 0, oben: null }; }
   // nach jedem Schritt der Fahrt. Gibt das Manöver zurück, wenn gerade eins fertig geworden ist
   step(s) {
-    const L = this.lauf, mz = s.wave?.mz ?? 1; if (!L) return null; let neu = null; L.tempo += s.w / mz; L.n++;      // mz: Tempo und Druck im Maß der Übungswelle, in Nazaré ist alles schneller
+    const L = this.lauf, mz = s.wave?.mz ?? 1; if (!L || s.tief) return null;      // tief: schon durch die Welle getaucht, dafür gibt es nichts
+    let neu = null; L.tempo += s.w / mz; L.n++;      // mz: Tempo und Druck im Maß der Übungswelle, in Nazaré ist alles schneller
     const dazu = (art, e) => { neu = { ...e, art, t: s.time, wert: WERT[art](e) }; L.manoever.push(neu); };
     if (s.event && s.event !== L.ereignis) {
       L.ereignis = s.event; const v = L.manoever.at(-1); if (s.event.type === 'closeout' && v?.art === 'turn' && s.time - v.t < 0.5) L.manoever.pop();      // derselbe Turn, nur eben auf dem Closeout

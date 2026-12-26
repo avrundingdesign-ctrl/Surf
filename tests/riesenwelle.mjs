@@ -1,7 +1,7 @@
 // Nazaré: Kommt man auf allen drei Wellen und Stufen hinein, durch und wieder ans Seil? Ohne Sprünge, und die Wiederholung zeigt dieselbe Fahrt?
-//   node tests/riesenwelle.mjs [fahrt|kreislauf]      Die Daten der Küste prüft nazare.mjs
+//   node tests/riesenwelle.mjs [fahrt|kreislauf|rechts]      Die Daten der Küste prüft nazare.mjs
 import { readFileSync } from 'node:fs'; import * as THREE from 'three';
-import { baueSpot, waehlen, SPOTS } from '../src/spot.js'; import { vorbereiten, WAENDE } from '../src/nazare.js'; import { Schlepp, ZUG } from '../src/schlepp.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot } from '../src/autopilot.js'; import { TOW } from '../src/boards.js'; import { STUFEN, STUFEN_IDS } from '../src/stufen.js';
+import { baueSpot, waehlen, SPOTS } from '../src/spot.js'; import { vorbereiten, WAENDE, lage, aufKarte, vonKarte } from '../src/nazare.js'; import { Schlepp, ZUG, ANTEIL } from '../src/schlepp.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot } from '../src/autopilot.js'; import { TOW } from '../src/boards.js'; import { STUFEN, STUFEN_IDS } from '../src/stufen.js';
 import { Wertung, Rekorde, WERT } from '../src/wertung.js'; import { Aufnahme, Abspieler, TAKT } from '../src/aufnahme.js'; import { Regie } from '../src/kamera.js'; import { Rig } from '../src/rig.js'; import { Wave } from '../src/wave.js'; import { buildProfile, leseFormen } from '../src/profile.js';
 let bad = 0; const check = (name, ok, info = '') => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}${info === '' ? '' : `  (${info})`}`); if (!ok) bad++; };
 const teil = process.argv[2], an = (t) => !teil || teil === t, lies = (n) => { const b = readFileSync(new URL('../public/' + n, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -34,6 +34,36 @@ if (an('fahrt')) {
       check(`${wand} m, ${stufe}: Tempo wie in echt`, alle.every((o) => o.kmh > 70 && o.kmh < 125), `${Math.min(...alle.map((o) => o.kmh)).toFixed(0)} bis ${f((o) => o.kmh).toFixed(0)} km/h`);
     }
   }
+}
+
+if (an('rechts')) {
+  // Zu jeder Größe gehört eine Rechte, gerechnet wie eine Linke. Sie läuft auf die Landspitze zu und endet vor den Felsen, die Linke läuft davon weg
+  for (const S of daten.swells) {
+    const R = S.rechte, w = baueSpot(R), weit = (o) => Math.hypot(...o); check(`${S.wand} m: Die Rechte gehört dazu`, R && R.seite === -1 && R.linke === S && R.wand === S.wand && R.k.length === Math.floor(R.laenge / 2) + 1 && w.seite === -1 && w.P.nt === baueSpot(S).P.nt, `${R.laenge} m, ${R.periode} s aus ${R.richtung}°, Passung ${R.passung}`);
+    check(`${S.wand} m: Die Rechte läuft auf die Felsen zu, die Linke weg davon`, R.fels.at(-1) >= 60 && R.fels.at(-1) < 90 && R.fels[0] > 2.5 * R.fels.at(-1) && R.fels.every((f, i, a) => !i || f < a[i - 1]) && weit(R.ort[0]) > weit(R.ort.at(-1)) + 100 && S.ort.at(-1)[1] > S.ort[0][1] + 100, `${R.fels[0]} bis ${R.fels.at(-1)} m`);
+    // Karte: Die Landspitze liegt bei der Rechten in Fahrtrichtung, und hin und zurück kommt derselbe Punkt heraus
+    { const l = lage(w, -40), p = vonKarte(l, [-60, -20], 0), q = aufKarte(l, p[0], p[2]), t = vonKarte(l, [0, 0], 45); check(`${S.wand} m: Der Leuchtturm steht rechts voraus`, t[2] < -40 && Math.hypot(q[0] + 60, q[1] + 20) < 1e-9, `${(-t[2] - 40).toFixed(0)} m weiter vorn`); }
+    // Weder Surfer noch Jetski kommen den Felsen zu nah, auch nicht in der Szene danach. Landspitze: 85 m West bis 20 m Ost, 55 m Süd bis 20 m Nord
+    const fern = ([e, n]) => Math.hypot(Math.max(-85 - e, 0, e - 20), Math.max(-55 - n, 0, n - 20)); let surfer = 999, ski = 999, wo = ''; const je = (L, s, i) => { if (i % 12 || L.modus === 'ziehen') return; const l = lage(w, s.z); { const p = aufKarte(l, s.p[0], s.p[2]); if (fern(p) < surfer) { surfer = fern(p); wo = `${L.modus} ${L.sicht ?? ''} ${L.t.toFixed(1)} s, ${L.surfer.time.toFixed(0)} s, ${p.map(Math.round)}, ${L.meldung?.grund}`; } } ski = Math.min(ski, fern(aufKarte(l, L.ski.p[0], L.ski.p[2]))); };
+    for (const stufe of STUFEN_IDS) {
+      const alle = [-11, -9.5, -8].map((bei) => fahrt(w, stufe, bei, LINIE, { je })).concat([-11, -9.5].map((bei) => fahrt(w, stufe, bei, TUBE, { je }))), gut = alle.filter((o) => /^Geschafft/.test(o.meldung?.grund)).length, f = (k) => Math.max(...alle.map(k));
+      check(`${S.wand} m rechts, ${stufe}: Der Autopilot kommt durch, ohne Sprünge`, gut >= (stufe === 'leicht' ? 4 : 2) && alle.every((o) => o.heil && o.kmh > 70 && o.kmh < 125) && f((o) => o.sprung) < 0.35, `${gut} von ${alle.length}, längste ${f((o) => o.fahrtT).toFixed(0)} s, bis ${f((o) => o.kmh).toFixed(0)} km/h, Tube bis ${f((o) => o.tube).toFixed(1)} s`);
+    }
+    check(`${S.wand} m rechts: Surfer und Jetski bleiben vor den Felsen`, surfer > 15 && ski > 15, `${surfer.toFixed(0)} und ${ski.toFixed(0)} m, ${wo}`);
+  }
+  // Ein Sturz dicht vor den Felsen dauert länger, weiter draußen und auf der Linken nicht
+  { const sturz = (S, anteil) => { const w = baueSpot(S), L = new Schlepp(w, new Surfer(w, TOW)); L.stehend(); L.surfer.z = w.ende * anteil; L.fertig('Probe', true); return [L.felsen, L.dauer]; }, S = daten.swells[2], a = sturz(S.rechte, 0.95), b = sturz(S.rechte, 0.1), c = sturz(S, 0.95); check('Sturz vor den Felsen: ein zweites Mal unter Wasser', a[0] && !b[0] && !c[0] && a[1] > b[1] + 1 && b[1] === c[1], `${a[1].toFixed(1)} statt ${b[1].toFixed(1)} s`); }
+  // Der Zufall. Ohne Anteil bleibt alles bei der Linken
+  { const S = daten.swells[1], w = baueSpot(S), L = new Schlepp(w, new Surfer(w, TOW, STUFEN.mittel)); let x = 7, bild = 0; L.zufall = () => (x = (x * 16807) % 2147483647) / 2147483647; L.neueWelle = () => bild++;
+    for (let i = 0; i < 50; i++) L.ansSeil(); check('Ohne Anteil kommt keine Rechte', L.seite === 1 && !bild); L.rechte = ANTEIL; const folge = []; for (let i = 0; i < 3000; i++) { L.ansSeil(); folge.push(L.seite); } const n = folge.filter((q) => q < 0).length / folge.length, lang = Math.max(...folge.map(String).join('').split('-1').map((q) => q.length)), zwei = /(-1){3}/.test(folge.join(''));
+    check('Etwa jede dritte ist eine Rechte, höchstens vier Linke und zwei Rechte am Stück', n > 0.29 && n < 0.38 && lang <= ZUG.serie && !zwei, `${(n * 100).toFixed(0)} %, ${bild} Wechsel`);
+    L.start({ links: true }); check('Im Startbild bleibt es bei der Linken', [1, 2, 3, 4, 5, 6].every(() => (L.ansSeil(), L.seite === 1)));
+    // Hin und her: Die Linke ist danach genau dieselbe wie vorher
+    L.rechte = 1; L.start(); L.rechte = 0; w.nimm(S); w.time = 0; L.start(); const a = fahrt(w, 'mittel', -9.5, LINIE, { lauf: L }), v = baueSpot(S), b = fahrt(v, 'mittel'); check('Nach dem Wechsel fährt die Linke wie zuvor', weg(a.s.p, b.s.p) < 1e-9 && a.fahrtT === b.fahrtT && a.kmh === b.kmh, `${a.fahrtT.toFixed(3)} und ${b.fahrtT.toFixed(3)} s`); }
+  // Wiederholung einer Rechten, während schon die nächste Linke läuft
+  { const S = daten.swells[1], w = baueSpot(S), s = new Surfer(w, TOW, STUFEN.leicht), L = new Schlepp(w, s); L.rechte = 1; L.start(); let auf = null; const spur = []; let k = 0; fahrt(w, 'leicht', -9.5, LINIE, { lauf: L, je: (l, s, i, cmd) => { if (l.modus !== 'ride') { if (auf) L.rechte = 0; return; } auf ??= new Aufnahme(w, s); if (k++ % 4 === 0) { auf.nimm(s, cmd ?? {}); spur.push([...s.p]); } } });
+    w.nimm(S); L.start(); const vor = [w.prog, w.ende, w.seite], a = new Abspieler(w); a.start(auf); w.nimm(w.seite < 0 ? S.rechte : S); let d = 0; for (let t = 0; t < spur.length; t += 7) { a.t = t * TAKT; a.step(0); d = Math.max(d, weg(a.geist.p, spur[t]), Math.hypot(a.geist.f.x - spur[t][0], a.geist.f.y - spur[t][1]) * !a.geist.air); } const da = w.seite; a.stop(); w.nimm(w.swell);
+    check('Die Wiederholung einer Rechten zeigt dieselbe Fahrt, danach geht die Linke weiter', da === -1 && d < 0.5 && w.seite === vor[2] && w.ende === vor[1] && w.prog === vor[0] && w.swell === S, `${d.toFixed(2)} m daneben, ${spur.length} Bilder`); }
 }
 
 if (an('kreislauf')) {

@@ -39,7 +39,7 @@ export class Abspieler {
   constructor(wave) { this.wave = wave; this.auf = null; this.geist = new Surfer(wave); }
   start(auf) {
     const W = this.wave; this.echt ??= { ...lage(W), ...Object.fromEntries(WELLE.map((k) => [k, W[k]])), muster: W.muster, weg: [...W.wind.weg] };
-    this.auf = auf; this.geist.setBoard(auf.brett); Object.assign(W, { bahnen: null, zu: false, closeout: null }, auf.welle); this.t = 0;      // Fahrten von früher kennen noch keinen Closeout
+    this.auf = auf; this.geist.setBoard(auf.brett); Object.assign(W, { bahnen: null, zu: false, closeout: null, seite: 1 }, auf.welle); this.t = 0;      // Fahrten von früher kennen noch keinen Closeout und nur Linke
   }
   // tempo: 1 = wie gefahren. Gibt zurück, was das Bild braucht
   step(dt, tempo = 1) { this.t = Math.min(Math.max(0, this.t + dt * tempo), this.auf.dauer); return this.auf.stelle(this.t, this.geist); }
