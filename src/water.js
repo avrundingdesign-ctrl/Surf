@@ -5,6 +5,7 @@ import { SKY_GLSL } from './sky.js';
 import { smooth } from './profile.js';
 import { WIND_GLSL } from './wind.js';
 import { UFER } from './shorebreak.js';
+import { DEHNE_GLSL, GIPFEL_Z, dehne } from './gipfel.js';
 
 // Kleine Wellen auf dem Wasser, identisch in JS und GLSL: Höhe, Wellenzahl in x und z, Phase. Sie laufen mit dem Tempo echter Wasserwellen zum Strand.
 // CH liegt überall, DU ist die längere Dünung und kommt nur dazu, solange man im Wasser liegt (see = 0..1)
@@ -34,9 +35,21 @@ const WINDFORM_GLSL = `float windform(vec4 a, vec4 b, float z, float s){
   #endif
   return w * uWb.x; }`;
 
+// Das 3D-Weißwasser liegt nur am eigenen Gipfel. An den anderen auf demselben Kamm bleibt die einfache Walze stehen (uZone: Anfang und Ende in z)
+const ZONE_GLSL = `#ifdef GIPFEL
+uniform highp vec2 uZone;
+#define WEISS(z) (uWeiss * smoothstep(uZone.x - 8., uZone.x, z) * smoothstep(uZone.y + 8., uZone.y, z))
+#else
+#define WEISS(z) uWeiss
+#endif
+`;
 export const WAVE_GLSL = /* glsl */`
 #define SECN ${SEC_N}.
+#ifdef GIPFEL
+#define SECZ ${GIPFEL_Z}.
+#else
 #define SECZ ${SEC_Z}.
+#endif
 uniform highp sampler2D tA; uniform highp sampler2D tB; uniform highp sampler2D tS; uniform highp vec4 uTab;
 uniform highp float uOz, uProg, uXt, uVor, uEnde, uAnfang; uniform float uT, uWeiss, uSee, uNah; uniform vec3 uBoard;      // uVor: um so viel liegt diese Welle neben der Bezugswelle
 #ifndef MASSDA
@@ -48,16 +61,27 @@ ${CHOP_GLSL}
 ${FORM_GLSL}
 ${WINDFORM_GLSL}
 ${RUECKEN_GLSL}
-float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+${ZONE_GLSL}float hash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
   return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
              mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
 // Sektion an der Stelle z: s, die beiden Wellentypen und ihr Mischverhältnis
+#ifdef GIPFEL
+// Beachbreak (gipfel.js): In jedem Punkt stehen S, beide Typen mit der Rinne, die Größe und die Mischung. Die Größe steht danach in gQ, gezeichnet wird gQ · Tabelle(s / wurzel gQ)
+float gQ = 1.;
+${DEHNE_GLSL}
+void sec(float z, out float s, out ivec2 ty, out float m){
+  float g = clamp((SECZ - z) / .5, 0., SECN - 2.); int i = int(g); float t = g - float(i);
+  vec4 p = texelFetch(tS, ivec2(i,0), 0), q = texelFetch(tS, ivec2(i+1,0), 0); int a = int(p.y), b = int(q.y);
+  s = min(mix(p.x, q.x, t) + uProg, mix(60., ${KANAL}., mix(fract(p.y), fract(q.y), t) * 2.)); gQ = mix(p.z, q.z, t) * zerfall(s); ty = ivec2(a & 7, a >> 3); m = a == b ? mix(p.w, q.w, t) : p.w;
+}
+#else
 void sec(float z, out float s, out ivec2 ty, out float m){
   float g = clamp((SECZ - z) / .5, 0., SECN - 2.); int i = int(g); float t = g - float(i);
   vec4 p = texelFetch(tS, ivec2(i,0), 0), q = texelFetch(tS, ivec2(i+1,0), 0);
   s = mix(p.x, q.x, t) + uProg; if (z > uAnfang) s = min(s, mix(60., ${KANAL}., smoothstep(0., uMass.z, z - uAnfang)) * uMass.y - max(0., z - uAnfang - .6 * uMass.z) * .9 / uMass.y); else if (z < uEnde) s = min(s, mix(60., ${KANAL}., smoothstep(0., uMass.z, uEnde - z)) * uMass.y); ty = ivec2(p.yz + .5); m = p.y == q.y && p.z == q.z ? mix(p.w, q.w, t) : p.w;
 }
+#endif
 void tab(int i, float s, int ty, out vec4 a, out vec4 b){
   float g = clamp((s - uTab.z) / uTab.w, 0., uTab.y - 1.001); int j = int(g); float t = g - float(j); j += ty * int(uTab.y);
   a = mix(texelFetch(tA, ivec2(i,j), 0), texelFetch(tA, ivec2(i,j+1), 0), t);
@@ -65,8 +89,14 @@ void tab(int i, float s, int ty, out vec4 a, out vec4 b){
 }
 void punkt(int i, float z, out vec4 a, out vec4 b, out float s){
   ivec2 ty; float m; sec(z, s, ty, m);
+  #ifdef GIPFEL
+  float s0 = s, gq = gQ; s /= sqrt(gq);
+  #endif
   tab(i, s, m > .999 ? ty.y : ty.x, a, b);
   if (m > .001 && m < .999){ vec4 a2, b2; tab(i, s, ty.y, a2, b2); a = mix(a, a2, m); b = mix(b, b2, m); }
+  #ifdef GIPFEL
+  s = s0; float x = dehne(a.x, gq); a = vec4(x, a.y * gq, x + (a.z - a.x) * gq, a.w); b.z *= gq;
+  #endif
 }
 // Aus dem Punkt der Tabelle wird die Wasseroberfläche: Seegang und Brodeln dazu
 vec3 heben(vec4 a, vec4 b, float z, float s){
@@ -76,7 +106,7 @@ vec3 heben(vec4 a, vec4 b, float z, float s){
   d *= form(a.x + uVor, z);
   float ws = uWb.x > 0. ? windform(a, b, z, s) : 0.;
   if (ws > 0.) d += ws * ((w < 1. ? windhoehe(vec2(a.z + uVor + uXt, z + uOz)) * (1. - w) : 0.) + (w > 0. ? windhoehe(vec2(a.x + uVor + uXt, z + uOz)) * w : 0.));
-  float sn = s / uMass.y, xn = a.x / uMass.x, tief = uWeiss * b.w * smoothstep(-.5, 2., sn) * (1. - smoothstep(26., 44., sn)) * smoothstep(-5., -1., xn); p.y *= 1. - mix(.74, .97, smoothstep(.5, 2.5, xn)) * tief;      // liegt das 3D-Weißwasser darüber, macht die alte Walze Platz, vorn ganz: dort ist die Simulation flacher
+  float sn = s / uMass.y, xn = a.x / uMass.x, tief = WEISS(z) * b.w * smoothstep(-.5, 2., sn) * (1. - smoothstep(26., 44., sn)) * smoothstep(-5., -1., xn); p.y *= 1. - mix(.74, .97, smoothstep(.5, 2.5, xn)) * tief;      // liegt das 3D-Weißwasser darüber, macht die alte Walze Platz, vorn ganz: dort ist die Simulation flacher
   if (b.w > .02){
     vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9 * uMass.y, (z + uOz) * .75) / uMass.x; float r = distance(vec2(a.x + uVor, z), uBoard.xz);
     d += b.w * uMass.x * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42 + (uMass.x > 1. ? (noise3(q * 7.1 + 2.) - .5) * .20 : 0.)) * (1. - .8 * tief) * (1. - uSee * max(1. - smoothstep(1., 3.5, r), smoothstep(8., 18., -a.x)));      // direkt am Brett ruhig: die Physik kennt das Brodeln nicht, es schwappte sonst darüber. Hinter der Welle beruhigt es sich
@@ -87,15 +117,15 @@ vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){ punkt(i, z, a, b
 
 // Wo Wasser zu sehen ist, steht danach eine 1 im Schablonenbild. Damit zeichnet figur.js Brett und Beine, die darunter liegen, durchscheinend nach
 const MARKE = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
-export function createWater(profile, shared, step = 2) {
+export function createWater(profile, shared, step = 2, gipfel = false) {
   const { nu, ns, nt, sMin, ds, B } = profile; let A = profile.A, L = profile.L;
   const mk = (d, w = nu, h = ns * nt) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
   const us = []; for (let i = 0; i < nu; i += step) us.push(i); if (us.at(-1) !== nu - 1) us.push(nu - 1);
   const fwd = [], back = [];
-  const [weit, hinten] = profile.gross > 1 ? [2600, 1500] : [900, 220];                 // von einer 20 m hohen Welle sieht man weiter
+  const [weit, hinten] = profile.gross > 1 ? [2600, 1500] : gipfel ? [900, 900] : [900, 220];                 // von einer 20 m hohen Welle sieht man weiter
   for (let z = 0, d = 0.13; z < weit; z += d, d *= 1.0235) fwd.push(-z);
   for (let z = 0.13, d = 0.13; z < hinten; z += d, d *= 1.0235) back.push(z);
-  const riese = profile.gross > 1 ? { GROSS: 1 } : {}; if (riese.GROSS) { for (let z = weit * 1.3; z < 5e4; z *= 1.6) fwd.push(-z); for (let z = hinten * 1.3; z < 5e4; z *= 1.6) back.push(z); }      // von der Klippe sieht man bis zum Horizont, 30 km
+  const riese = profile.gross > 1 ? { GROSS: 1 } : gipfel ? { GIPFEL: 1 } : {}; if (riese.GROSS) { for (let z = weit * 1.3; z < 5e4; z *= 1.6) fwd.push(-z); for (let z = hinten * 1.3; z < 5e4; z *= 1.6) back.push(z); }      // von der Klippe sieht man bis zum Horizont, 30 km
   const zs = [...fwd.reverse(), ...back], pos = new Float32Array(us.length * zs.length * 3), idx = [];
   zs.forEach((z, j) => us.forEach((u, i) => { const o = (j * us.length + i) * 3; pos[o] = u; pos[o + 2] = z; }));
   // Vorn beginnend zeichnen: verdecktes Wasser wird dann gar nicht erst gefärbt. Spart ein Drittel der Zeit, am Bild ändert es nichts
@@ -106,7 +136,7 @@ export function createWater(profile, shared, step = 2) {
 
   const uniforms = {
     ...shared, tA: { value: mk(A) }, tB: { value: mk(B) }, uTab: { value: new THREE.Vector4(nu, ns, sMin, ds) },
-    uGridZ: { value: 0 }, uVor: { value: 0 }, uRand: { value: 0 }, uRest: { value: 0 }, uLoch: { value: new THREE.Vector3() }, tS: { value: null }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) },
+    uGridZ: { value: 0 }, uVor: { value: 0 }, uRand: { value: 0 }, uRest: { value: 0 }, uLoch: { value: new THREE.Vector3() }, tS: { value: null }, uCrest: { value: new THREE.Vector3(profile.uCrest, profile.uTip, profile.uBack) }, ...(gipfel ? { uZone: { value: new THREE.Vector2(-1e4, 1e4) } } : {}),
   };
   // Beachbreak: Hinter der Wasserlinie steht kein Wasser mehr über dem Sand, die Welle läuft dort aus. Nur Aussehen, so nah kommt keiner heran
   const am = shared.tUfer ? 'vP.y = p.y -= max(p.y, 0.) * smoothstep(-2., 4., ufer(p)); ' : '';
@@ -150,7 +180,14 @@ export function createWater(profile, shared, step = 2) {
       varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec3 vM; varying float vH, vK, vF, vW, vWs; varying highp float vU; uniform highp vec3 uLoch;
       uniform sampler2D tRip; uniform vec3 uBoard; uniform vec3 uBoardH; uniform float uSpray, uSee, uNah; uniform highp vec4 uMass;
       ${SKY_GLSL}
-      uniform float uWeiss, uRand, uRest; uniform vec4 uHand[8];                                 // Wo eine Hand durchs Wasser ging: x, z, Alter in s, Stärke
+      uniform float uWeiss, uRand, uRest;
+      ${ZONE_GLSL} uniform vec4 uHand[8];                                 // Wo eine Hand durchs Wasser ging: x, z, Alter in s, Stärke
+      #ifdef GIPFEL
+      uniform float uUnter;
+      #define TRUEB uUnter      // von vorn schaut man auch über Wasser unter die Lippe der anderen Gipfel
+      #else
+      #define TRUEB 1.
+      #endif
       vec2 rip(vec2 m){ return texture2D(tRip, m).rg * 2. - 1.; }
       ${WIND_GLSL}
       ${STEIL_GLSL}
@@ -199,7 +236,10 @@ export function createWater(profile, shared, step = 2) {
         float fine = texture2D(tFoam, m / 19.7 + .7 + uT * vec2(.0016,-.0011)).b;
         float patches = (smoothstep(.50, .72, big * .55 + fine * .45) * .40 + smoothstep(.58, .74, fine) * .12) * da;
         float streak = smoothstep(.50, .78, texture2D(tFoam, m * vec2(.022,.17) + .13).b * .65 + texture2D(tFoam, m * vec2(.05,.47)).b * .35) * face * .46 * da;
-        float weiss = vA.x * (1. - .46 * uWeiss * smoothstep(-2.5, .5, s) * smoothstep(1., .35, hoch) * smoothstep(0., 1.2, vP.x));      // vor dem 3D-Weißwasser nur noch Schaumspitze statt glatter Decke
+        float weiss = vA.x * (1. - .46 * WEISS(vP.z) * smoothstep(-2.5, .5, s) * smoothstep(1., .35, hoch) * smoothstep(0., 1.2, vP.x));      // vor dem 3D-Weißwasser nur noch Schaumspitze statt glatter Decke
+        #if defined(NACHBAR) && !defined(GROSS)
+        weiss *= smoothstep(uRand, uRand + .24, vH);                                             // ihr Schaumteppich endet, wo sie flach wird. Dort soll er zerreißen und nicht wie abgeschnitten aussehen
+        #endif
         weiss = max(weiss, uRest * exp(-dist * .03));                                              // Schaumteppich der Welle, die gerade durch ist
         float cov = max(weiss, max(patches * (1. - face * .45), streak));
         if (uWa.x > 0. && uWa.y < 8.){
@@ -268,7 +308,7 @@ export function createWater(profile, shared, step = 2) {
         col = mix(col, fc, foam * .94);
 
         // Von unten gesehen verliert sich die Oberfläche nach ein paar Metern im trüben Wasser
-        col = uSee > 0. && !gl_FrontFacing ? mix(col, wassertiefe(V), uSee * (1. - exp(-dist * .11))) : mix(col, haze(V), 1. - exp(-dist * uMass.w));
+        col = uSee * TRUEB > 0. && !gl_FrontFacing ? mix(col, wassertiefe(V), uSee * TRUEB * (1. - exp(-dist * .11))) : mix(col, haze(V), 1. - exp(-dist * uMass.w));
         gl_FragColor = vec4(col, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -280,6 +320,10 @@ export function createWater(profile, shared, step = 2) {
   const mesh = new THREE.Mesh(g, mat);
   mesh.userData.sektionen = (wave, oz) => sek.forEach((t, zu) => { if (zu && !wave.bahnen?.[zu]) return; wave.fill(oz, t.image.data, zu); t.needsUpdate = true; });
   mesh.userData.sek = sek; mesh.userData.welle = (zu) => { uniforms.tS.value = sek[+zu || 0]; };
+  // Beachbreak: Jede Welle hat ihre eigene Tafel. So viele, wie zugleich zu sehen sind, die am längsten nicht gebrauchte wird überschrieben
+  if (gipfel) { let uhr = 0; for (let i = 3; i < 7; i++) sek.push(mk(new Float32Array(SEC_N * 4), SEC_N, 1));
+    mesh.userData.tafel = (wave, bahn, oz) => { let t = sek.find((x) => x.userData.bahn === bahn); if (!t) { t = sek.reduce((a, b) => ((b.userData.uhr ?? 0) < (a.userData.uhr ?? 0) ? b : a)); t.userData.oz = null; } const u = t.userData; u.uhr = ++uhr; if (u.oz !== oz || u.seite !== wave.seite) { Object.assign(u, { bahn, oz, seite: wave.seite }); wave.fill(oz, t.image.data, bahn); t.needsUpdate = true; } return t; };
+    mesh.userData.welle = (wave, oz) => { uniforms.tS.value = mesh.userData.tafel(wave, wave.bahn, oz); uniforms.uZone.value.set(wave.ende - 10 - oz, wave.hinten + 10 - oz); }; }
   mesh.frustumCulled = false;
   mesh.userData.tris = idx.length / 3;
   // Solange man im Wasser liegt, bekommt das große Netz ein Loch und darin liegt ein feines, das mit dem Brett mitgeht
@@ -291,9 +335,9 @@ export function createWater(profile, shared, step = 2) {
   const uSp = { value: new Float32Array(NAH) }, fleck = new THREE.Mesh(fg, new THREE.ShaderMaterial({ ...MARKE, uniforms: { ...uniforms, uSp }, side: THREE.DoubleSide, defines: { ...riese, FLECK: 1 }, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader }));
   fleck.frustumCulled = false; fleck.visible = false; mesh.add(fleck);
   // x = Platz des Bretts vor der Welle, s und typ wie in der Tabelle. Direkt an der Welle ist das große Netz fein genug, dort schrumpft das kleine weg
-  mesh.userData.see = (an, x, s, typ) => {
+  mesh.userData.see = (an, x, s, typ, hoch = 1) => {
     let R = an ? Math.min(NAH_R + NAH_WIND * (shared.uWa ? Math.min(1, shared.uWa.value[0] * shared.uWb.value[0] / 0.12) : 0), x > 0 ? x - 9 * L : -8 * L - x) : 0; if (R < 4) R = 0; shared.uNah.value = R; mesh.material = an ? loch : mat; fleck.visible = R > 0; if (!R) { uniforms.uLoch.value.set(0, 0, 0); return; }      // ohne feines Netz auch kein Loch, sonst schaut man beim Aufstehen durchs Wasser
-    const j = Math.max(0, Math.min(ns - 1, Math.round((s - sMin) / ds))), o = (typ * ns + j) * nu, X = (u) => A[(o + u) * 4], fall = X(0) > X(nu - 1), vorn = x > 0;       // vorn = Strandseite
+    const j = Math.max(0, Math.min(ns - 1, Math.round((s - sMin) / ds))), o = (typ * ns + j) * nu, X = hoch === 1 ? (u) => A[(o + u) * 4] : (u) => dehne(A[(o + u) * 4], hoch), fall = X(0) > X(nu - 1), vorn = x > 0;       // vorn = Strandseite
     let u = fall === vorn ? 0 : nu - 1; const dir = u ? -1 : 1, aussen = (v) => (vorn ? X(v) : -X(v));                                                                  // vom Rand zur Welle hin suchen, dort läuft x gleichmäßig
     for (let k = 0; k < NAH; k++) { const i = vorn ? NAH - 1 - k : k, ziel = (x + teil(i) * R) * (vorn ? 1 : -1); while (u + dir > 0 && u + dir < nu - 1 && aussen(u + dir) > ziel) u += dir; const a = aussen(u), b = aussen(u + dir), t = a === b ? 0 : (a - ziel) / (a - b); uSp.value[i] = Math.max(0, Math.min(nu - 1.001, u + dir * Math.max(0, Math.min(1, t)))); }
     const r = 3, p = uSp.value[r], q = uSp.value[NAH - 1 - r]; uniforms.uLoch.value.set(Math.min(p, q), Math.max(p, q), teil(NAH - 1 - r) * R);      // drei Spalten Überlappung am Rand
@@ -306,16 +350,16 @@ export function createWater(profile, shared, step = 2) {
 
 // Die anderen Wellen des Sets. Das große Netz ist fern vom Kamm viel zu grob für sie, darum bekommt jede ein eigenes kleines
 // mit demselben Shader. Weißwasser nur in der einfachen Form (uWeiss = 0)
-export function createNachbarn(profile, water, anzahl = 4) {
+export function createNachbarn(profile, water, anzahl = 4, gipfel = false) {
   const us = []; for (let i = profile.uTrough - 12; i < profile.nu - 8; i += i > profile.uFace - 10 && i < profile.uBack ? 5 : 8) us.push(i);
-  const riese = profile.gross > 1, zs = [0]; for (let z = 0, d = 0.9; z < (riese ? 1800 : 640); d *= 1.035) { z += d; zs.push(z); if (z < (riese ? 1500 : 330)) zs.unshift(-z); }
+  const riese = profile.gross > 1, zs = [0]; for (let z = 0, d = 0.9; z < (riese ? 1800 : 640); d *= 1.035) { z += d; zs.push(z); if (z < (riese ? 1500 : gipfel ? 640 : 330)) zs.unshift(-z); }
   const pos = new Float32Array(us.length * zs.length * 3), idx = []; zs.reverse().forEach((z, j) => us.forEach((u, i) => { const o = (j * us.length + i) * 3; pos[o] = u; pos[o + 2] = -z; }));
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); const gruppe = new THREE.Group(), m0 = water.material;
   for (let k = 0; k < anzahl; k++) {
-    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: riese ? 0.5 : 0.06 }, ...(riese ? { uGridZ: { value: 0 } } : {}), tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { ...(riese ? { GROSS: 1 } : {}), NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
+    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: riese ? 0.5 : 0.06 }, ...(riese ? { uGridZ: { value: 0 } } : {}), tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { ...(riese ? { GROSS: 1 } : gipfel ? { GIPFEL: 1 } : {}), NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
     m.frustumCulled = false; m.visible = false; gruppe.add(m);
   }
-  gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; if (riese) m.material.uniforms.uGridZ.value = w.mitte; m.material.uniforms.tS.value = water.userData.sek[+w.zu || 0]; } });
+  gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; if (riese) m.material.uniforms.uGridZ.value = w.mitte; m.material.uniforms.tS.value = w.tafel ?? water.userData.sek[+w.zu || 0]; } });
   return gruppe;
 }

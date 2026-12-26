@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { WAVE, leseFormen } from '../src/profile.js';
 import { SPOTS, baueSpot, closeoutFuer, verlege, waehlen } from '../src/spot.js';
+import { zerfall } from '../src/gipfel.js';
 import { Surfer } from '../src/surfer.js';
 import { Ablauf } from '../src/ablauf.js';
 import { Autopilot, PaddelPilot } from '../src/autopilot.js';
@@ -14,7 +15,7 @@ const daten = verlege(JSON.parse(lies('hossegor.json')), S), start = waehlen(dat
 let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };
 const sage = (l, n = 0) => { const a = [...l].sort((x, y) => x - y), g = (q) => a[Math.round(q * (a.length - 1))].toFixed(n); return `${g(0)} bis ${g(1)}, Mitte ${g(0.5)}`; }, spanne = (l) => Math.max(...l) - Math.min(...l), max = (l) => l.reduce((a, b) => Math.max(a, b), -Infinity);
 // Der Plan einer Sitzung, so weit wie nötig
-const plan = (w, n, seed = 1) => { const A = new Ablauf(w, new Surfer(w)); A.start({ seed }); const o = []; for (let i = 0; o.length < n && i < 400; i++) { for (const x of A.lineup.wellen) if (!o.includes(x)) o.push(x); w.time += 60; A.lineup.planen(); } return o.slice(0, n); };
+const plan = (w, n, seed = 1) => { const A = new Ablauf(w, new Surfer(w)); A.start({ seed }); const o = []; for (let i = 0; o.length < n && i < 400; i++) { for (const x of A.lineup.wellen) if (!o.includes(x) && !x.zwischen) o.push(x); w.time += 60; A.lineup.planen(); } return o.slice(0, n); };
 
 if (an('plan')) {
   const w = welle(start), P = plan(w, 240), B = P.map((x) => x.bahn), H = (b) => w.typen.find((T) => T.id === 'steil').H * b.q, V = B.map((b) => w.ansicht(b, 1)), dauer = V.map((a) => (w.roh(a.g, a) - w.roh(a.zu ? a.zuAb : a.ende, a)) / WAVE.peel), laenge = V.map((a) => a.g - a.ende);
@@ -44,7 +45,7 @@ if (an('form')) {
         for (let z = w.ende - 40; z < w.hinten + 40; z += 0.5) { const s = w.sAt(z); ds = Math.max(ds, Math.abs(w.sAt(z + 0.5) - s) * 2); dq = Math.max(dq, Math.abs(w.qAt(z + 0.5) - w.qAt(z)) * 2); }
         if (!w.zu) { erst += w.sAt(w.g) >= w.sAt(w.g - 12) && w.sAt(w.g) >= w.sAt(w.g + 12) ? 0 : 1; hoch += w.crestY(w.sAt(w.g), w.mixAt(w.g)) > w.crestY(w.sAt(w.g - 30), w.mixAt(w.g - 30)) + 0.1 ? 0 : 1; }
         // Physik und Shader lesen dieselben Zahlen: fill ausgepackt wie sec() in water.js
-        const buf = new Float32Array(2400 * 4), oz = 64 * Math.round(w.g / 64 + (i % 3) - 1); w.prog = 7 * i; w.fill(oz, buf); for (let z = -250; z < 250; z += 3.7) { const g = (600 - (z - oz)) * 2, j = Math.floor(g), t = g - j, p = buf.subarray(j * 4, j * 4 + 4), q = buf.subarray(j * 4 + 4, j * 4 + 8), W = (v) => (v - Math.floor(v)) * 2, mi = (x, y) => x + (y - x) * t, s = Math.min(mi(p[0], q[0]) + w.prog, 60 - 73 * mi(W(p[1]), W(q[1]))), m = w.mixAt(z), pt = Math.floor(p[1]); tex = Math.max(tex, Math.abs(s - w.sAt(z)), Math.abs(mi(p[2], q[2]) - m.q), pt % 8 === m.a && pt >> 3 === m.b ? Math.abs((pt === Math.floor(q[1]) ? mi(p[3], q[3]) : p[3]) - m.m) : 9); }
+        const buf = new Float32Array(2400 * 4), oz = 64 * Math.round(w.g / 64 + (i % 3) - 1); w.prog = 7 * i; w.fill(oz, buf); for (let z = -250; z < 250; z += 3.7) { const g = (600 - (z - oz)) * 2, j = Math.floor(g), t = g - j, p = buf.subarray(j * 4, j * 4 + 4), q = buf.subarray(j * 4 + 4, j * 4 + 8), W = (v) => (v - Math.floor(v)) * 2, mi = (x, y) => x + (y - x) * t, s = Math.min(mi(p[0], q[0]) + w.prog, 60 - 73 * mi(W(p[1]), W(q[1]))), m = w.mixAt(z), pt = Math.floor(p[1]); tex = Math.max(tex, Math.abs(s - w.sAt(z)), Math.abs(mi(p[2], q[2]) * zerfall(s) - m.q), pt % 8 === m.a && pt >> 3 === m.b ? Math.abs((pt === Math.floor(q[1]) ? mi(p[3], q[3]) : p[3]) - m.m) : 9); }
       }
       // Beide Ansichten sind dieselbe Welle
       for (let z = -300; z < 300; z += 7.3) { w.seite = 1; w.nimmBahn(b); const s = w.sAt(z), q = w.mixAt(z), t = w.versatz(150, s, q), x = w.profile(200, s, q, [0, 0]); w.seite = -1; w.nimmBahn(b); const m = w.mixAt(-z), y = w.profile(200, w.sAt(-z), m, [0, 0]); gleich = Math.max(gleich, Math.abs(w.sAt(-z) - s), Math.abs(m.q - q.q), Math.hypot(x[0] - y[0], x[1] - y[1]), Math.abs(w.versatz(150, w.sAt(-z), m) - t)); } w.seite = 1;

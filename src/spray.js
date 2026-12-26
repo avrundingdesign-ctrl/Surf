@@ -72,7 +72,9 @@ export class Spray {
   update(dt, surfer, oz) {
     const w = this.wave, { mz, ml } = w, G = this.wolke, P = w.P, o = [0, 0], zb = w.zBreak, at = (u, z, s) => w.profile(u, s, w.mixAt(z), o);
     // Überall gleich dicht pro Meter Welle: bricht eine Sektion auf voller Länge, spritzt es auch auf voller Länge
-    const along = (key, perM, fn) => this.rate(key, perM * 62, dt, () => { const z = zb - 26 * this.lang + R() * 62 * this.lang; fn(z, w.sAt(z)); });
+    // Am Beachbreak bricht es an vielen Stellen zugleich: Die gefahrene Seite spritzt wie sonst, die andere fast so viel, weiter weg genügt weniger
+    const F = w.gipfel ? w.fronten(surfer.p[2]) : null, along = F ? (key, perM, fn) => F.forEach(([f, r], i) => { const eigen = f > w.ende - 5 && f < w.hinten + 5; this.rate(key + i, perM * 62 * (eigen ? (r < 0 ? 1 : 0.8) : 0.3), dt, () => { const z = f + r * (26 - 62 * R()); fn(z, w.sAt(z)); }); })
+      : (key, perM, fn) => this.rate(key, perM * 62, dt, () => { const z = zb - 26 * this.lang + R() * 62 * this.lang; fn(z, w.sAt(z)); });
     // Wind reißt feine Gischt von der Kante
     // Ablandig weht sie als Fahne über den Rücken der Welle und regnet dahinter herunter, auflandig bleibt sie an der Lippe
     const wi = w.wind, ab = Math.max(smooth(3.5, 10.5, -wi.auf) * wi.boe, ml > 1 ? 0.22 : 0), auf = wi.auflandig, U = wi.U;

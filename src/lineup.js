@@ -31,6 +31,8 @@ export class Lineup {
     this.zufall = rng(seed * 31 + 7);
     this.krumm = w.gipfel ? 0 : (sw ? biegung(sw.ort) : PLAN.biegung * Math.PI / 180) / this.laenge;                                     // rad je Meter Riff
     this.nr = this.set = 0; this.wellen = []; this.naechste = w.time + warte; this.bezug = null; this.planen(); this.nimm(this.wellen[0]);
+    // Zwei Wellen sind schon durch. Man sieht nur noch ihren Schaum vor sich ausrollen, für den Paddler gibt es sie nicht
+    const z = rng(seed * 13 + 3); this.davor = [1, 2].map((i) => ({ t0: this.bezug.t0 - i * this.periode * (0.94 + 0.12 * z()), off: 0, nr: 0, von: 0, zu: false, ...(w.gipfel ? { bahn: w.neueBahn({ n: 900 + i, set: 0 }) } : {}) }));
   }
 
   // Sets von 3 bis 5 Wellen. In jedem bricht eine weiter draußen. zu: Diese Welle endet im Closeout. Das steht fest, sobald sie im Plan ist, also bevor man sie sieht.
@@ -39,8 +41,10 @@ export class Lineup {
     const r = this.rand, t = this.wave.time;
     while (this.naechste < t + 100 || this.wellen.length < 3) {
       const n = 3 + Math.floor(r() * 3), breit = Math.floor(r() * n);
-      for (let i = 0; i < n; i++) { const w = { t0: this.naechste, off: i === breit ? 5 + 4 * r() : 2 * r() - 1, nr: i + 1, von: n, zu: this.machtZu(this.zufall(), this.wave.closeout) }; if (this.wave.gipfel) w.bahn = this.wave.neueBahn({ n: ++this.nr, set: this.set, breit: i === breit, zu: w.zu, nach: this.wellen.at(-1)?.bahn }); this.wellen.push(w); this.naechste += this.periode * (0.92 + 0.16 * r()); }
-      this.set++; this.naechste += PLAN.pause * (0.8 + 0.4 * r());
+      for (let i = 0; i < n; i++) { const w = { t0: this.naechste, off: i === breit ? 5 + 4 * r() : 2 * r() - 1, nr: i + 1, von: n, zu: this.machtZu(this.zufall(), this.wave.closeout) }; if (this.wave.gipfel) w.bahn = this.wave.neueBahn({ n: ++this.nr, set: this.set, breit: i === breit, zu: w.zu, nach: this.wellen.findLast((x) => !x.zwischen)?.bahn }); this.wellen.push(w); this.naechste += this.periode * (0.92 + 0.16 * r()); }
+      this.set++; const letzte = this.naechste - this.periode; this.naechste += PLAN.pause * (0.8 + 0.4 * r());
+      // Am Beachbreak ist das Meer auch in der Pause nie leer: Kleine Wellen laufen durch, die nur an ein paar anderen Gipfeln brechen. Man kann sie nicht nehmen, und sie halten einen nicht auf
+      if (this.wave.gipfel) { const n = Math.round((this.naechste - letzte) / this.periode) - 1; for (let i = 1; i <= n; i++) this.wellen.push({ t0: lerp(letzte, this.naechste, (i + 0.3 * (this.zufall() - 0.5)) / (n + 1)), off: 0, nr: 0, von: 0, zu: false, zwischen: true, bahn: this.wave.neueBahn({ n: ++this.nr, set: this.set, zwischen: true }) }); }
     }
     while (this.wellen.length > 1 && this.wellen[0] !== this.bezug && this.wellen[0].t0 < t - 120) this.wellen.shift();
   }
@@ -67,14 +71,14 @@ export class Lineup {
   // Der Platz dazu, z am Riff entlang und Abstand e. Am Beachbreak wandert er mit: Er liegt am Gipfel der nächsten Welle, die man von (x, z) aus noch erreicht
   platz(T, x = 1e9, z = null) { const e = this.eStart(T); return this.wave.gipfel ? this.wave.platz(e, this.erreichbar(x, z).bahn) : { z: -3, e }; }
   erreichbar(x, z) {
-    let letzte = this.bezug; for (const w of this.wellen) { const d = x + this.hinter(w); if (d < 12) continue; letzte = w; if (z === null || d > 5 * WAVE.c || Math.abs(z - this.wave.gipfelZ(w.bahn)) < 18) return w; } return letzte;
+    let letzte = this.bezug; for (const w of this.wellen) { const d = x + this.hinter(w); if (d < 12 || w.zwischen) continue; letzte = w; if (z === null || d > 5 * WAVE.c || Math.abs(z - this.wave.gipfelZ(w.bahn)) < 18) return w; } return letzte;
   }
 
   eAt(x, z) { return x + this.jeS * (this.wave.sRoh(z) - this.bezug.off); }
   xAt(e, z) { return e - this.jeS * (this.wave.sRoh(z) - this.bezug.off); }
 
   // 1 = keine Welle in der Nähe, 0 = gleich da
-  ruhe(x) { const { L, Z } = this.wave; let r = 1; for (const w of this.wellen) { const d = x + this.hinter(w); r = Math.min(r, d > 0 ? smooth(24 * Z, 50 * Z, d) : smooth(-7 * L, -17 * L, d)); } return r; }
+  ruhe(x) { const { L, Z } = this.wave; let r = 1; for (const w of this.wellen) { if (w.zwischen) continue; const d = x + this.hinter(w); r = Math.min(r, d > 0 ? smooth(24 * Z, 50 * Z, d) : smooth(-7 * L, -17 * L, d)); } return r; }
 
   // So viele Meter am Riff zählt ein gepaddelter Meter. Außen herum ist der Bogen länger, innen kürzer
   vorankommen(x, z, e) {
@@ -84,13 +88,13 @@ export class Lineup {
   }
 
   // Die Welle, die als nächste bei x ankommt
-  kommt(x) { for (const w of this.wellen) { const d = x + this.hinter(w); if (d > 0) return { welle: w, dist: d }; } return null; }
+  kommt(x) { for (const w of this.wellen) { const d = x + this.hinter(w); if (d > 0 && !w.zwischen) return { welle: w, dist: d }; } return null; }
 
   // Die anderen Wellen im Bild, für die Anzeige: Kamm im Bezugssystem und ihr prog
   // set: der Plan von damals, für die Wiederholung
-  merke() { return { bezug: this.bezug, wellen: this.wellen.slice() }; }
+  merke() { return { bezug: this.bezug, wellen: this.wellen.slice(), davor: this.davor }; }
   nachbarn(x, weit = 330, set = this) {
-    const o = []; for (const w of set.wellen) { if (w === set.bezug) continue; const h = WAVE.c * (w.t0 - set.bezug.t0); if (h + x > weit || h + x < -140) continue; o.push({ x: -h, prog: this.prog(w, set.bezug), zu: w.zu, bahn: w.bahn }); }
+    const o = []; for (const w of [...set.davor, ...set.wellen]) { if (w === set.bezug) continue; const h = WAVE.c * (w.t0 - set.bezug.t0); if (h + x > weit || h + x < -140) continue; o.push({ x: -h, prog: this.prog(w, set.bezug), zu: w.zu, bahn: w.bahn }); }
     return o.sort((a, b) => Math.abs(a.x + x) - Math.abs(b.x + x));
   }
 }

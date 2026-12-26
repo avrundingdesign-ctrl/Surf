@@ -62,7 +62,7 @@ const shared = {
   uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, ...windUniforms(wave.wind),
 };
 const land = spot?.land && createLand(spot.land, shared, { ...spot.ort, swell: spot.swell }); if (land) { await land.userData.bereit; scene.add(land); }      // vor dem Wasser: am Beachbreak braucht das die Wasserlinie
-const water = createWater(wave.P, shared), nachbarn = createNachbarn(wave.P, water), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
+const water = createWater(wave.P, shared, 2, wave.gipfel), nachbarn = createNachbarn(wave.P, water, 4, wave.gipfel), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
 const gross = spot?.gross ? await NazareSpiel.lade(shared, scene, wave, Math.max(aniso, 4)) : null;      // sehr große Wellen: Jetski statt Paddeln, eigene Küste, Kamera auf der Klippe
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
@@ -183,11 +183,11 @@ Object.assign(input.on, {
 // --- Wertung ---
 let auf = null, aufN = 0, eingabe = { steer: 0, back: false, crouch: false }, karteT = 0;
 function verfolge() {                                            // nach jedem Rechenschritt im Spiel
-  if (lauf.modus === 'ride') { if (!wertung.lauf) { wertung.beginn(surfer); if (ZAEHLT) online.beginn(); auf = new Aufnahme(wave, surfer); aufN = 0; live.neu(); } wertung.step(surfer); if (aufN++ % 4 === 0) auf.nimm(surfer, eingabe); }
+  if (lauf.modus === 'ride') { if (!wertung.lauf) { wertung.beginn(surfer); if (ZAEHLT) online.beginn(); auf = new Aufnahme(wave, surfer); auf.set = lauf.lineup.merke(); aufN = 0; live.neu(); } wertung.step(surfer); if (aufN++ % 4 === 0) auf.nimm(surfer, eingabe); }
   else if (wertung.lauf) welleFertig(lauf.meldung.grund, lauf.meldung.sturz);
 }
 // Andere Wellenform (Wind, Riesenswell): alte Aufnahmen passen nicht mehr zum Wasser. Läuft gerade eine Welle, beginnt ihre Aufnahme neu
-nachForm = () => { for (const w of wertung.wellen) w.auf = null; if (auf) auf = new Aufnahme(wave, surfer); zeigePause(); };
+nachForm = () => { for (const w of wertung.wellen) w.auf = null; if (auf) { auf = new Aufnahme(wave, surfer); auf.set = lauf.lineup.merke(); } zeigePause(); };
 const REKORD = { welle: 'beste Welle', zwei: 'beste zwei', tube: 'längste Tube' };
 function welleFertig(grund, sturz) {
   const w = wertung.ende(surfer, { grund, sturz }); if (!w) return; w.auf = auf; auf = null;
@@ -291,6 +291,8 @@ function advance(dt) {
   linse.update(dt, see ? lauf.paddler : null, rig, camera); hud(cmd, dt);
   sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel'); gross?.klang(sound, lauf, rig.yaw, mode === 'spiel');
 }
+// Die anderen Wellen des Sets, auch beim Fahren: hinter einem laufen die nächsten Linien heran, vor einem rollt der Schaum der letzten aus. plan: das Line-up, in der Wiederholung der Plan von damals
+const andere = (plan, x) => { const o = lauf.lineup.nachbarn(x, 330, plan); if (wave.gipfel) for (const w of o.slice(0, 4)) w.tafel = water.userData.tafel(wave, w.bahn, oz); return o; };
 // Der Stand des echten Spiels für darstellen()
 function echt(cmd = null, taste = {}) {
   const see = inSee(), klippe = gross && !external ? (mode === 'menu' ? 'start' : lauf.sicht) : null; if (klippe !== vonKlippe) { vonKlippe = klippe; live.neu(klippe ?? (gross ? 'tele' : undefined)); }
@@ -303,7 +305,8 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   dtBild = dt; shared.uSee.value += ((see ? 1 : 0) - shared.uSee.value) * (1 - Math.exp(-dt / 0.4)); rig.see = shared.uSee.value;
   oz = Math.round(wer.z / 64) * 64;
   // Das Muster von Schaum und Riffeln klebt am Wasser, auch wenn die Bezugswelle wechselt oder der Weg gerafft wird
-  const e = see ? lauf.paddler.e : wer.p[0]; landE = landE === null ? e : landE + (e - landE) * (1 - Math.exp(-dt / 1.5));
+  // Am Beachbreak steht das Land auch beim Fahren fest an seinem Platz, und der Strand kommt mit dem Tempo der Welle näher
+  const plan = film ? film.w.auf.set : lauf.lineup, e = see ? lauf.paddler.e : wave.gipfel ? wer.p[0] + lauf.lineup.jeS * (wave.sRoh(wer.z) - (plan?.bezug.off ?? 0)) : wer.p[0]; landE = landE === null || wave.gipfel ? e : landE + (e - landE) * (1 - Math.exp(-dt / 1.5));
   if (see) rig.paddeln(dt, lauf.paddler, eingabe, oz, wave.time, m); else rig.update(dt, s, eingabe, oz, wave.time, external, m);
   gross?.stelle(dt, { lauf, rig, wer, oz, film, spray });
   const draussen = !!kamera?.(); if (draussen || vonAussen) punkte(draussen ? camera.fov : 78); if (!draussen && camera.near !== NAH) { camera.near = NAH; camera.updateProjectionMatrix(); } vonAussen = draussen;
@@ -312,13 +315,13 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   spray.update(dt, wer, oz); trail.update(dt, wer, oz);
   shared.uT.value = wave.time; shared.uXt.value = m[0]; shared.uOz.value = oz + m[1]; shared.uProg.value = wave.prog; shared.uEnde.value = Math.max(wave.ende, -1e6) - oz; shared.uAnfang.value = Math.min(wave.anfang, 1e6) - oz; shared.uCoastZ.value = wer.z; if (schaum) schaum.userData.mz = m[1];
   if (land) stelleLand(land, spot.land, wave, wer.z, oz, wer.p[0] - landE);
-  if (secAt !== oz) { secAt = oz; water.userData.sektionen(wave, oz); } water.userData.welle(wave.zu);
+  if (wave.gipfel) water.userData.welle(wave, oz); else { if (secAt !== oz) { secAt = oz; water.userData.sektionen(wave, oz); } water.userData.welle(wave.zu); }
   shared.uBoard.value.set(wer.p[0], wer.p[1], wer.p[2] - oz); shared.uBoardH.value.fromArray(wer.h);
-  water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.sAt(wer.z), wave.typeAt(wer.z));
+  const mx = wave.mixAt(wer.z); water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.tab(wave.sAt(wer.z), mx), wave.typeAt(wer.z), mx.q);
   shared.uUnter.value = see ? rig.unter : 0;
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   // Das Netz ist dort am feinsten, wo die Kamera steht. Von der Klippe aus sind das 900 m daneben, die Lippe hätte dann Ecken: dort liegt die Mitte beim Surfer
-  const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : gross ? lauf.nachbarn(oz) : []); gross?.schnitt(!film && mode !== 'pause', lauf);
+  const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(gross && !see ? lauf.nachbarn(oz) : plan ? andere(plan, wer.p[0]) : []); gross?.schnitt(!film && mode !== 'pause', lauf);
   $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : gross && !film ? lauf.gespuelt : 0;
 }
 
@@ -363,11 +366,11 @@ function hud(cmd, dt) {
 // Im Wasser: wo geht es zum Line-up, was kommt, was ist jetzt zu tun?
 const elW = $('#weg span'), elP = $('#weg i'), dreh = (a) => Math.atan2(Math.sin(a), Math.cos(a)), TEXT = { duck: 'Sauberer Duckdive', turtle: 'Turtle Roll', kabbel: 'Drunter durch', klatsch: 'Kabbelwelle ins Gesicht' };
 function hudSee(dt) {
-  const p = lauf.paddler, L = lauf.lineup, e = p.e, ziel = lauf.eStart, steig = (wave.sRoh(p.z + 1) - wave.sRoh(p.z - 1)) / 2 * L.jeS, dz = -3 - p.z, de = ziel - e, da = Math.abs(dz) < 14 && Math.abs(de) < 7;
+  const p = lauf.paddler, L = lauf.lineup, e = p.e, platz = lauf.platz, ziel = platz.e, steig = (wave.sRoh(p.z + 1) - wave.sRoh(p.z - 1)) / 2 * L.jeS, dz = platz.z - p.z, de = platz.e - e, da = Math.abs(dz) < 14 && Math.abs(de) < 7;
   // Pfeil: in welche Richtung paddeln? Am Riff entlang zählt jeder Meter mehrfach
   const vz = dz / 5, w = Math.atan2(vz, de - steig * vz), n = L.kommt(p.x), zeit = n ? Math.max(0, (n.dist - 6) / WAVE.c) : 99, set = n?.welle, strand = Math.cos(p.psi) > 0.3;
   elP.style.transform = `rotate(${(dreh(w - (rig.yaw - Math.PI / 2)) * 57.3).toFixed(0)}deg)`; elP.style.opacity = da ? 0 : 1;
-  elW.textContent = da ? t('Im Line-up') : t('Line-up {0} m, {1}', Math.round(Math.hypot(dz, de)), t(p.z < wave.ende - 10 ? (spot?.ort.rinne ? 'du bist in der Rinne' : 'du bist im Kanal') : e > 3 ? 'du bist in der Bruchzone' : e > ziel - 6 * wave.L ? 'du bist an der Bruchlinie' : 'du bist draußen'));
+  elW.textContent = da ? t('Im Line-up') : t('Line-up {0} m, {1}', Math.round(Math.hypot(dz, de)), t(p.z < wave.bankEnde - 10 ? (spot?.ort.rinne ? 'du bist in der Rinne' : 'du bist im Kanal') : e > 3 ? 'du bist in der Bruchzone' : e > ziel - 6 * wave.L ? 'du bist an der Bruchlinie' : 'du bist draußen'));
   elN.textContent = zeit < 12 && set ? t('Welle {0} von {1}', set.nr, set.von) + (zeit > 0.5 ? t(' in {0} s', Math.round(zeit)) : '') : ''; elN.classList.toggle('hot', zeit < 4);
   const neu = lauf.meldung, ev = p.event, jetzt = p.time; let tip = '';
   if (neu && wave.time - neu.t < 4) tip = neu.grund;
@@ -381,7 +384,7 @@ function hudSee(dt) {
     else if (da && zeit < 14 && !strand) tip = 'Umdrehen: <kbd>S</kbd> halten und <kbd>A</kbd> oder <kbd>D</kbd>';
     else if (da && strand && zeit < 3.6) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel: anpaddeln!';
     else if (da && strand) tip = 'Etwas schräg stellen und warten. <kbd>W</kbd> schaut nach hinten';
-    else if (da) tip = 'Warte auf das nächste Set'; else if (wave.rinne && p.z < wave.ende - 8 && e > -20) tip = 'Hier in der Rinne zieht dich die Strömung hinaus'; else if (Math.abs(dz) > 14 && p.w < 0.8) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, dem Pfeil nach';
+    else if (da) tip = 'Warte auf das nächste Set'; else if (wave.rinne && p.z < wave.bankEnde - 8 && e > -20) tip = 'Hier in der Rinne zieht dich die Strömung hinaus'; else if (Math.abs(dz) > 14 && p.w < 0.8) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, dem Pfeil nach';
   }
   zeige(tip, dt);
 }

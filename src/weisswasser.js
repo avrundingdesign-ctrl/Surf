@@ -9,9 +9,10 @@ import { WAVE_GLSL } from './water.js';
 import { SKY_GLSL } from './sky.js';
 import { UFER } from './shorebreak.js';
 import { leseFelder } from './wwformat.js';
+import { dehne } from './gipfel.js';
 
 // Nur das Nachschlagen der Sektion aus der Wasseroberfläche, für die Bildpunkte
-const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg, uEnde, uAnfang;\n${WAVE_GLSL.match(/#define SECN.*\n#define SECZ.*\n/)[0]}${WAVE_GLSL.match(/void sec\([\s\S]*?\n\}/)[0]}`;
+const SEC_GLSL = `uniform highp sampler2D tS; uniform highp float uProg, uEnde, uAnfang;\n${WAVE_GLSL.match(/#define SECN[\s\S]*?#endif\n/)[0]}${WAVE_GLSL.match(/#ifdef GIPFEL\n\/\/ Beachbreak[\s\S]*?\n#endif/)[0]}`;
 
 const DZ = 0.22, VOR = 1.6;                           // Netz: Meter je Reihe, Beginn vor dem Einschlag
 // Reihen entlang der Welle in Vielfachen von DZ: nah jede, weiter hinten jede zweite, dann jede vierte. Spart fast die Hälfte der Dreiecke
@@ -68,6 +69,8 @@ function blasen(n = 512) {
 }
 
 export function createWhitewater(d, wave, shared, tS) {
+  // Beachbreak: Die Welle ist an jeder Stelle anders hoch (gQ, siehe sec in water.js) und bricht vom Gipfel nach beiden Seiten. Beide Netze enden am Gipfel (uMitte)
+  const gipfel = !!wave.gipfel, NORM = gipfel ? ' float gq = gQ; s /= sqrt(gq);' : '';
   const dz = DZ * wave.mz ** 1.2;                      // auf der großen Welle ist auch das Weißwasser länger, dort liegen die Reihen weiter auseinander
   const vol = (data) => { const t = new THREE.Data3DTexture(data, d.nv, d.nz, d.nt); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapT = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const half = new Uint16Array(d.C.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(d.C[i]);
@@ -83,7 +86,7 @@ export function createWhitewater(d, wave, shared, tS) {
   for (let j = 0; j < ROWS - 1; j++) for (let i = 0; i < d.nv - 1; i++) { const a = j * d.nv + i, b = a + d.nv; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
   const uniforms = {
-    ...shared, uVor: { value: 0 }, tS, tC: { value: tC }, tD: { value: vol(d.D) }, tN: { value: vol(d.N) }, tFein: { value: relief() }, uKante: { value: 0.02 }, tNah: { value: blasen() }, uStart: { value: 0 },
+    ...shared, uVor: { value: 0 }, tS, tC: { value: tC }, tD: { value: vol(d.D) }, tN: { value: vol(d.N) }, tFein: { value: relief() }, uKante: { value: 0.02 }, tNah: { value: blasen() }, uStart: { value: 0 }, ...(gipfel ? { uMitte: { value: 1e4 } } : {}),
     uAuf: v4(({ A }) => [A.t0, A.dt, A.nt, A.ab]),                                  // Beginn, Schritt, Zahl der Bilder, erstes Bild im Stapel
     uKreis: v4(({ A, ende }) => [ende - 1.05, 0.7, 0.35, A.breite]),                // ab hier läuft das Weißwasser im Kreis: Beginn, Länge, Überblendung; dazu die Breite
     uTyp: v4(({ x, x0, q, beginn }) => [x, x0, q, beginn]),                         // Einschlag im Spiel, in der Aufnahme, Vergrößerung, Beginn
@@ -113,12 +116,12 @@ export function createWhitewater(d, wave, shared, tS) {
     float naehe(float weit){ return 1. - smoothstep(4.5, 9., weit); }
     float tw(int k, float t){ vec4 a = uAuf[k]; return (a.w + clamp((t - a.x) / a.y, 0., a.z - 1.) + .5) / ${d.nt}.; }`;
   const mat = new THREE.ShaderMaterial({
-    uniforms, side: THREE.FrontSide, alphaToCoverage: true,      // weiche Ränder aus der Nähe. Fern ist die Deckung immer 1
+    uniforms, side: THREE.FrontSide, defines: gipfel ? { GIPFEL: 1 } : {}, alphaToCoverage: true,      // weiche Ränder aus der Nähe. Fern ist die Deckung immer 1
     vertexShader: /* glsl */`
       ${GEMEINSAM}
       uniform vec3 uBoardH;
       #define DV ${(1 / d.nv).toFixed(6)}
-      uniform float uStart; uniform vec3 uLippe[ARTEN]; uniform vec2 uZu[ARTEN]; uniform sampler2D tFoam;
+      uniform float uStart; ${gipfel ? 'uniform float uMitte;' : ''} uniform vec3 uLippe[ARTEN]; uniform vec2 uZu[ARTEN]; uniform sampler2D tFoam;
       varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; float nv = 0.;
       ${WAVE_GLSL}${shared.tUfer ? ' ' + UFER : ''}
       // Punkt der Hülle für Typ k: x, y und die Höhe ohne Vergrößerung
@@ -140,14 +143,14 @@ export function createWhitewater(d, wave, shared, tS) {
         vec2 p = c.xy + vec2(cos(c.z), sin(c.z)) * D; return vec3(T.x + (p.x - T.y) * T.z, p.y * T.z, p.y);
       }
       // Dasselbe an der Stelle z des Netzes, zwischen zwei Sektionen überblendet
-      vec3 stelle(float v, float z){ float s, m; ivec2 ty; sec(z, s, ty, m); vec3 h = huelle(ty.x, v, s, z + uOz); return m > .001 && ty.x != ty.y ? mix(h, huelle(ty.y, v, s, z + uOz), m) : h; }
+      vec3 stelle(float v, float z){ float s, m; ivec2 ty; sec(z, s, ty, m);${NORM} vec3 h = huelle(ty.x, v, s, z + uOz); ${gipfel ? 'if (m > .001 && ty.x != ty.y) h = mix(h, huelle(ty.y, v, s, z + uOz), m); return vec3(dehne(h.x, gq), h.y * gq, h.z);' : 'return m > .001 && ty.x != ty.y ? mix(h, huelle(ty.y, v, s, z + uOz), m) : h;'} }
       void main(){
-        float z = uStart + position.z * ${dz.toFixed(3)}, s; ivec2 ty; float m; sec(z, s, ty, m); float za = z + uOz;
+        float z = ${gipfel ? `SEITE(uStart + RICHTUNG position.z * ${dz.toFixed(3)}, uMitte)` : `uStart + position.z * ${dz.toFixed(3)}`}, s; ivec2 ty; float m; sec(z, s, ty, m);${NORM} float za = z + uOz;
         vec3 h = huelle(ty.x, position.x, s, za); nv = naehe(distance(vec3(h.xy, z), cameraPosition)); if (nv > 0.) h = huelle(ty.x, position.x, s, za); if (m > .001 && ty.x != ty.y) h = mix(h, huelle(ty.y, position.x, s, za), m);       // zwischen zwei Sektionen überblenden
         vec3 p = vec3(h.x, h.y * mix(1., .72, smoothstep(12., 40., s / uMass.y)), z);
         // Solange die Tube offen ist, bleibt sie frei: alles hinter dem Vorhang der Lippe fällt weg
         vec3 L = mix(uLippe[ty.x], uLippe[ty.y], m); vec2 Z = mix(uZu[ty.x], uZu[ty.y], m);
-        float innen = max(p.x - L.x - L.y * sqrt(max(0., L.z - p.y) * .2039), (p.y - L.z) * 3.); vI = mix(innen, 1., smoothstep(Z.x, Z.y, s));
+        float innen = max(p.x - L.x - L.y * sqrt(max(0., L.z - p.y) * .2039), (p.y - L.z) * 3.); vI = mix(innen, 1., smoothstep(Z.x, Z.y, s));${gipfel ? ' p.x = dehne(p.x, gq); p.y *= gq;' : ''}
         vP = p; vV = position.x; vY = h.z; vZ = za; vNn = vec3(0.); vBr = 1.;
         if (nv > 0.){
           vec3 a = stelle(position.x + DV, z) - stelle(position.x - DV, z), b = stelle(position.x, z + .16) - stelle(position.x, z - .16); vNn = normalize(cross(vec3(a.xy, 0.), vec3(b.xy, .32)) + 1e-6);
@@ -229,7 +232,7 @@ export function createWhitewater(d, wave, shared, tS) {
         return vec4(col, al);
       }
       void main(){
-        float s, m; ivec2 ty; sec(vP.z, s, ty, m); if (s < -2.) discard; vec4 D, N; lies(ty.x, s, D, N);
+        float s, m; ivec2 ty; sec(vP.z, s, ty, m);${NORM} if (s < -2.) discard; vec4 D, N; lies(ty.x, s, D, N);
         if (m > .001 && ty.x != ty.y){ vec4 D2, N2; lies(ty.y, s, D2, N2); D = mix(D, D2, m); N = mix(N, N2, m); }
         vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
         vec3 n0 = normalize(N.rgb * 2. - 1.), dPx = dFdx(vP), dPy = dFdy(vP), ng = cross(dPx, dPy); 
@@ -243,11 +246,17 @@ export function createWhitewater(d, wave, shared, tS) {
       }`,
   });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = -1;      // vor dem Wasser: verdecktes Wasser kostet nichts
+  // Dasselbe Netz andersherum für die andere Seite des Gipfels: Die Reihen laufen nach -z, darum zeigen die Dreiecke nach hinten
+  let hinten = null; if (gipfel) {
+    Object.assign(mat.defines, { 'SEITE(a, b)': 'min(a, b)', RICHTUNG: '' }); const u2 = { ...uniforms, uStart: { value: 0 } };
+    hinten = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u2, side: THREE.BackSide, defines: { GIPFEL: 1, 'SEITE(a, b)': 'max(a, b)', RICHTUNG: '-' }, alphaToCoverage: true, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader })); hinten.frustumCulled = false; hinten.renderOrder = -1; mesh.add(hinten); mesh.userData.hinten = hinten;
+  }
   // Wind oder Riesenswell haben die Wellenform geändert: Einschlag, Flugbahn der Lippe und Ende der Tube wandern mit. Wird aus steil hohl, wechselt auch die Aufnahme
   mesh.userData.formen = (liste) => {
     typen = artenAus(liste); typen.forEach(({ T, A, x, x0, q, beginn, perT, ende }, i) => { uniforms.uAuf.value[i].set(A.t0, A.dt, A.nt, A.ab); uniforms.uKreis.value[i].set(ende - 1.05, 0.7, 0.35, A.breite); uniforms.uTyp.value[i].set(x, x0, q, beginn); uniforms.uPer.value[i] = perT; uniforms.uLippe.value[i].set(0.55 * T.H / 3, T.jetV, T.H); uniforms.uZu.value[i].set(T.bore[0] + 0.45 * (T.bore[1] - T.bore[0]), T.bore[0] + 0.85 * (T.bore[1] - T.bore[0])); });
   };
-  mesh.userData.update = (oz) => { const z = wave.zAt(-VOR * wave.mz); uniforms.uStart.value = Math.floor(z / dz / 4) * dz * 4 - oz; };
+  mesh.userData.update = (oz) => { const z = wave.zAt(-VOR * wave.mz); uniforms.uStart.value = Math.floor(z / dz / 4) * dz * 4 - oz; if (!hinten) return;
+    uniforms.uMitte.value = wave.g - oz; hinten.visible = wave.sAt(wave.g) > -3; hinten.material.uniforms.uStart.value = Math.ceil(wave.zHinten(-VOR) / dz / 4) * dz * 4 - oz; };
   // Gischt: lose Tropfen der Simulation, an derselben Stelle und mit derselben Geschwindigkeit wie dort
   let q0 = 5; const wurf = () => { q0 = (q0 * 1664525 + 1013904223) >>> 0; return q0 / 4294967296; };      // eigener Zufall für den Nebel, damit die übrige Gischt fällt wie bisher
   mesh.onBeforeRender = (r) => { if (!r.getContext().getContextAttributes().antialias) uniforms.uKante.value = 0.5; mesh.onBeforeRender = () => {}; };      // ohne Kantenglättung gibt es keine halbe Deckung
@@ -255,13 +264,13 @@ export function createWhitewater(d, wave, shared, tS) {
   // fein: Sprühnebel dicht über der Fläche, nur in der Nähe des Surfers
   mesh.userData.gischt = (spray, along, nah) => { along('gischt', 135, (z, s) => tropfen(spray, z, s, false)); nah?.((z, s) => tropfen(spray, z, s, true)); };
   function tropfen(spray, z, s, fein) { const R = fein ? wurf : Math.random, za = z + mesh.userData.mz;
-    const { A, q: gr, x, x0, perT, beginn, ende } = typen[wave.typeAt(z)], breit = A.breite * gr;
+    const { A, q: gr, x, x0, perT, beginn, ende } = typen[wave.typeAt(z)], breit = A.breite * gr, hoch = gipfel ? wave.qAt(z) : 1; if (gipfel) s /= Math.sqrt(hoch);
     const zb = za / wave.mz; let t = (s - beginn) / perT; if (t < A.t0 + 0.03 || t > 9) return; t += stufe(t) * (0.11 * Math.sin(zb * 0.43) + 0.08 * Math.sin(zb * 1.07 + 1.3));
     if (t > ende - 0.05) { if (R() > Math.exp((ende - t) * 0.5)) return; t = ende - 1.05 + R(); }
     const q = A.ab + clamp(Math.round((t - A.t0) / A.dt), 0, A.nt - 1), w = za / breit + 0.16 * Math.sin(zb * 0.27) + 0.09 * Math.sin(zb * 0.71 + 2), zt = (w - Math.floor(w)) * A.breite;
     let best = -1, bd = 9; for (let n = 0; n < 9; n++) { const i = Math.floor(R() * d.ng), o = (q * d.ng + i) * 6; if (d.G[o + 1] === 0) continue; const e = Math.abs(d.G[o + 2] / 1000 - zt), f = Math.min(e, A.breite - e); if (f < bd) { bd = f; best = o; } }
     if (best < 0) return;
-    const vq = wave.ml > 1 ? Math.sqrt(gr) : 1, wolke = spray.wolke, { mz } = wave, g = (i) => (i < 3 ? d.G[best + i] / 1000 : d.G[best + i] / 500 * vq), X = x + (g(0) - x0) * gr, Y = g(1) * gr, frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.15 + 0.22 * frisch;
+    const vq = wave.ml > 1 ? Math.sqrt(gr) : 1, wolke = spray.wolke, { mz } = wave, g = (i) => (i < 3 ? d.G[best + i] / 1000 : d.G[best + i] / 500 * vq), X = gipfel ? dehne(x + (g(0) - x0) * gr, hoch) : x + (g(0) - x0) * gr, Y = gipfel ? g(1) * gr * hoch : g(1) * gr, frisch = Math.exp(-Math.max(0, t) * 0.7), k = R(), dunst = R() < 0.15 + 0.22 * frisch;
     if (fein) { spray.add(X + (R() - 0.5) * 0.5, Y * 0.85 + R() * 0.15, z, g(3) * 0.35 - 0.4, 0.4 + R() * 1.1, g(5) * 0.35 + (R() - 0.5) * 0.8, 0.10 + k * 0.16, 0.75, 0.25 + R() * 0.35, 1.6, 0, 3 + k); return; }
     // Tropfen folgen der Simulation, der feine Dunst bleibt in der Luft hängen
     if (dunst) spray.add(X, Y + 0.1 + R() * 0.5, z, g(3) * 0.45 - 0.6, (0.8 + R() * 1.8) * mz + g(4) * 0.4, g(5) * 0.4 + (R() - 0.5), (0.40 + k * 0.62) * wolke, 0.26 + 0.24 * frisch, (0.6 + k * 0.7) * mz, 1.5);

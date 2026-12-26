@@ -122,7 +122,7 @@ export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = nu
 export const typenFuer = (swell, formen, passung = PASSUNG, wind = null, plus = 0, closeout = null) => {
   const typ = (t) => { const T = sektionstyp(t, plus), F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }, letzte = swell.teile.at(-1);
   const alle = [...swell.teile.map(typ), { ...sektionstyp({ art: 'weich', H: letzte.H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }, ...(closeout || swell.gipfel ? [typ({ ...letzte, art: 'zu' })] : [])];
-  return swell.gipfel && !alle.some((T) => T.id === 'steil') ? [...alle, typ({ ...letzte, art: 'steil' })] : alle;                  // jede Bahn braucht steile Wände (gipfel.js)
+  return swell.gipfel && !swell.teile.some((t) => sektionstyp(t).id === 'steil') ? [...alle, typ({ ...letzte, art: 'steil' })] : alle;                  // jede Bahn braucht steile Wände (gipfel.js)
 };
 
 // Kleine Wellen laufen langsamer: gleiches Verhältnis von Tempo zu Wandhöhe wie in der Übungswelle (Froude)

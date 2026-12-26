@@ -19,7 +19,9 @@ const RAD = Math.PI / 180;
 
 // Um so viel wird ein Punkt der Tabelle in x gestreckt. Weit weg von der Welle gar nicht, sonst schrumpfte das Meer. Der Shader rechnet dasselbe
 export const dehne = (x, q) => x * (1 + (q - 1) * (1 - smooth(16, 60, Math.abs(x))));
-export const DEHNE_GLSL = 'float dehne(float x, float q){ return x * (1. + (q - 1.) * (1. - smoothstep(16., 60., abs(x)))); }';
+// Weißwasser, das schon weit gerollt ist, wird immer niedriger. s zählt weiter, die Tabelle nicht. Der Shader rechnet dasselbe
+export const zerfall = (s) => 1 - 0.6 * smooth(28, 100, s);
+export const DEHNE_GLSL = 'float zerfall(float s){ return 1. - .6 * smoothstep(28., 100., s); }\nfloat dehne(float x, float q){ return x * (1. + (q - 1.) * (1. - smoothstep(16., 60., abs(x)))); }';
 
 // So verschieden sind die Wellen. laenge: Anteil der Bank, k: Faktor auf das gerechnete Tempo (kleiner = bricht schneller), folge: Gewichte für hohl, steil, weich
 export const WESEN = {
@@ -62,7 +64,7 @@ export class GipfelWave extends Wave {
 
   // --- Die Bänke dieser Sitzung: die eigene in der Mitte, zu beiden Seiten weitere, dazwischen Rinnen ---
   sitzung(r) {
-    const L = this.swell.laenge, lang = r() < 0.5, a = [L * (0.96 + 0.10 * r()), L * (0.80 + 0.16 * r())], eigen = { l: halb(lang ? a[0] : a[1]), r: halb(lang ? a[1] : a[0]), g: 10 * (2 * r() - 1) }, andere = [], breit = {};
+    const L = this.swell.laenge, lang = r() < 0.5, a = [L * (0.96 + 0.10 * r()), L * (0.64 + 0.18 * r())], eigen = { l: halb(lang ? a[0] : a[1]), r: halb(lang ? a[1] : a[0]), g: 10 * (2 * r() - 1) }, andere = [], breit = {};
     for (const seite of [-1, 1]) for (let y = seite < 0 ? eigen.l : eigen.r, i = 0; y < Z0 - 90; i++) {
       const rinne = i ? 18 + 24 * r() : 26 + 16 * r(), nah = 12 + 20 * r(), fern = 12 + 20 * r();
       if (!i) breit[seite] = rinne; andere.push({ y: halb(seite * (y + rinne + nah)), seite, nah: halb(nah), fern: halb(fern), innen: -12 + 62 * r() ** 1.5, q: 0.72 + 0.30 * r(), ruht: r() * 0.55, zu: 0.10 + 0.25 * r() }); y += rinne + nah + fern;
@@ -76,10 +78,11 @@ export class GipfelWave extends Wave {
 
   // Der Bauplan einer Welle. n: laufende Nummer, set: Nummer des Sets, breit: die größte im Set, zu: Ende der Linken wie in lineup.js (false, true = spät, 2 = früh), nach: die Bahn davor.
   // Ist die neue ihr zu ähnlich, wird neu gewürfelt
+  // zwischen: kleine Welle in der Pause zwischen zwei Sets. Am eigenen Gipfel bricht sie nicht, nur ein paar der anderen
   neueBahn({ nach = null, ...opt } = {}) { let b; for (let wurf = 0; wurf < 6; wurf++) { b = this.wurf({ ...opt, nach: nach?.wesen, wurf }); if (!nach || this.fern(b, nach) > 5) break; } return b; }
   // Wie verschieden sind zwei Bahnen? Mittlerer Abstand ihrer Bruchlinien, m
   fern(a, b) { let s = 0; for (let i = an(90); i <= an(-90); i += 10) s += Math.abs(a.S[i] - b.S[i]); return s / 37 * WAVE.c / WAVE.peel; }
-  wurf({ n = 0, set = 0, breit = false, zu = false, nach = null, wurf = 0 }) {
+  wurf({ n = 0, set = 0, breit = false, zu = false, nach = null, wurf = 0, zwischen = false }) {
     const r = rng(this.seed * 7919 + n * 104729 + wurf * 15485863 + 3), rs = rng(this.seed * 31 + set * 977 + 1), S = this.swell, { eigen, andere } = this.sitz, C = this.closeout, H = Math.max(...S.teile.map((t) => t.H));
     const mitte = eigen.g + 9 * (2 * rs() - 1), gross = 0.95 + 0.05 * rs(), g = halb(clamp(mitte + 11 * (2 * r() - 1), -24, 24)), hohl = S.teile.reduce((a, t) => a + (t.art === 'hohl' ? 1 : 0), 0) / S.teile.length;
     // Welche Art Welle? Nie dieselbe zweimal hintereinander. Ein hohler Swell bringt mehr Tubes, ein weicher mehr weiche Wände
@@ -91,14 +94,15 @@ export class GipfelWave extends Wave {
     });
     const peaks = [{ y: g, typ, q, s: 0, l: seiten[0], r: seiten[1], eigen: true }], jeS = WAVE.c / WAVE.peel, X0 = this.strandFlach(0);
     for (const b of andere) {
-      const y = b.y + halb(8 * (2 * r() - 1)), z = r(), qb = vier(clamp(b.q * (0.88 + 0.24 * r()) * (breit ? 1.08 : 1), 0.55, 1.05)), s = vier(clamp(-(this.strandFlach(y) - X0 + b.innen) / jeS + 9 * (2 * r() - 1), -130, 14));
+      const y = b.y + halb(8 * (2 * r() - 1)), z = r() * (zwischen ? 0.75 : 1), qb = vier(clamp(b.q * (0.88 + 0.24 * r()) * (zwischen ? 0.72 : breit ? 1.08 : 1), 0.5, 1.05)), s = vier(clamp(-(this.strandFlach(y) - X0 + b.innen) / jeS + 9 * (2 * r() - 1), -130, 14));
       if (z < b.ruht) { peaks.push({ y, q: vier(qb * 0.92), ruht: true }); r(); continue; }
       const macht = r() < b.zu, seite = (weit) => this.nebenseite(r, halb(Math.max(8, weit * (0.75 + 0.35 * r()))), macht); const [L, R] = b.seite < 0 ? [b.fern, b.nah] : [b.nah, b.fern]; peaks.push({ y, typ: 'steil', q: qb, s, l: seite(L), r: seite(R) });
     }
     for (const p of peaks) if (p.typ) p.typ = this.art(p.typ, p.q * H);
     // Nicht über die Nachbarbank hinaus: zwischen zwei Gipfeln bleiben mindestens 14 m Rinne
     peaks.sort((a, b) => b.y - a.y); for (let i = 1; i < peaks.length; i++) { const a = peaks[i - 1], b = peaks[i], zuviel = 14 + (a.l?.D ?? 0) + (b.r?.D ?? 0) - (a.y - b.y); if (zuviel > 0) for (const p of [b.eigen ? a : b]) kuerze(p.eigen ? null : p === a ? p.l : p.r, zuviel); }
-    return this.male({ g, wesen, q, breit, peaks });
+    if (zwischen) { const p = peaks.find((x) => x.eigen); p.q = vier(0.5 + 0.12 * r()); p.taub = true; }
+    return this.male({ g, wesen, q: zwischen ? 0.55 : q, breit, peaks });
   }
   // Abstand zum Sand auf der Höhe der Bruchlinie, ohne dass sie nach innen knickt. y auf der Karte
   strandFlach(y) { const c = this.karte, e = c.o[0] - c.k[0] * y, n = c.o[1] - c.k[1] * y; return (c.b * (n - c.sand[1]) - (e - c.sand[0])) / (c.p[0] - c.b * c.p[1]); }
@@ -134,7 +138,7 @@ export class GipfelWave extends Wave {
         A[i] = t.t; B[i] = m > 0 || (c < g.length && x >= g[c] - RAND) ? v.t : t.t; M[i] = m;
         if (j <= n) {                                                                               // im Closeout nie ganz glatt, sonst leicht wellig, aber immer nach außen
           const kk = (t) => (t.zu ? t.k * (1 + 0.45 * Math.cos(x * 0.23 + p.y) + 0.3 * Math.cos(x * 0.61 + 2)) : t.k + 0.05 * Math.cos(x * 0.21 + p.y) + 0.04 * Math.cos(x * 0.47 + p.y * 0.3)), nach = c + 1 < T.length && T[c + 1].k !== undefined ? kk(T[c + 1]) : kk(t);
-          K[i] = sg * lerp(kk(t), nach, m) * Math.min(1, x / 5); W[i] = 0;
+          K[i] = sg * lerp(kk(t), nach, m) * Math.min(1, x / 5); W[i] = p.taub ? 1 : 0;
         }
       }
     }
@@ -181,7 +185,7 @@ export class GipfelWave extends Wave {
   sRoh(z) { return this.linie(z) + this.prog; }
   mixAt(z) {
     const g = clamp((Z0 - z) / STEP, 0, N - 1), i = Math.min(Math.floor(g), N - 2), t = g - i, { A, B, M, Q } = this, same = A[i] === A[i + 1] && B[i] === B[i + 1];
-    return { a: A[i], b: B[i], m: same ? lerp(M[i], M[i + 1], t) : t < 1 ? M[i] : M[i + 1], q: lerp(Q[i], Q[i + 1], t) };
+    return { a: A[i], b: B[i], m: same ? lerp(M[i], M[i + 1], t) : t < 1 ? M[i] : M[i + 1], q: lerp(Q[i], Q[i + 1], t) * zerfall(this.sAt(z)) };
   }
   qAt(z) { return this.mixAt(z).q; }
   // Wo die gefahrene Seite gerade s erreicht hat. Nur vom Gipfel bis zu ihrem Ende, dahinter bricht schon der nächste Gipfel
