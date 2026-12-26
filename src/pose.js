@@ -59,8 +59,9 @@ export class Koerper {
     const U = e.auge.clone().sub(soll); const weit = U.length(); U.normalize(); const kipp = new Q4().setFromUnitVectors(v(0, 1, 0), U);
     const lehne = (grad, vor) => { const a = grad * RAD, d = v(-Math.cos(a), 0, -Math.sin(a)), n = vor * RAD, z = d.clone().multiplyScalar(Math.cos(n)).setY(-Math.sin(n)), y = d.clone().multiplyScalar(Math.sin(n)).setY(Math.cos(n)); return kipp.clone().multiply(lage(z, y)); };
     const rund = lerp(6, 26, c) + 14 * smooth(0.72, 0.5, weit), oben = e.welt.clone().lerp(e.oben, 0.4).normalize();      // je näher der Kopf am Becken, desto runder der Rücken
+    // Mit dem Rücken zur Welle dreht die vordere Schulter weiter auf, sonst steht sie beim Blick in die Wand im Bild
     this.achse = U.clone().add(e.welt).normalize();
-    const h = { becken: lehne(24 - 6 * rw + 8 * l, -rund * 0.7), brust: lehne(50 - 14 * rw + 24 * l - 10 * g, rund), kopf: lage(v(0, -0.25, -1), oben), bein: [], arm: [] };
+    const h = { becken: lehne(24 + 10 * rw + 8 * l, -rund * 0.7), brust: lehne((rw ? 86 - 6 * l : 50 + 24 * l) - 10 * g, rund), kopf: lage(v(0, -0.25, -1), oben), bein: [], arm: [] };
     for (const i of [0, 1]) {                                                     // 0 = links = hinten, 1 = rechts = vorn
       const z = B.fuss[i], gr = i ? 34 : 6, a = gr * RAD, vorn = v(-Math.cos(a), 0, -Math.sin(a)), kn = (i ? 32 : 26 + 26 * c) * RAD, steig = (B.hoch(0, z - 0.06) - B.hoch(0, z + 0.06)) / 0.12, up = v(0, 1, steig).normalize(); vorn.addScaledVector(up, -vorn.dot(up));
       h.bein.push({ p: v(0.055, B.hoch(0, z) - 0.002, z).addScaledVector(up, this.knoechel), q: lage(vorn, up), knie: v(-Math.cos(kn), 0.25, -Math.sin(kn)) });
@@ -71,7 +72,7 @@ export class Koerper {
     h.arm[0] = { w: 1, p: v(), o: v(lerp(-0.20 - 0.12 * l, -0.44, tb), lerp(-0.16 + 0.10 * Math.abs(l) + 0.20 * auf - 0.04 * c + r, -0.12, tb), lerp(0.45, 0.22, tb)), f: v(-0.75, -0.05 + 0.3 * auf, 0.60), m: v(0.05, -1, 0.15), ell: v(0.45, -1, 0.15), faust: 0.04 };
     // Mit dem Rücken zur Welle in der Tube („Pig Dog“): Das hintere Knie fällt nach innen, die hintere Hand hält die Kante vor den Zehen, die vordere streift durch die Wand hinter der Schulter
     if (rw && tb > 0.001) {
-      const z = B.fuss[1] + 0.13, x = B.breit(z), greif = { w: 0, p: v(-x - 0.035, B.hoch(x * 0.96, z) + 0.035, z), o: v(), f: v(0.55, -1, -0.25), m: v(1, 0.15, -0.1), ell: v(-0.8, -0.3, 0.7), faust: 0.55 };
+      const z = B.fuss[1] + 0.22, x = B.breit(z), fern = e.auge.clone().add(v(-0.14, -0.24, 0.05)).distanceTo(v(-x, B.hoch(x, z), z)), greif = { w: 0, p: v(-x - 0.035, B.hoch(x * 0.96, z) + 0.035, z), o: v(), f: v(0.55, -1, -0.25), m: v(1, 0.15, -0.1), ell: v(-0.8, -0.3, 0.7), faust: lerp(0.06, 0.6, smooth(0.72, 0.58, fern)) };      // zu hoch in den Knien reicht der Arm nicht bis zur Kante, dann bleibt die Hand offen
       h.arm[0] = Koerper.mische(h.arm[0], greif, smooth(0, 1, tb)); h.arm[1] = Koerper.mische(h.arm[1], { w: 1, p: v(), o: v(0.36, -0.06 + at, -0.40), f: v(0.45, 0.05, -1), m: v(0.75, -0.65, 0.2), ell: v(0.35, -1, 0.5), faust: -0.05 }, tb);
       const k = (52 + 26 * tb) * RAD; h.bein[0].knie.lerp(v(-Math.cos(k), -0.15, -Math.sin(k)), tb);
     }
