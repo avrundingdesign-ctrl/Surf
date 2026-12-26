@@ -65,6 +65,7 @@ export class Spray {
   // die Bezugswelle hat gewechselt: alles, was in der Luft ist, bleibt über Grund, wo es war
   schieben(dx) { for (let i = 0; i < this.max; i++) this.p[i * 3] += dx; }
 
+  klappen() { for (let i = 2; i < this.p.length; i += 3) { this.p[i] *= -1; this.v[i] *= -1; } }      // z ist jetzt sein Gegenteil, siehe rig.js
   leeren() { for (let i = 0; i < this.max; i++) this.a[i * 4 + 3] = 0; }
 
   rate(key, perSec, dt, fn) { let c = (this.carry[key] || 0) + perSec * dt; while (c >= 1) { c--; fn(); } this.carry[key] = c; }
@@ -158,6 +159,7 @@ export class Trail {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
   }
   reset() { this.pts.length = 0; }
+  klappen() { for (const p of this.pts) { p.z *= -1; p.r[2] *= -1; } }
   update(dt, s, oz) {
     const w = this.wave; this.acc += dt;
     if (this.acc > 0.045 && s.status === 'ride') {

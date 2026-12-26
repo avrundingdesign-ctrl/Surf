@@ -45,6 +45,8 @@ SPOTS = {
     'nazare': dict(daten='daten/nazare', datei='nazare', quelle='Meeresboden: Instituto Hidrográfico, APA und IGP über EMODnet (Laser und Fächerlot 2011) und EMODnet Digital Bathymetry 2024, CC BY 4.0',
                    e0=492679, n0=4383859, meridian=-9, ecke=(-900.0, 250.0), vor=11000, nach=1600, seite=5500, tief=250.0, fenster=(2600, 3000),
                    faelle=((5.0, 6.5, 9.0), (14, 18), (285, 300, 315), (0.0,)), mitte=(6.5, 300, 0.0), fein=10.0),
+    # Kein gemessener Boden, darum keine Rechnung: Weg, Höhe und Tempo der Welle stehen in nias.py. Nur die Riffkante ist gemessen
+    'nias': dict(daten='daten/nias', datei='nias', quelle='Riffkante: Copernicus GLO-30 (Radar 2011 bis 2015). Eine Messung des Bodens gibt es nicht: Riff und Welle sind geschätzt', e0=357000, n0=61000, meridian=99),
 }
 NAME = os.environ.get('SPOT', 'saint-leu'); SPOT = SPOTS[NAME]; DATEN = os.path.join(WURZEL, SPOT['daten'])
 

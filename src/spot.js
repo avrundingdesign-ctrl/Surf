@@ -5,6 +5,8 @@
 // Die Form von Lippe und Tube rechnete colab/riffwellen.py am echten Querschnitt des Riffs, siehe aber PASSUNG.
 // Geschätzt: der Boden in den Lücken der Messung (Anteil steht je Sektion in "geschaetzt") und wie aus Höhe
 // und Iribarren-Zahl die Form der Lippe wird (sektionstyp). Das Tempo des Bruchs am Kamm ist das gerechnete.
+// Nias ist anders: Einen Tiefenplan der Bucht haben wir nicht. Gemessen ist nur, wo die Kante der Riffplatte liegt, Form, Höhe und Tempo der
+// Welle sind geschätzt (public/nias.json, gebaut mit colab/nias.py). Es ist eine Rechte, gerechnet wie überall als Linke, seite: -1.
 // Das Wellentempo wächst mit der Größe (wellentempo), liegt aber über dem echten: das Spiel ist auf 8 m/s bei
 // 3 m Wandhöhe abgestimmt, gerechnet sind es über dem Riff je nach Swell etwa 4 bis 7 m/s.
 import { Wave } from './wave.js';
@@ -43,6 +45,12 @@ export const SPOTS = {
     name: 'Pipeline, Oʻahu', datei: 'pipeline', passung: PASSUNG, vorgabe: { hoehe: 1.4, periode: 17, richtung: 300, stand: 0 }, weg: 'von der Riffspitze bis in den Kanal', sonne: [22.4, 232.4],
     wort: { hoehe: { 1: 'klein', 1.4: 'mittel', 1.8: 'groß' }, richtung: { 285: 'West', 300: 'Westnordwest', 310: 'Nordwest' }, stand: { '-0.3': 'Ebbe', 0: 'mittel', 0.3: 'Flut' } },
     fuss: 'Die Rechte, Backdoor, fehlt. Höhlen im Riff sieht der Laser nicht. Bäume, Haushöhen und Farben sind geschätzt.',
+  },
+  // Die erste Rechte: In nias.json steht seite: -1, Weg und Laufrichtung liegen wie auf der Karte, gerechnet wird sie als Linke. Alles an der Welle ist geschätzt (colab/nias.py). Sonne: Mitte Juni gegen 16.55 Uhr
+  nias: {
+    name: 'Lagundri Bay, Nias', datei: 'nias', bilder: 'nias', passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 210, stand: -0.2 }, weg: 'vom Riffeck bis in den Kanal der Bucht', sonne: [22.4, 295.2],
+    wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, stand: { '-0.2': 'Ebbe', 0.3: 'Flut' } },
+    fuss: 'Gemessen: Lage, Berge und die Kante der Riffplatte. Geschätzt: der Boden unter Wasser und damit die ganze Welle, dazu Palmen, Fassaden und Farben. Einen Tiefenplan der Bucht haben wir nicht, die Welle ist auf gutes Fahren ausgelegt.',
   },
   // gross: eigene Küste, Jetski statt Paddeln, Tow-Brett (nazare.js, schlepp.js). Sonne: 15. Februar, gegen 16.30 Uhr
   nazare: {
@@ -209,7 +217,7 @@ export function spotMenue({ ort, daten, swell, land }, vor) {
   }
   const hoch = `<span class="hoch">${spotHoehe(swell)}</span>`, was = swell.gipfel ? t('Jede Welle ist anders, meist {0} m {1}. Die größeren sind bis {2} m hoch.', 5 * Math.round(0.135 * swell.laenge), t(ort.weg), hoch) : t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), hoch);
   box.innerHTML = `<p><b>${t(ort.name)}.</b> ${was}</p>`
-    + WAHL.map(([k, name, wort]) => `<div><span>${t(name)}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ? t(ort.wort[k][v]) : wort(v)}</a>`).join('')}</div>`).join('')
+    + WAHL.filter(([k]) => daten.swells.some((s) => s[k] !== swell[k])).map(([k, name, wort]) => `<div><span>${t(name)}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ? t(ort.wort[k][v]) : wort(v)}</a>`).join('')}</div>`).join('')
     + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
   vor.before(box);
 }

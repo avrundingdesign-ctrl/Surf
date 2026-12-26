@@ -51,7 +51,7 @@ export const WAVE_GLSL = /* glsl */`
 #define SECZ ${SEC_Z}.
 #endif
 uniform highp sampler2D tA; uniform highp sampler2D tB; uniform highp sampler2D tS; uniform highp vec4 uTab;
-uniform highp float uOz, uProg, uXt, uVor, uEnde, uAnfang; uniform float uT, uWeiss, uSee, uNah; uniform vec3 uBoard;      // uVor: um so viel liegt diese Welle neben der Bezugswelle
+uniform highp float uOz, uProg, uXt, uVor, uEnde, uAnfang; uniform float uSeite, uT, uWeiss, uSee, uNah; uniform vec3 uBoard;      // uVor: um so viel liegt diese Welle neben der Bezugswelle
 #ifndef MASSDA
 #define MASSDA
 uniform highp vec4 uMass;      // Maßstab der Welle: Längen, Zeiten, Breite des Kanals, Dichte des Dunstes
@@ -101,14 +101,14 @@ void punkt(int i, float z, out vec4 a, out vec4 b, out float s){
 // Aus dem Punkt der Tabelle wird die Wasseroberfläche: Seegang und Brodeln dazu
 vec3 heben(vec4 a, vec4 b, float z, float s){
   vec3 p = vec3(a.xy, z); vec2 n = normalize(b.xy + 1e-5); float w = ruecken(a.x, b.y), d = 0.;
-  if (w < 1.) d = chop(vec2(a.z + uVor + uXt, z + uOz)) * (1. - w);
-  if (w > 0.) d += chop(vec2(a.x + uVor + uXt, z + uOz)) * w;
+  if (w < 1.) d = chop(vec2(a.z + uVor + uXt, uSeite * (z + uOz))) * (1. - w);      // uSeite: Muster stehen über Grund, auch auf der Rechten. Die Windsee klappt schon in wind.js
+  if (w > 0.) d += chop(vec2(a.x + uVor + uXt, uSeite * (z + uOz))) * w;
   d *= form(a.x + uVor, z);
   float ws = uWb.x > 0. ? windform(a, b, z, s) : 0.;
   if (ws > 0.) d += ws * ((w < 1. ? windhoehe(vec2(a.z + uVor + uXt, z + uOz)) * (1. - w) : 0.) + (w > 0. ? windhoehe(vec2(a.x + uVor + uXt, z + uOz)) * w : 0.));
   float sn = s / uMass.y, xn = a.x / uMass.x, tief = WEISS(z) * b.w * smoothstep(-.5, 2., sn) * (1. - smoothstep(26., 44., sn)) * smoothstep(-5., -1., xn); p.y *= 1. - mix(.74, .97, smoothstep(.5, 2.5, xn)) * tief;      // liegt das 3D-Weißwasser darüber, macht die alte Walze Platz, vorn ganz: dort ist die Simulation flacher
   if (b.w > .02){
-    vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9 * uMass.y, (z + uOz) * .75) / uMass.x; float r = distance(vec2(a.x + uVor, z), uBoard.xz);
+    vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9 * uMass.y, uSeite * (z + uOz) * .75) / uMass.x; float r = distance(vec2(a.x + uVor, z), uBoard.xz);
     d += b.w * uMass.x * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42 + (uMass.x > 1. ? (noise3(q * 7.1 + 2.) - .5) * .20 : 0.)) * (1. - .8 * tief) * (1. - uSee * max(1. - smoothstep(1., 3.5, r), smoothstep(8., 18., -a.x)));      // direkt am Brett ruhig: die Physik kennt das Brodeln nicht, es schwappte sonst darüber. Hinter der Welle beruhigt es sich
   }
   p.xy += n * d; p.x += uVor; return p;
@@ -153,7 +153,7 @@ export function createWater(profile, shared, step = 2, gipfel = false) {
       void main(){
         int k = int(position.x + .5); float u = uSp[k], z = uBoard.z + position.z * uNah, e = .16; vec4 a, b, t1, t2; float s, s2;
         vec3 p = fein(u, z, a, b, s), u0 = fein(uSp[min(k + 1, ${NAH - 1})], z, t1, t2, s2), u1 = fein(uSp[max(k - 1, 0)], z, t1, t2, s2), z0 = fein(u, z - e, t1, t2, s2), z1 = fein(u, z + e, t1, t2, s2);      // die Spalten laufen zum Strand, u läuft zum Meer: u1 ist die Spalte davor
-        vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0)); vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uXt, z + uOz, a.x + uXt); vW = ruecken(a.x, b.y); vH = a.y; vF = form(a.x, z); vWs = windform(a, b, z, s); vK = 0.; vU = u;
+        vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0)); vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uXt, uSeite * (z + uOz), a.x + uXt); vW = ruecken(a.x, b.y); vH = a.y; vF = form(a.x, z); vWs = windform(a, b, z, s); vK = 0.; vU = u;
         ${am}gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }
       #else
@@ -165,7 +165,7 @@ export function createWater(profile, shared, step = 2, gipfel = false) {
         vec3 u0 = surf(max(i-1,0), z, t1, t2, s2), u1 = surf(min(i+1,n-1), z, t1, t2, s2);
         vec3 z0 = surf(i, z-e, t1, t2, s2), z1 = surf(i, z+e, t1, t2, s2);
         vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0));
-        vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uVor + uXt, z + uOz, a.x + uVor + uXt); vW = ruecken(a.x, b.y); vH = a.y; vF = form(a.x + uVor, z); vWs = windform(a, b, z, s); vU = position.x;
+        vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uVor + uXt, uSeite * (z + uOz), a.x + uVor + uXt); vW = ruecken(a.x, b.y); vH = a.y; vF = form(a.x + uVor, z); vWs = windform(a, b, z, s); vU = position.x;
         vK = smoothstep(uCrest.x - 34., uCrest.x + 4., position.x) * (1. - smoothstep(uCrest.z, uCrest.z + 26., position.x));      // nur die Kante
         #ifdef GROSS
         if (i == n - 1) { p.x -= 40000.; vP.x -= 40000.; vM.xz -= 40000.; }                     // die letzte Spalte liegt hinter dem Horizont
@@ -199,8 +199,7 @@ export function createWater(profile, shared, step = 2, gipfel = false) {
         if (vU > uLoch.x && vU < uLoch.y && abs(vP.z - uBoard.z) < uLoch.z) discard;            // hier liegt das feine Netz. Gleiche Spalten u und Reihen z, ein Kreis in x und z ließe hinter der Welle Lücken
         #endif
         vec3 V = vP - cameraPosition; float dist = length(V); V /= dist;
-        vec3 N = normalize(vN), Tu = normalize(vTu), Tz = normalize(cross(Tu, N));
-        if (Tz.z < 0.) Tz = -Tz;
+        vec3 N = normalize(vN), Tu = normalize(vTu), Tz = normalize(cross(Tu, N)), klapp = vec3(1., 1., uSeite); if (Tz.z * uSeite < 0.) Tz = -Tz;      // Muster und Tz zählen z über Grund, auf der Rechten ist das andersherum als im Netz
         if (dot(N, V) > 0. && !gl_FrontFacing) N = -N;
         float s = vA.w / uMass.y, hoch = vH / uMass.x, face = smoothstep(.15, 1.1, hoch) * smoothstep(-40., -8., s);      // s und Höhe im Maß der Übungswelle
 
@@ -208,8 +207,8 @@ export function createWater(profile, shared, step = 2, gipfel = false) {
         // Am Kamm wechselt das Muster (siehe ruecken). Genau dort ist es ganz ausgeblendet, das Wasser zieht glatt über die Kante
         vec2 m = vW < .5 ? vM.xy : vM.zy; float da = smoothstep(.0, .5, abs(1. - 2. * vW));
         // Die Riffel laufen mit dem Wind (mw: x = Windrichtung). Je stärker er weht, desto rauer das Wasser, und Böen wandern als dunkle Flecken darüber
-        vec2 wd = uWa.zw, mw = vec2(dot(m, wd), dot(m, vec2(-wd.y, wd.x))), kurz = vec2(0.); float stark = uWb.z, quer = 1. - .55 * stark, see = max(uSee, .8 * stark), riff = uWb.y;
-        float boe = stark > 0. ? texture2D(tFoam, (m - uWeg) / 160.).b - .48 : 0.; riff *= clamp(1. + stark * boe * 4.5, .4, 1.9);
+        vec2 wd = uWa.zw * klapp.xz, mw = vec2(dot(m, wd), dot(m, vec2(-wd.y, wd.x))), kurz = vec2(0.); float stark = uWb.z, quer = 1. - .55 * stark, see = max(uSee, .8 * stark), riff = uWb.y;
+        float boe = stark > 0. ? texture2D(tFoam, (m - uWeg * klapp.xz) / 160.).b - .48 : 0.; riff *= clamp(1. + stark * boe * 4.5, .4, 1.9);
         vec2 g = (rip(mw / 7.1 - uT * vec2(.085,.030)) * .55 + rip(mw.yx / 2.63 + uT * vec2(.11,-.20)) * .42 * quer + rip(mw / 31. + .2 - uT * vec2(.03,-.012)) * .5) * riff;
         vec3 kabbel = vec3(0.), ws = vec3(0.); float wirbel = 0.;
         if (uSee > 0. && distance(vP, uBoard) < 3.5) for (int i = 0; i < 8; i++) { vec4 h = uHand[i]; if (h.w <= 0.) continue; vec2 d = vP.xz - h.xy; float r = length(d) + 1e-4, a = h.z, k = h.w * exp(-a * 1.3), R = .075 + .24 * (1. - exp(-a * 1.7)), q = (r - .70 * a - .05) / (.09 + .10 * a);
@@ -217,13 +216,13 @@ export function createWater(profile, shared, step = 2, gipfel = false) {
         if (see > 0.){                                                                          // ganz nah am Wasser braucht es feinere Riffel, und was das Netz nicht als Form zeigt, zeigt das Licht
           float nahe = see * (1. - face * (1. - .6 * stark));
           g = g * (1. + .5 * nahe) + (rip(mw / 1.43 - uT * vec2(.27,.13)) * .62 * exp(-dist * .035) + rip(mw.yx / .57 + uT * vec2(.31,-.42)) * .55 * quer * exp(-dist * .10) + rip(mw / .21 - uT * vec2(.55,.8)) * .50 * exp(-dist * .28)) * nahe * riff;
-          vec2 q = neigung(m) * (1. - vF) * uSee * (1. - face) * 1.6 / (1. + dist * .012); kabbel -= vec3(q.x, 0., q.y);
+          vec2 q = neigung(m) * (1. - vF) * uSee * (1. - face) * 1.6 / (1. + dist * .012); kabbel -= vec3(q.x, 0., q.y) * klapp;
         }
         g = wd * g.x + vec2(-wd.y, wd.x) * g.y; g.y = -g.y;                                       // zurück ins Wasser gedreht: Tu zeigt aufs Meer, Tz zur Seite
         g += rip(m * vec2(.10,.62) + .37) * .50 * face;
         // Windsee: was das Netz nicht als Form zeigt, zeigt das Licht
         if (uWa.x > 0.){
-          ws = windneigung(m, kurz); vec2 q = (ws.yz * (1. - vWs) / (1. + dist * .004) + kurz / (1. + dist * .02)) * mix(1., .5, face) * da; kabbel += Tu * q.x - Tz * q.y;
+          ws = windneigung(m * klapp.xz, kurz) * klapp; kurz *= klapp.xz; vec2 q = (ws.yz * (1. - vWs) / (1. + dist * .004) + kurz / (1. + dist * .02)) * mix(1., .5, face) * da; kabbel += Tu * q.x - Tz * q.y;
         }
         g *= da * mix(.17, .11, face) * (1. / (1. + dist * .006));
         vec3 n = normalize(N + Tu * g.x + Tz * g.y + kabbel);

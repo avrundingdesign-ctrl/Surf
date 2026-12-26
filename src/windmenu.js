@@ -26,7 +26,7 @@ function folgen(w) {
   if (w.grund) return t('Kabbelwellen bis {0} m, alle {1} m eine. ', komma(h), Math.round(w.L)) + t(c < -0.35 ? 'Ablandig hält er die Lippe auf und weht die Gischt aufs Meer.' : c > 0.35 ? 'Er drückt die Welle um: weichere Lippe, kurze Tube, holprige Wand.' : 'Er kommt von der Seite, die Wand wird holprig.');      // Nazaré, dort ist es nie glatt
   if (w.kmh < 6) return t('Spiegelglatt. Kein Wind, keine kleinen Wellen.'); if (!stark && h < 0.35) return t('Leichter Wind, das Wasser kräuselt sich nur.');
   const see = h > 0.2 ? t('Kabbelwellen bis {0} m, alle {1} m eine. ', komma(h), Math.round(w.L)) : t('Glattes Wasser mit feinen Riffeln. '), bricht = w.schwelle < 2.6 ? t('Sie brechen: kurz mit {0} drunter durch. ', HOCKE_NAME) : '';
-  return see + bricht + t(c < -0.35 ? 'Der Wind hält die Lippe auf, die Gischt weht aufs Meer. Beim Anpaddeln musst du kräftiger ziehen.' : c > 0.35 ? 'Er drückt die Welle um: weichere Lippe, kurze Tube, holprige Wand.' : w.grad > 0 ? 'Holprige Wand, beim Fahren Gegenwind.' : 'Holprige Wand, beim Fahren Rückenwind.');
+  return see + bricht + t(c < -0.35 ? 'Der Wind hält die Lippe auf, die Gischt weht aufs Meer. Beim Anpaddeln musst du kräftiger ziehen.' : c > 0.35 ? 'Er drückt die Welle um: weichere Lippe, kurze Tube, holprige Wand.' : w.grad * w.seite > 0 ? 'Holprige Wand, beim Fahren Gegenwind.' : 'Holprige Wand, beim Fahren Rückenwind.');
 }
 
 export class WindMenu {
@@ -39,12 +39,12 @@ export class WindMenu {
     el.innerHTML = `<div class="kopf"><b>${t('Wind')}</b><span class="wert"></span></div><div class="wahl">${VORGABEN.map(([n]) => `<button type="button">${t(n)}</button>`).join('')}</div>
       <div class="feld"><svg viewBox="-60 -60 120 120" role="slider" tabindex="0" aria-label="${t('Windrichtung')}" aria-valuemin="-180" aria-valuemax="180">
         <defs><clipPath id="rund"><circle r="56"/></clipPath></defs><g clip-path="url(#rund)"><rect x="-60" y="-60" width="120" height="120" fill="#0d5866"/><path d="M-60 33Q-20 26 10 33T60 31V60H-60Z" fill="#c9b184"/>
-        <path d="M-60 6Q-34 1 -8 6" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9"/><path d="M-8 6Q24 11 60 5" stroke="#7fe3d0" stroke-width="2.5" fill="none"/></g>
+        <g class="welle"><path d="M-60 6Q-34 1 -8 6" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9"/><path d="M-8 6Q24 11 60 5" stroke="#7fe3d0" stroke-width="2.5" fill="none"/></g></g>
         <circle r="56" fill="none" stroke="rgba(244,239,228,.5)" stroke-width="1.5"/><text y="-40" text-anchor="middle" font-size="10" fill="#f4efe4" opacity=".8">${t('Meer')}</text><text y="50" text-anchor="middle" font-size="10" fill="#06222b">${t('Strand')}</text>
         <g class="pfeil"><path d="M0 -44V26" stroke="#ff6a45" stroke-width="5" stroke-linecap="round"/><path d="M-11 20L0 40L11 20Z" fill="#ff6a45"/></g></svg>
       <div><input type="range" min="0" max="${MAX_KMH}" step="1" aria-label="${t('Windgeschwindigkeit in km/h')}"><p></p></div></div>
       <small>${t('Höhe und Abstand der Kabbelwellen: gerechnet aus Tempo und Anlaufstrecke (JONSWAP). Geschätzt: die Anlaufstrecke. Angepasst: wann sie brechen und wie der Wind die Lippe formt.')}</small>`;
-    const q = (s) => el.querySelector(s), svg = q('svg'), regler = q('input'); Object.assign(this, { svg, regler, pfeil: q('.pfeil'), wert: q('.wert'), text: q('p'), knopf: [...el.querySelectorAll('button')] });
+    const q = (s) => el.querySelector(s), svg = q('svg'), regler = q('input'); Object.assign(this, { svg, regler, pfeil: q('.pfeil'), welle: q('.welle'), wert: q('.wert'), text: q('p'), knopf: [...el.querySelectorAll('button')] });
     el.addEventListener('click', (e) => e.stopPropagation()); el.addEventListener('keydown', (e) => { if (e.code.startsWith('Arrow')) e.stopPropagation(); });      // sonst startet das Spiel oder das Brett wechselt
     this.knopf.forEach((b, i) => b.addEventListener('click', () => { this.setze({ kmh: VORGABEN[i][1], grad: VORGABEN[i][2] }); b.blur(); }));
     regler.addEventListener('input', () => this.setze({ kmh: +regler.value })); regler.addEventListener('pointerup', () => regler.blur());
@@ -56,7 +56,8 @@ export class WindMenu {
   setze(w) { this.wind.setze(w); try { localStorage.setItem('szurf.wind', JSON.stringify({ kmh: this.wind.kmh, grad: this.wind.grad })); } catch { /* siehe oben */ } this.zeige(); this.onChange(); }
   zeige() {
     const w = this.wind, aus = this.lauf === null ? '' : t(' aus {0}', t(HIMMEL[Math.round((((this.lauf + w.grad + 180) % 360 + 360) % 360) / 45) % 8]));
-    this.wert.textContent = w.kmh < 3 ? t('Flaute, {0} km/h', w.kmh) : t('{0}{1}, {2} km/h, Stärke {3}', t(w.name), aus, w.kmh, w.staerke); this.regler.value = w.kmh; this.pfeil.setAttribute('transform', `rotate(${w.grad})`);
+    this.wert.textContent = w.kmh < 3 ? t('Flaute, {0} km/h', w.kmh) : t('{0}{1}, {2} km/h, Stärke {3}', t(w.name), aus, w.kmh, w.staerke); this.regler.value = w.kmh; this.pfeil.setAttribute('transform', `rotate(${w.grad})`); this.welle.setAttribute('transform', `scale(${w.seite} 1)`);      // auf der Rechten bricht sie andersherum
+   
     this.svg.setAttribute('aria-valuenow', w.grad); this.svg.setAttribute('aria-valuetext', t(w.name)); this.text.textContent = folgen(w); this.knopf.forEach((b, i) => b.setAttribute('aria-pressed', VORGABEN[i][1] === w.kmh && VORGABEN[i][2] === w.grad));
   }
 }

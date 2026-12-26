@@ -29,7 +29,7 @@ export class Lineup {
     const w = this.wave, sw = w.swell; this.periode = sw?.periode ?? PLAN.periode * w.Z; this.laenge = -w.bankEnde; this.raffung = clamp((this.laenge / 60) ** 2, 2, PLAN.raffung) * (sw?.dehn ?? 1) * w.L;
     // Die große Welle bricht weiter draußen und kommt schneller, ohne mehr Raffung käme man kaum zurück. Und was wir an einer Welle strecken (verlege in spot.js), muss man nicht länger zurückpaddeln
     this.zufall = rng(seed * 31 + 7);
-    this.krumm = w.gipfel ? 0 : (sw ? biegung(sw.ort) : PLAN.biegung * Math.PI / 180) / this.laenge;                                     // rad je Meter Riff
+    this.krumm = w.gipfel ? 0 : (sw ? biegung(sw.ort) * (sw.seite ?? 1) : PLAN.biegung * Math.PI / 180) / this.laenge;                                     // rad je Meter Riff
     this.nr = this.set = 0; this.wellen = []; this.naechste = w.time + warte; this.bezug = null; this.planen(); this.nimm(this.wellen[0]);
     // Zwei Wellen sind schon durch. Man sieht nur noch ihren Schaum vor sich ausrollen, für den Paddler gibt es sie nicht
     const z = rng(seed * 13 + 3); this.davor = [1, 2].map((i) => ({ t0: this.bezug.t0 - i * this.periode * (0.94 + 0.12 * z()), off: 0, nr: 0, von: 0, zu: false, ...(w.gipfel ? { bahn: w.neueBahn({ n: 900 + i, set: 0 }) } : {}) }));

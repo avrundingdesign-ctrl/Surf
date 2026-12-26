@@ -7,6 +7,7 @@ import { clamp, lerp, smooth, WAVE } from './profile.js';
 const R = Math.random;
 export class Sound {
   laut = 0.7;
+  seite = 1;      // -1 auf der Rechten: gerechnet wird eine Linke, links und rechts tauschen erst hier
   // ctx: zum Messen ein OfflineAudioContext
   start(ctx) {
     if (this.ctx) return this.ctx.resume();
@@ -31,7 +32,7 @@ export class Sound {
 
   // Einzelner Laut. rausch: [Farbe, Filter, von Hz, bis Hz, Güte, Lautstärke, Anstieg s, Abklingen auf ein Zehntel s], ton: [von Hz, bis Hz, Lautstärke, Abklingen s]
   laute(pan, spaeter, { rausch, ton }) {
-    const c = this.ctx, t = c.currentTime + spaeter, p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); p.connect(this.ein); const huelle = (v, an, ab) => { const x = c.createGain(), h = x.gain; h.setValueAtTime(0, t); h.linearRampToValueAtTime(v, t + an); h.setTargetAtTime(0, t + an, ab / 2.3); x.connect(p); return x; };
+    const c = this.ctx, t = c.currentTime + spaeter, p = c.createStereoPanner(); p.pan.value = clamp(pan * this.seite, -1, 1); p.connect(this.ein); const huelle = (v, an, ab) => { const x = c.createGain(), h = x.gain; h.setValueAtTime(0, t); h.linearRampToValueAtTime(v, t + an); h.setTargetAtTime(0, t + an, ab / 2.3); x.connect(p); return x; };
     if (rausch) { const [f, type, a, b, q, v, an, ab] = rausch, s = c.createBufferSource(), k = c.createBiquadFilter(); s.buffer = this[f]; k.type = type; k.Q.value = q; k.frequency.setValueAtTime(a, t); k.frequency.exponentialRampToValueAtTime(b, t + an + ab); s.connect(k).connect(huelle(v, an, ab)); s.start(t, R() * 2, an + ab * 3); }
     if (ton) { const [a, b, v, ab] = ton, o = c.createOscillator(); o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + ab * 0.8); o.connect(huelle(v, 0.006, ab)); o.start(t); o.stop(t + ab * 3); }
   }
@@ -52,10 +53,10 @@ export class Sound {
       const rate = c.sampleRate, n = rate, b = c.createBuffer(1, n, rate), d = b.getChannelData(0); let r = 0; for (let i = 0; i < n; i++) { const p = 2 * Math.PI * i / n; r = 0.9 * r + 0.1 * (R() * 2 - 1); let x = 0; for (const [h, a] of [[28, 0.25], [56, 0.3], [84, 1], [168, 0.6], [252, 0.42], [336, 0.2], [420, 0.16], [588, 0.08]]) x += a * Math.sin(p * h + h * h * 0.37 + 0.3 * Math.sin(p * 7)); d[i] = Math.tanh(x * 0.9) * 0.4 + r * (0.5 + 0.5 * Math.sin(p * 84)); }
       const s = c.createBufferSource(), f = c.createBiquadFilter(), v = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.loop = true; f.type = 'lowpass'; f.frequency.value = 700; v.gain.value = 0; s.connect(f).connect(v).connect(p).connect(this.ein); s.start(); this.mot = { s, f, v, p };
     }
-    const m = this.mot; m.s.playbackRate.setTargetAtTime(0.75 + 0.75 * gas, t, 0.15); m.f.frequency.setTargetAtTime(350 + 1500 * nah * (0.4 + 0.6 * gas), t, 0.1); m.v.gain.setTargetAtTime(0.16 * nah * (0.5 + 0.5 * gas), t, 0.12); m.p.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.1);
+    const m = this.mot; m.s.playbackRate.setTargetAtTime(0.75 + 0.75 * gas, t, 0.15); m.f.frequency.setTargetAtTime(350 + 1500 * nah * (0.4 + 0.6 * gas), t, 0.1); m.v.gain.setTargetAtTime(0.16 * nah * (0.5 + 0.5 * gas), t, 0.12); m.p.pan.setTargetAtTime(clamp(pan * this.seite, -1, 1), t, 0.1);
   }
 
-  set(name, v, f, pan = 0) { const l = this.schichten[name], t = this.ctx.currentTime; l.v.gain.setTargetAtTime(v, t, 0.08); l.f.frequency.setTargetAtTime(f, t, 0.08); l.p.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.1); }
+  set(name, v, f, pan = 0) { const l = this.schichten[name], t = this.ctx.currentTime; l.v.gain.setTargetAtTime(v, t, 0.08); l.f.frequency.setTargetAtTime(f, t, 0.08); l.p.pan.setTargetAtTime(clamp(pan * this.seite, -1, 1), t, 0.1); }
   // s: Surfer oder Paddler, yaw: Blickrichtung, an: hört man etwas, tempo: Zeitlupe klingt tiefer
   update(s, yaw, an, tempo = 1) {
     if (!this.ctx) return; const t = this.ctx.currentTime, dt = clamp(t - this.tAlt, 0, 0.1) * tempo; this.tAlt = t;

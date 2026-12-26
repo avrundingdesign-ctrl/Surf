@@ -10,7 +10,7 @@ export const BREIT = ZAHL.length + JA.length + VEKTOR.length * 3 + WELLE.length 
 export const HART = new Set([ZAHL.indexOf('dir'), ...JA.map((_, i) => VON_JA + i), VON_T, ...TASTE.map((_, i) => VON_T + 1 + i)]);
 // Gehört zur Form der Welle und nicht zur einzelnen Fahrt: bleibt, wie es gerade ist
 const FORM = new Set(['P', 'typen', 'wind', 'muster', ...WELLE]);
-const lage = (wave) => Object.fromEntries(Object.entries(wave).filter(([k]) => !FORM.has(k)));
+const lage = (wave) => ({ ...Object.fromEntries(Object.entries(wave).filter(([k]) => !FORM.has(k))), seite: wave.seite });      // Linke oder Rechte steckt im Wind, also von Hand dazu
 
 export const TAKT = 1 / 60, LAENGSTENS = 180;                                // s
 export class Aufnahme {
@@ -44,5 +44,5 @@ export class Abspieler {
   // tempo: 1 = wie gefahren. Gibt zurück, was das Bild braucht
   step(dt, tempo = 1) { this.t = Math.min(Math.max(0, this.t + dt * tempo), this.auf.dauer); return this.auf.stelle(this.t, this.geist); }
   get amEnde() { return this.t >= this.auf.dauer; }
-  stop() { if (!this.echt) return; const { weg, ...welle } = this.echt, W = this.wave; Object.assign(W, welle); W.wind.weg = weg; W.wind.step(0, W.time); this.echt = this.auf = null; }
+  stop() { if (!this.echt) return; const { weg, ...welle } = this.echt, W = this.wave; Object.assign(W, welle); W.wind.weg.splice(0, 2, ...weg); W.wind.step(0, W.time); this.echt = this.auf = null; }
 }

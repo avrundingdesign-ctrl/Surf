@@ -7,8 +7,12 @@ import { alsText } from './laden.js';
 // Gruppe, in der immer nur das gewählte Brett steckt. Modelle werden beim ersten Gebrauch gebaut.
 // datei: Inhalt von trin-logo.svg, ohne sie bleiben die Bretter unbedruckt
 export function createBoard(datei) {
-  const grp = new THREE.Group(), made = new Map(), logo = datei && leseLogo(alsText(datei));
-  grp.set = (b) => { if (!made.has(b)) made.set(b, build(b, logo)); grp.clear(); grp.add(...made.get(b)); };
+  const grp = new THREE.Group(), made = new Map(), logo = datei && leseLogo(alsText(datei)); let seite = 1, vorn = 1;
+  const stelle = () => grp.traverse((o) => { if (o.name === 'schlaufen') o.scale.x = vorn; const t = o.material?.map; if (t) { t.repeat.x = seite; t.offset.x = seite < 0 ? 0.5 : 0; } });
+  grp.set = (b) => { if (!made.has(b)) made.set(b, build(b, logo)); grp.clear(); grp.add(...made.get(b)); stelle(); };
+  // Auf der Rechten steht das Bild spiegelverkehrt (spiegel.js): Der Aufdruck wird darum andersherum aufgelegt, oben und unten getrennt. Umriss und Finnen sind links und rechts gleich.
+  // v: -1, wenn die Füße andersherum stehen als in pose.js gerechnet. Dann drehen sich die Schlaufen mit
+  grp.seite = (s, v) => { seite = s; vorn = v; stelle(); };
   return grp;
 }
 
@@ -51,7 +55,7 @@ function schlaufen(b, f) {
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const A = base + i * m + j, B = base + i * m + (j + 1) % m; idx.push(A, A + m, B, B, A + m, B + m); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#1d2226', roughness: 0.85, side: THREE.DoubleSide })); o.frustumCulled = false; return o;
+  const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#1d2226', roughness: 0.85, side: THREE.DoubleSide })); o.frustumCulled = false; o.name = 'schlaufen'; return o;
 }
 
 // Finnen: man sieht sie in der Luft und von außen

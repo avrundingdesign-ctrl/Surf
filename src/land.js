@@ -5,6 +5,7 @@
 // Darum dreht sich hier die Landschaft mit der gerechneten Laufrichtung der Welle.
 import * as THREE from 'three';
 import { SKY_GLSL } from './sky.js';
+import { landLage, stelleKarte } from './spiegel.js';
 import { clamp, lerp, smooth } from './profile.js';
 import { createKueste } from './kueste.js';
 
@@ -95,7 +96,7 @@ export function createLand(land, shared, ortSpot = {}, alles = false) {
   }
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(fuss, 3)); bg.setAttribute('eck', new THREE.BufferAttribute(eck, 4)); bg.setIndex(ix);
   const mT = new THREE.Mesh(bg, new THREE.ShaderMaterial({ uniforms: shared, side: THREE.DoubleSide, alphaToCoverage: true,
-    vertexShader: `attribute vec4 eck; varying vec3 vW; varying vec2 vU; varying vec2 vS; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vec2 r = normalize((w.xyz - cameraPosition).xz); w.xz += vec2(-r.y, r.x) * eck.x; w.y += eck.y; vU = vec2(sign(eck.x), step(.01, eck.y)); vS = eck.zw; vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
+    vertexShader: `attribute vec4 eck; varying vec3 vW; varying vec2 vU; varying vec2 vS; uniform float uSeite; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vec2 r = normalize((w.xyz - cameraPosition).xz); w.xz += vec2(-r.y, r.x) * eck.x * uSeite; w.y += eck.y; vU = vec2(sign(eck.x), step(.01, eck.y)); vS = eck.zw; vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     fragmentShader: `varying vec3 vW; varying vec2 vU, vS; ${SKY_GLSL} void main(){ vec3 D = vW - cameraPosition; float dist = length(D), alpha;
       vec2 p = vU * vec2(.055,.10); float n1 = texture2D(tFoam, p + vS.x * 7.).b, n2 = texture2D(tFoam, p * 3.3 + vS.x * 3.).a, n3 = texture2D(tFoam, p * 9. + vS.x).a, licht;
       if (vS.y > .5) { vec2 r2 = vU - vec2(.12, .80); float w = atan(r2.y * 1.7, r2.x), r = length(r2 * vec2(1., 2.1)), wedel = .30 + .62 * pow(abs(cos(w * 4.5 + vS.x * 6. + r * 1.5)), 2.2); alpha = max(smoothstep(wedel, wedel - .25, r + (n3 - .5) * .3), smoothstep(.07, .02, abs(vU.x - .12 * vU.y * vU.y)) * step(vU.y, .82)); licht = .40 + .55 * vU.y + (n3 - .5) * .5; }
@@ -112,7 +113,7 @@ export function createLand(land, shared, ortSpot = {}, alles = false) {
 // Stellt die Landschaft so hin, dass der Fahrer an seiner Stelle auf der Karte steht und die Welle in ihre echte Richtung läuft
 // vor: so weit steht er neben der Bruchlinie des Riffs, im Bezugssystem der Welle
 export function stelleLand(gruppe, land, wave, z, oz, vor = 0) {
-  const w = (wave.lauf(z) - 90) * RAD, [e, n] = wave.ort(z), x = e - land.kopf.mitte[0], s = -(n - land.kopf.mitte[1]), c = Math.cos(w), q = Math.sin(w);
-  gruppe.rotation.y = w; gruppe.position.set(vor - (x * c + s * q), -wave.swell.stand, z - oz - (-x * q + s * c));
+  const l = landLage(wave, z), x = l.e - land.kopf.mitte[0], s = -(l.n - land.kopf.mitte[1]);
+  stelleKarte(gruppe, l, vor - (x * l.c + s * l.q), -wave.swell.stand, z - oz - l.seite * (-x * l.q + s * l.c));
   if (gruppe.userData.ufer) { gruppe.updateMatrixWorld(); gruppe.userData.ufer.copy(gruppe.matrixWorld).invert(); }
 }
