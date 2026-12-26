@@ -14,7 +14,7 @@ export class Ablauf {
     const { z, e } = this.lineup.platz(this.surfer.T); this.paddler.setzen(z, e, Math.PI); this.paddler.versatz = 0;
   }
   // Gleich stehend auf der Welle, wie früher
-  stehend({ seed = 1 } = {}) { this.start({ seed, warte: 0 }); this.surfer.reset(); this.modus = 'ride'; this.wellen = 1; }
+  stehend({ seed = 1 } = {}) { this.start({ seed, warte: 0 }); this.surfer.reset(); this.modus = 'ride'; this.wellen = 1; this.herum = false; }
   get eStart() { return this.lineup.eStart(this.surfer.T); }
   // Wo man gerade am besten wartet: { z, e }
   get platz() { const p = this.paddler; return this.lineup.platz(this.surfer.T, p.x, p.z); }
@@ -25,16 +25,24 @@ export class Ablauf {
   get seite() { return this.wave.seite ?? 1; }
   wende() { if (!this.wave.wende) return false; this.muster = [this.muster[0], -this.muster[1]]; this.wave.muster = this.muster; this.wave.wende(); this.paddler.wende(); this.surfer.wende(); return (this.geklappt = true); }
 
+  // Beim Aufstehen wählt man die Seite. Wer A oder D hält, entscheidet damit, sonst zählt, wohin das Brett zeigt. Zeigt es gerade hinunter, bleibt die Seite der letzten Welle.
+  // a heißt hier immer: dahin, wo gefahren wird. Zeigt das Brett noch nicht dorthin, dreht er es beim Aufstehen herum
+  waehleSeite({ a, d }) {
+    const p = this.paddler; if (!this.wave.wende) return false; const taste = !a !== !d && p.halt[a ? 0 : 1] > 0.25;
+    if (taste ? d : p.h[2] > 0.2) this.wende(); return taste;
+  }
+
   // paddeln: Eingabe im Wasser, fahren: Eingabe im Stehen (beides Funktionen, gefragt wird nur die passende)
   step(dt, paddeln, fahren) {
     const w = this.wave, s = this.surfer, p = this.paddler; w.step(dt); w.muster = this.muster;
     if (this.modus === 'paddeln') {
-      p.muster = [p.x + this.muster[0], p.z + this.muster[1]]; p.step(dt, paddeln()); this.muster = [p.muster[0] - p.x, p.muster[1] - p.z];
+      p.muster = [p.x + this.muster[0], p.z + this.muster[1]]; const c = paddeln(); p.step(dt, c); this.muster = [p.muster[0] - p.x, p.muster[1] - p.z];
       if (p.versatz) { this.sprung += p.versatz; p.versatz = 0; }
-      if (p.fertig) { s.startFrom(p); this.modus = 'ride'; this.popT = 0.45 * Math.sqrt(p.traege); this.wellen++; }
+      if (p.fertig) { this.herum = this.waehleSeite(c); s.startFrom(p); this.modus = 'ride'; this.popT = 0.45 * Math.sqrt(p.traege); this.wellen++; }
       return;
     }
     this.muster[0] += WAVE.c * dt; this.popT = Math.max(0, this.popT - dt);
+    if (this.popT && this.herum) s.herum(dt);
     s.step(dt, this.popT ? { steer: 0, back: false, crouch: true } : fahren());
     if (s.status !== 'ride') this.insWasser(s.reason, !s.sanft);
     else if (s.z < w.ende - 17 && !s.air && !s.tief) this.insWasser(w.rinne ? 'In der Rinne angekommen' : 'Im Kanal angekommen', false);

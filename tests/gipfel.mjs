@@ -1,5 +1,5 @@
 // Beachbreak mit Gipfeln: Jede Welle ist anders, bricht nach beiden Seiten und bleibt fahrbar.
-//   node tests/gipfel.mjs [plan|form|sand|fahrt|weg|wende]     ohne Angabe alles
+//   node tests/gipfel.mjs [plan|form|sand|fahrt|weg|wende|wahl|taste]     ohne Angabe alles
 import { readFileSync } from 'node:fs';
 import { WAVE, leseFormen } from '../src/profile.js';
 import { SPOTS, baueSpot, closeoutFuer, verlege, waehlen } from '../src/spot.js';
@@ -97,5 +97,27 @@ if (an('wende')) {
   const a = runde(null), b = runde([600, 2400, 5000]), weit = max(a.spur.map((x, i) => Math.abs(x - b.spur[i])));
   check('Beim Wechsel der Seite bewegt sich im Raum nichts', b.ruck < 1e-9, `höchstens ${b.ruck.toExponential(1)} m`);
   check('Auch 50 s später liegt der Surfer noch an derselben Stelle', weit < 1e-6, `höchstens ${weit.toExponential(1)} m, drei Wechsel`);
+}
+if (an('wahl') || an('taste')) {
+  // Beim Aufstehen die Seite wählen: mit der Taste oder mit der Richtung des Bretts. winkel: wohin er anpaddelt, + = zur bisherigen Seite. taste: a bleibt, d wechselt, halt: so lange gehalten
+  const auf = (k, sw, { winkel = 0.45, taste = null, halt = 0.4, von = 1 } = {}) => {
+    const w = welle(sw, k + 1), s = new Surfer(w, BOARDS.shortboard, STUFEN.mittel), A = new Ablauf(w, s), pi = new PaddelPilot({ winkel, auf: taste ? 0.12 + halt : 0.12 }), au = new Autopilot({}); A.start({ seed: 7 * k }); if (von < 0) A.wende(); const p = A.paddler, seite = w.seite; let c = { steer: 0, back: false, crouch: false }, ort = null, ruck = 0;
+    for (let t = 0; t < 160 && A.modus === 'paddeln'; t += DT) { const P = pi.read(p, DT); if (taste && p.gleitT > 0.12 && pi.startet) P[taste] = true; ort = [p.p[0] + A.muster[0], p.p[1], w.seite * (p.p[2] + A.muster[1])]; A.step(DT, () => P, () => c); }
+    if (A.modus !== 'ride') return null; ruck = Math.hypot(...[s.p[0] + A.muster[0], s.p[1], w.seite * (s.p[2] + A.muster[1])].map((x, i) => x - ort[i])); const neu = w.seite;
+    for (let m = 0; A.modus === 'ride' && s.time < 5;) { if (A.popT <= 0 && m++ % 4 === 0) c = au.read(s, 1 / 60); A.step(DT, null, () => c); } return { bleibt: neu === seite, geklappt: !!A.geklappt, ruck, steht: A.modus === 'ride' }; };
+  const S = daten.swells.map((sw, k) => [k, sw]), alle = (o) => S.map(([k, sw]) => auf(k, sw, o)).filter(Boolean), pz = (l, f) => l.filter(f).length, viel = (l) => l.length > 0.9 * S.length;
+  if (an('wahl')) {
+    const links = alle({}), rechts = alle({ winkel: -0.45 }), zurueck = alle({ winkel: -0.45, von: -1 }), oben = (l) => pz(l, (o) => o.steht) / l.length;
+    check('Ohne Taste zählt, wohin das Brett zeigt, von beiden Seiten aus', [links, rechts, zurueck].every(viel) && links.every((o) => o.bleibt) && [...rechts, ...zurueck].every((o) => !o.bleibt), `${links.length}x geblieben, ${rechts.length + zurueck.length}x gewechselt`);
+    check('Nach beiden Seiten kommt man gleich gut weg', oben(links) > 0.93 && oben(rechts) > 0.93 && oben(zurueck) > 0.93, `nach 5 s stehen noch ${pz(links, (o) => o.steht)}, ${pz(rechts, (o) => o.steht)} und ${pz(zurueck, (o) => o.steht)} von ${links.length}`);
+    check('Beim Aufstehen springt nichts', max([...links, ...rechts, ...zurueck].map((o) => o.ruck)) < 0.05, `höchstens ${(100 * max([...links, ...rechts, ...zurueck].map((o) => o.ruck))).toFixed(1)} cm in einem Schritt`);
+  }
+  if (an('taste')) {
+    // Gerade hinunter ist der schwerste Start. Wer dabei eine Taste hält, dreht das Brett beim Aufstehen herum. Wer erst auf die eine Seite paddelt und dann auf die andere will, muss unter dem Gipfel durch, das geht meist schief wie in echt
+    const d = alle({ winkel: 0, taste: 'd' }), a = alle({ winkel: 0, taste: 'a' }), gegen = alle({ winkel: 0.3, taste: 'd' }), kurz = alle({ winkel: 0.3, taste: 'd', halt: 0.1 }), da = (l) => pz(l, (o) => o.steht);
+    check('Die gehaltene Taste entscheidet, auch gegen die Richtung des Bretts', [d, a, gegen].every((l) => l.length > 0.8 * S.length) && [...d, ...gegen].every((o) => !o.bleibt) && a.every((o) => o.bleibt), `${d.length + gegen.length}x zur anderen Seite, ${a.length}x geblieben`);
+    check('Gerade angepaddelt kommt man mit der Taste nach beiden Seiten weg', da(d) + da(a) > 0.65 * (d.length + a.length) && Math.min(da(d), da(a)) > 14, `nach 5 s stehen noch ${da(d)} von ${d.length} und ${da(a)} von ${a.length}, gegen die Richtung des Bretts ${da(gegen)} von ${gegen.length}`);
+    check('Nur kurz angetippt, wie beim Paddeln, zählt nicht', viel(kurz) && kurz.every((o) => o.bleibt), `${pz(kurz, (o) => o.bleibt)} von ${kurz.length} geblieben`);
+  }
 }
 console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);

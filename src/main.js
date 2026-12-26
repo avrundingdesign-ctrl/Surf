@@ -378,7 +378,7 @@ function hud(cmd, dt) {
     else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 || s.tief ? '' : dist > 0 || nah < TUNE.tauchS[0] ? 'Gleich macht alles zu: raus, letzter Turn oder durchtauchen' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Raus mit <kbd>D</kbd>, an die Lippe mit <kbd>A</kbd>, durchtauchen mit <kbd>Strg</kbd> allein';
     else if (s.dir > 0 && what === 'Rampe' && dist < 9) tip = s.commit > 0.5 && s.hf > 0.6 ? '<kbd>Strg</kbd> an der Kante loslassen' : s.hf > 0.4 && s.climb < 1 ? 'Rampe: tief anfahren mit <kbd>D</kbd> + <kbd>Strg</kbd>' : 'Hoch mit <kbd>A</kbd>, <kbd>Strg</kbd> halten';
     else if (s.dir > 0 && what === 'Tube' && dist < 6) tip = nah < -2 ? 'Tube: geduckt bremsen mit <kbd>Strg</kbd> + <kbd>S</kbd>' : '<kbd>Strg</kbd> ducken';
-    else if (s.dir < 0) tip = nah > -11 ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';
+    else if (s.dir < 0) tip = nah > -11 && !lauf.popT ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';
     else if (nah < -17) tip = 'Zu weit draußen: <kbd>D</kbd> + <kbd>S</kbd> für den Cutback';
     else if (nah > -3.5 && s.time > 3) tip = 'Der Schaum holt dich ein: Tempo machen';
     else if (s.stufe.echt && s.stufe.linie && s.dir > 0 && s.hf < 0.25 && s.time > 1.5 && s.idle > 0.8) tip = 'Zurück in die Wand mit <kbd>A</kbd>, bevor du stehst';
@@ -402,12 +402,13 @@ function hudSee(dt) {
   else if (ev && jetzt - ev.t < 2.2) tip = ev.text ?? TEXT[ev.type];
   else if (hints && p.zustand !== 'unten') {
     const sDa = n ? L.sVon(n.welle, p.z) + zeit * WAVE.peel : -99, bricht = sDa > -6 * wave.Z;
-    if (p.gleitet) tip = '<kbd>Leertaste</kbd> aufstehen!';
+    if (p.gleitet) tip = wave.wende ? '<kbd>Leertaste</kbd> aufstehen, <kbd>A</kbd> oder <kbd>D</kbd> halten: links oder rechts' : '<kbd>Leertaste</kbd> aufstehen!';
     else if (p.zustand === 'tauchen') tip = p.weg ? '' : 'Unten bleiben, bis es über dir durch ist';
     else if (zeit < 2.6 && bricht && !strand) tip = zeit < 1.0 ? '<kbd>Strg</kbd> halten: tauchen!' : 'Gleich mit <kbd>Strg</kbd> untertauchen';
     else if (!p.sperre && [0.4, 0.65, 0.9].some((x) => p.kabbel(x))) tip = 'Kabbelwelle: kurz mit <kbd>Strg</kbd> drunter durch';
     else if (da && zeit < 14 && !strand) tip = 'Umdrehen: <kbd>S</kbd> halten und <kbd>A</kbd> oder <kbd>D</kbd>';
     else if (da && strand && zeit < 3.6) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel: anpaddeln!';
+    else if (da && strand && wave.wende) tip = 'Links oder rechts? Dreh das Brett dorthin und halte beim Aufstehen <kbd>A</kbd> oder <kbd>D</kbd>';
     else if (da && strand) tip = 'Etwas schräg stellen und warten. <kbd>W</kbd> schaut nach hinten';
     else if (da) tip = 'Warte auf das nächste Set'; else if (wave.gipfel && zeit < 40 && Math.abs(dz) < 45 && Math.abs(de) < 20) tip = 'Die nächste bricht ein Stück daneben, paddel dem Pfeil nach'; else if (wave.rinne && p.z < wave.bankEnde - 8 && e > -20) tip = 'Hier in der Rinne zieht dich die Strömung hinaus'; else if (Math.abs(dz) > 14 && p.w < 0.8) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, dem Pfeil nach';
   }

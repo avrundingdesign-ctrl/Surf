@@ -222,7 +222,8 @@ export class GipfelWave extends Wave {
   frame(u, z) { const f = super.frame(u, z); f.lu = Math.max(f.lu, 0.0015); return f; }
 
   // Platz im Line-up für diese Welle: kurz neben dem Gipfel, je größer sie ist, desto weiter draußen. e0 = Platz für eine Welle in Nenngröße
-  platz(e0, bahn = this.bahn) { return { z: this.gipfelZ(bahn) - 3, e: e0 * Math.sqrt(bahn.q) }; }
+  // Der Platz liegt genau am Gipfel und etwas weiter draußen als an den Riffen: Von dort kommt man nach beiden Seiten gleich gut weg (gemessen: je 72 von 72 Wellen, 3 m daneben zur anderen Seite nur 65)
+  platz(e0, bahn = this.bahn) { return { z: this.gipfelZ(bahn), e: (e0 - 2) * Math.sqrt(bahn.q) }; }
   gipfelZ(bahn) { return this.seite * bahn.g; }
 
   // Sektionsdaten für den Shader (GIPFEL in water.js): S, Typen und Rinne in einer Zahl, Größe, Mischung

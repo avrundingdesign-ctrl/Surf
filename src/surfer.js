@@ -7,6 +7,7 @@ import { STUFEN } from './stufen.js';
 
 // Was für jedes Brett gleich ist. Alles, was vom Brett abhängt, steht in boards.js (this.T).
 export const TUNE = {
+  herum: 3.2, schraeg: -0.9,                                               // Aufstehen zur gewählten Seite: rad/s, und bis hierher (z der Blickrichtung). Von uns gesetzt
   crouchDrag: 0.80,    // geduckt: weniger Widerstand
   flow: 0.82,          // Anteil der Strömung, der am Board zieht
   rebound: 9.5,        // Rückstoß vom Weißwasser am Ende des Cutbacks, m/s²
@@ -85,6 +86,13 @@ export class Surfer {
   wende() {
     const um = (a) => [a[0], a[1], -a[2]]; this.z = -this.z; for (const k of ['p', 'v', 'h', 'nb']) this[k] = um(this[k]); for (const k of ['lean', 'steer', 'side', 'slip', 'spin', 'yawV']) this[k] = -this[k];
     this.f = this.wave.frame(this.u, this.z); this.right = cross(this.h, this.nb); this.dir = this.h[2] < 0.25 ? 1 : -1;
+  }
+
+  // Beim Aufstehen dreht er das Brett auf die Seite, die er mit der Taste gewählt hat (ablauf.js), bis es schräg genug steht. Das Tempo durchs Wasser dreht mit wie in einem
+  // sauberen Turn. Ohne das rutscht er quer und die Lippe holt ihn
+  herum(dt) {
+    const n = this.nb; if (this.h[2] < TUNE.schraeg) return; const g = cross(n, this.h)[2] < 0 ? 1 : -1, a = g * TUNE.herum * dt, c = Math.cos(a), i = Math.sin(a), um = (v) => add(add(v.map((x) => x * c), cross(n, v), i), n, dot(n, v) * (1 - c));
+    const strom = this.f.q * TUNE.flow, up = this.f.up; this.v = add(um(add(this.v, up, -strom)), up, strom); this.h = tangent(um(this.h), n); this.right = cross(this.h, n); this.dir = this.h[2] < 0.25 ? 1 : -1;
   }
 
   step(dt, input) {
