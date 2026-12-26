@@ -12,6 +12,7 @@ import { WAVE, clamp, lerp } from './profile.js';
 // Plätze auf dem Rücken der Klippe, auf der Karte: Ost und Nord ab dem Leuchtturm, Höhe über dem Meer in m, Öffnung in Grad. Von dort liegt der Leuchtturm
 // vor der Welle, das ist das Bild, das jeder kennt. Die 12-m-Welle bricht zu weit nördlich dafür, da steht man näher am Fort [geschätzt nach Fotos]
 export const KLIPPEN = { 12: { ort: [74, -26], hoehe: 63, fov: 32 }, 15: { ort: [250, -38], hoehe: 88, fov: 15 }, 20: { ort: [290, -48], hoehe: 93, fov: 12.5 } }, TURM = [0, 0, 45];
+export const KLIPPEN_RECHTS = { 12: { ort: [74, -26], hoehe: 80, fov: 32 }, 15: { ort: [250, -38], hoehe: 88, fov: 15 }, 20: { ort: [290, -48], hoehe: 93, fov: 12.5 } };
 
 export class NazareSpiel {
   static async lade(shared, scene, wave, aniso) {
@@ -22,9 +23,8 @@ export class NazareSpiel {
     this.blende = Object.assign(document.createElement('div'), { className: 'layer' }); Object.assign(this.blende.style, { background: '#04090c', opacity: 0 }); document.querySelector('#wipe').after(this.blende);
     // start: hinter dem Menü, Turm und Welle rechts vom Text und unter dem Feld mit den Knöpfen. klippe: Turm und Welle. tele: von derselben Stelle ganz nah heran,
     // so hoch wie die Welle selbst, dann sieht man, wie klein der Surfer ist
-    const K = this.klippe = KLIPPEN[wave.swell.wand] ?? KLIPPEN[15];
     mitKlippe((art, q) => {
-      const l = this.lage, st = this.wave.swell.stand, ort = vonKarte(l, K.ort, K.hoehe - st), turm = vonKarte(l, TURM, TURM[2] - st), H = this.wave.swell.wand, m = this.wave.ort(this.wave.ende * 0.45), mitte = vonKarte(l, m, H * 0.4);
+      const K = this.klippe, l = this.lage, st = this.wave.swell.stand, ort = vonKarte(l, K.ort, K.hoehe - st), turm = vonKarte(l, TURM, TURM[2] - st), H = this.wave.swell.wand, m = this.wave.ort(this.wave.ende * 0.45), mitte = vonKarte(l, m, H * 0.4);
       const zu = (z) => [Math.atan2(z[0] - ort[0], -(z[2] - ort[2])), Math.atan2(z[1] - ort[1], Math.hypot(z[0] - ort[0], z[2] - ort[2]))], breit = K.fov * Math.min(innerWidth / innerHeight, 1.8), nach = (y, n, fov) => ({ ort, ziel: [ort[0] + Math.sin(y) * Math.cos(n) * 100, ort[1] + Math.sin(n) * 100, ort[2] - Math.cos(y) * Math.cos(n) * 100], fov });
       if (art === 'tele') { const weit = Math.hypot(q[0] - ort[0], q[1] - ort[1], q[2] - ort[2]); return { ort, ziel: [q[0], lerp(q[1], H * 0.45, 0.6), q[2]], fov: clamp(2 * Math.atan(1.15 * H / weit) * 57.3, 3, 20) }; }
       // Beim Abholen: tief über dem Wasser mit den beiden mit, der Leuchtturm steht dahinter
@@ -38,11 +38,17 @@ export class NazareSpiel {
     });
   }
 
-  // Nach dem Rig, vor der Figur: Küste und Jetski stehen, die Hände bekommen den Griff
+  get klippe() { const K = this.wave.seite < 0 ? KLIPPEN_RECHTS : KLIPPEN; return K[this.wave.swell.wand] ?? K[15]; }
+
+  // Nach dem Rig, vor der Figur: Küste und Jetski stehen, die Haltung weiß, wohin das Seil zieht
   stelle(dt, { lauf, rig, wer, oz, film, spray }) {
     this.zeit += dt; this.lage = stelleKueste(this.land, this.wave, wer.z, oz); this.lauf = lauf; const amSeil = !film && lauf.amSeil;
-    this.brandung(dt, spray); this.walzen(dt, spray, lauf); this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = lauf.modus === 'ziehen' && !film ? lauf.blick : null; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
-    this.ski.update(dt, lauf.ski, rig, amSeil, oz, this.zeit); if (dt > 0) this.ski.spritzen(dt, spray, lauf.ski);
+    this.brandung(dt, spray); this.walzen(dt, spray, lauf); this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = lauf.modus === 'ziehen' && !film ? lauf.blick : null; if (film) return;
+    const zug = this.ski.update(dt, lauf.ski, rig, oz, this.zeit); this.ski.skiV = lauf.ski.v; if (amSeil) rig.griff = zug; if (dt > 0) this.ski.spritzen(dt, spray, lauf.ski);
+  }
+  // Nach der Figur: Seil und Griff, dort wo die Hände wirklich sind
+  leine(dt, { lauf, rig, figur, oz, film, kamera, hoehe }) {
+    if (!film) this.ski.leineAn(dt, { rig, zug: rig.griff, haelt: !!rig.griff, faeuste: figur?.visible ? figur.userData.faeuste() : null, v: lauf.surfer.v, oz, t: this.zeit, kamera, hoehe });
   }
   // Brandung am Felsfuß: Wo der Fels das Wasser berührt, steigt mit jeder Welle eine Wolke auf. Die Stellen kommen aus dem Netz der Küste, Takt aus dem Swell, Höhe geschätzt
   fuss(land) {
@@ -72,8 +78,8 @@ export class NazareSpiel {
 
   // Hinweis am Seil und in der Szene. hints: die Hinweise sind an
   hinweis(lauf, hints) {
-    if (lauf.modus === 'szene') return lauf.meldung?.grund ?? ''; if (!hints || lauf.modus !== 'ziehen') return ''; const sn = lauf.sn, [von, bis] = ZUG.gut;
-    if (sn < von - 7) return 'Festhalten. Der Jetski bringt dich vor die Welle'; if (sn < von) return 'Gleich ist sie steil genug, noch halten';
+    if (lauf.modus === 'szene') return lauf.felsen && lauf.geholt ? 'Glück gehabt, die Felsen waren ganz nah' : lauf.meldung?.grund ?? ''; if (!hints || lauf.modus !== 'ziehen') return ''; const sn = lauf.sn, [von, bis] = ZUG.gut;
+    if (sn < von - 7) return lauf.seite < 0 ? 'Diesmal nach rechts, auf die Klippe zu. Festhalten' : 'Festhalten. Der Jetski bringt dich vor die Welle'; if (sn < von) return 'Gleich ist sie steil genug, noch halten';
     if (sn < bis) return 'Jetzt loslassen: <kbd>Strg</kbd>'; return 'Höchste Zeit: <kbd>Strg</kbd>!';
   }
   // Hinweis auf der Welle, solange die Abfahrt läuft. null: dann gelten die von allen Wellen

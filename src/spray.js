@@ -98,8 +98,11 @@ export class Spray {
     // Walze
     along('roll', 62, (z, s) => { const d = s - w.param(z, 'bore', 0) - 1.2; if (d < 0 || R() > Math.exp(-d / 11)) return; const y = R(); this.add(5.0 - y * 1.6 + R() * 0.5, y * 1.75, z, 0.4 + R() * 2.4, 0.5 + R() * 2.9, (R() - 0.5) * 1.6, 0.30 + R() * 0.70, 0.55, 0.45 + R() * 0.55, 1.6); });
     }
+    // Kopfüber in die Wand (Closeout): Wo die Hände hineingehen, spritzt es kurz auf
+    const tief = surfer.status === 'ride' ? surfer.tief || 0 : 0; if (tief > 0.12 && this.tief > 0 && this.tief <= 0.12) for (let s = surfer, i = 0; i < 110; i++) { const k = R(), a = R() * 6.283, q = (c) => s.p[c] + s.nb[c] * (s.leg + 0.25) + (s.right[c] * Math.cos(a) + s.h[c] * Math.sin(a)) * 0.35 * k, vv = (c) => -s.nb[c] * (1 + 2.6 * R()) + (s.right[c] * Math.cos(a) + s.h[c] * Math.sin(a)) * (0.6 + 1.8 * R()); this.add(q(0), q(1), q(2), vv(0), vv(1) + 1.6, vv(2) - 1, 0.03 + R() * 0.12, 0.7, 0.35 + R() * 0.5, 2.0); }
+    this.tief = tief;
     // Board
-    if (surfer.status === 'ride' && !surfer.air) {
+    if (surfer.status === 'ride' && !surfer.air && !tief) {
       const s = surfer, side = Math.abs(s.side), dir = Math.sign(s.side) || 1, f = s.f, power = Math.max(0, side + 9 * s.skid - 5.5) * Math.min(1.4, s.w / 8) * mz;
       const emit = (n, str) => this.rate('b' + n, str, dt, () => {
         const l = 0.09 - 0.46 * s.board.length + R() * 0.7, e = s.board.width / 2 - 0.025, k = R();
@@ -159,7 +162,7 @@ export class Trail {
     const w = this.wave; this.acc += dt;
     if (this.acc > 0.045 && s.status === 'ride') {
       this.acc = 0; this.run = (this.run || 0) + s.w * 0.045;
-      if (!s.air && !(w.zu && s.u > w.P.uTip)) this.pts.unshift({ u: s.u, z: s.z - s.h[2] * (0.46 * s.board.length - 0.14), r: [...s.right], t: 0, d: this.run, k: Math.min(1, 0.45 + Math.abs(s.side) * 0.045) });
+      if (!s.air && !s.tief && !(w.zu && s.u > w.P.uTip)) this.pts.unshift({ u: s.u, z: s.z - s.h[2] * (0.46 * s.board.length - 0.14), r: [...s.right], t: 0, d: this.run, k: Math.min(1, 0.45 + Math.abs(s.side) * 0.045) });
       if (this.pts.length > this.n) this.pts.pop();
     }
     const c = this.pts.length;

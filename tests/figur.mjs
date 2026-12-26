@@ -1,11 +1,7 @@
 // Der Körper: fährt den ganzen Kreislauf und prüft, dass Füße auf dem Brett bleiben, nichts springt und nichts ungültig wird
 //   node tests/figur.mjs [brett]
-import { readFileSync } from 'node:fs'; import * as THREE from 'three';
-import { Wave } from '../src/wave.js'; import { buildProfile } from '../src/profile.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot, PaddelPilot } from '../src/autopilot.js'; import { Ablauf } from '../src/ablauf.js'; import { Rig } from '../src/rig.js'; import { BOARDS } from '../src/boards.js'; import { Koerper, eingabe } from '../src/pose.js';
-export function skelett(datei = new URL('../public/surfer.glb', import.meta.url)) {
-  const d = readFileSync(datei), j = JSON.parse(d.subarray(20, 20 + d.readUInt32LE(12)).toString()), kn = new Set(j.skins[0].joints), o = j.nodes.map((n, i) => { const x = kn.has(i) ? new THREE.Bone() : new THREE.Object3D(); x.name = n.name; if (n.translation) x.position.fromArray(n.translation); if (n.rotation) x.quaternion.fromArray(n.rotation); if (n.scale) x.scale.fromArray(n.scale); return x; });
-  j.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => o[i].add(o[c]))); const w = new THREE.Group(); j.scenes[0].nodes.forEach((i) => w.add(o[i])); const a = j.accessors[j.meshes[j.nodes.find((n) => n.name === 'augen').mesh].primitives[0].attributes.POSITION]; return { wurzel: w, auge: new THREE.Vector3(...a.min).add(new THREE.Vector3(...a.max)).multiplyScalar(0.5) };
-}
+import * as THREE from 'three';
+import { Wave } from '../src/wave.js'; import { buildProfile } from '../src/profile.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot, PaddelPilot } from '../src/autopilot.js'; import { Ablauf } from '../src/ablauf.js'; import { Rig } from '../src/rig.js'; import { BOARDS } from '../src/boards.js'; import { Koerper, eingabe } from '../src/pose.js'; import { skelett } from './skelett.mjs';
 const nur = process.argv[2], namen = Object.keys(BOARDS).filter((n) => !nur || n === nur), P = buildProfile({}); let fehler = 0;
 for (const name of namen) for (const seed of [3, 8]) {
   const wave = new Wave(P), s = new Surfer(wave), lauf = new Ablauf(wave, s), pilot = new Autopilot(), pilotW = new PaddelPilot({ weg: 'innen' }), rig = new Rig(new THREE.PerspectiveCamera(78, 1.6, 0.08, 4000), new THREE.Group()), { wurzel, auge } = skelett(), k = new Koerper(wurzel, auge), B = BOARDS[name];

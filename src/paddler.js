@@ -44,9 +44,11 @@ export class Paddler {
     this.neu(); this.z = z; this.x = this.lineup.xAt(e, z); this.psi = blick; this.v = [-WAVE.c, 0, 0]; this.muster = [this.x, z]; this.flaeche(true); this.lage();
   }
 
-  // Vom Stehen ins Wasser: hinten raus, im Kanal hingelegt oder gestürzt
+  // Vom Stehen ins Wasser: hinten raus, im Kanal hingelegt, gestürzt oder durch die Welle getaucht
   vonSurfer(s, sturz) {
     this.neu(); this.z = s.z; this.x = s.p[0]; this.u = s.u; this.v = [...s.v]; this.psi = Math.atan2(s.h[2], s.h[0]); this.muster = [this.x, this.z];
+    // Durchgetaucht: Er ist noch unter Wasser, die Welle ist schon über ihn weg, und an der Leash kommt das Brett. Jetzt nur noch hoch
+    if (s.tief > 0 && !sturz) { Object.assign(this, { zustand: 'tauchen', tief: s.tief, tauchT: 9, weg: true, armZ: 0.8, psi: Math.atan2(s.nb[2], s.nb[0]), v: [s.v[0], 0, s.v[2]], alt: { tauch: true } }); this.flaeche(true); this.p = [...s.p]; this.weich = 0.6; this.lage(); return; }
     if (!sturz && this.wave.zu && s.z < this.wave.zuAb + 3) this.getragen = 3.3 * this.wave.Z;                 // vor dem Closeout raus: Er legt sich hin und lässt sich vom Schaum tragen
     this.flaeche(true); this.p = [...s.p]; if (sturz) this.reissen(2.0); this.weich = 0.6; this.lage();
   }

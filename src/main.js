@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Wave, SEC_N } from './wave.js';
 import { RIESIG, buildProfile, hoeher, readSim, tempoZu } from './profile.js';
-import { Surfer } from './surfer.js';
+import { Surfer, TUNE } from './surfer.js';
 import { Autopilot, PaddelPilot } from './autopilot.js';
 import { Ablauf } from './ablauf.js';
 import { Rig } from './rig.js';
@@ -82,11 +82,17 @@ await atmen();
 // --- Wind und Riesenswell ---
 // Wasser, Gischt und Physik lesen wave.wind direkt. Die Form der Welle steckt in der Tabelle, die wird neu gebaut, sobald der Regler zur Ruhe kommt
 const wind = wave.wind, formWert = () => `${wind.ablandig.toFixed(2)} ${wind.auflandig.toFixed(2)}${riesig ? ' riesig' : ''}`; let riesig = false, formNun = '0.00 0.00', formT = 0, nachForm = () => {};
+// Nazaré: Linke und Rechte haben je eine eigene Welle. Nach jedem Wechsel ziehen Tabelle, Sonne und Küste nach, am Seil ist das Bild dabei schwarz.
+// wave.seite ist dann +1 oder -1, das Bild selbst spiegelt spiegel.js
+let gemalt = wave.P; function zeigeForm(P, typen) { gemalt = P; shared.uMass.value.set(wave.ml, wave.mz, wave.kanalBreit, shared.uMass.value.w); water.userData.tabelle(P); schaum?.userData.formen(typen); }
+function neueWelle() {
+  if (!gross) return; const L = spot.swell; wave.nimm(wave.seite < 0 && L.rechte ? L.rechte : L); if (wave.P !== gemalt) zeigeForm(wave.P, wave.typen); SUN.fromArray(sonneZurWelle(spot.ort.sonne, wave.swell)); SUN.z *= wave.seite;
+}
 function neueForm() {
-  if (formWert() === formNun) return; formNun = formWert(); const plus = riesig ? RIESIG : 0, typen = spot ? spot.typen(wind, plus) : TYPES.map((T) => wind.formen(plus ? hoeher(T) : T));
+  if (formWert() === formNun) return; formNun = formWert(); if (gross) { neueWelle(); return nachForm(); } const plus = riesig ? RIESIG : 0, typen = spot ? spot.typen(wind, plus) : TYPES.map((T) => wind.formen(plus ? hoeher(T) : T));
   WAVE.c = spot ? wellentempo(spot.swell, typen) : plus ? tempoZu(typen.reduce((a, T) => a + T.H, 0) / typen.length) : 8;      // zuerst das Tempo, die Tabelle rechnet damit
   const P = buildProfile({ sim: plus ? null : sim, typen, ...masse(spot?.swell, plus) });
-  wave.form(P); shared.uMass.value.set(wave.ml, wave.mz, wave.kanalBreit, shared.uMass.value.w); water.userData.tabelle(P); schaum?.userData.formen(typen); nachForm();
+  wave.form(P); zeigeForm(P, typen); nachForm();
 }
 function windNeu() { fuelleUniforms(shared, wind); clearTimeout(formT); formT = setTimeout(neueForm, 180); }
 const windmenu = new WindMenu(wind, { lauf: spot ? wave.lauf(wave.ende / 2) : null, wunsch: windWunsch(opt), onChange: windNeu }), windPlatz = () => ($('#spot') ? $('#spot').append(windmenu.el) : $('#boards').before(windmenu.el));
@@ -107,6 +113,8 @@ const LAENGE = 260;                                             // Übungswelle,
 let mode = 'menu', oz = 0, acc = 0, last = 0, hints = lager.getItem('szurf.hinweise') !== 'aus', external = null, forced = null, forcedW = null, landE = 0, secAt = null, teppich = 0;
 const DT = 1 / 240, lauf = gross ? new Schlepp(wave, surfer) : new Ablauf(wave, surfer), inSee = () => lauf.modus === 'paddeln', wartet0 = () => lauf.modus !== 'ride';
 const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), HIER = spot ? opt.get('spot') : 'uebung', ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt', 'closeout'].some((k) => opt.has(k)), online = new Online(lager);
+// Rechte in Nazaré: ?seite=rechts oder links erzwingt eine Seite, sonst entscheidet der Zufall, siehe ZUG.rechte in schlepp.js
+if (gross) { lauf.neueWelle = neueWelle; if (opt.has('seite')) lauf.rechte = opt.get('seite') === 'rechts' ? 1 : 0; }
 const stufeId = () => STUFEN_IDS.find((i) => STUFEN[i] === surfer.stufe);
 // Die Schwierigkeit gilt ab dem nächsten Start im Line-up, denn die Welle selbst ändert sich mit. Das Startbild fährt immer leicht
 const offen = () => $('#tasten.on, #tabelle.on'), frei = () => (mode === 'menu' || mode === 'pause') && !offen();
@@ -119,7 +127,7 @@ function restart(m, seed = Math.floor(Math.random() * 1e6)) {
   const stufe = m === 'menu' ? STUFEN.leicht : stufen.stufe; if (m === 'menu' || stufe !== surfer.stufe || riesen.an !== riesig) { wertung.neu(); wertung.lauf = null; } surfer.setStufe(stufe);
   if (riesen.an !== riesig) { riesig = riesen.an; clearTimeout(formT); neueForm(); zeigeRiesig(); }
   mode = m === 'menu' ? 'menu' : 'spiel'; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo, closeout: m === 'menu' ? null : closeoutFuer(stufe), ...(spot && { eigen: m === 'menu' ? null : closeoutHier(spot.ort, spot.swell, stufe === STUFEN.leicht, opt.has('closeout') ? +opt.get('closeout') : null) }) }); wave.time = Math.random() * 40; secAt = null;
-  m === 'paddeln' || (gross && m === 'menu') ? lauf.start({ seed }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); linse.neu(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
+  m === 'paddeln' || (gross && m === 'menu') ? lauf.start({ seed, links: m === 'menu' && !(lauf.rechte >= 1) }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); linse.neu(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
   platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') zeigeRekord();
 }
 function stelleBrett(b) { board.set(b); shared.uBrett.value.set(b.length / BOARDS.shortboard.length, b.width / BOARDS.shortboard.width); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
@@ -251,11 +259,11 @@ const live = new Regie(), regie = new Regie(), abspieler = new Abspieler(wave); 
 // Alles, was mit der Zeit mitschwingt, neu ansetzen, sonst schmiert es beim Sprung
 function bildNeu(see) { rig.reset(); trail.reset(); spray.leeren(); nass.m = null; figur?.userData.neu(); secAt = null; landE = null; shared.uSee.value = see ? 1 : 0; rig.see = shared.uSee.value; water.material.uniforms.uRest.value = 0; }
 function filmAn(w) {
-  if (!w?.auf?.bilder.length || film) return; film = { w, woher: mode, langsam: false, halt: false }; mode = 'film'; sound.start(); abspieler.start(w.auf); regie.schnittplan(w.auf); regie.neu('regie'); stelleBrett(w.auf.brett); bildNeu(false);
+  if (!w?.auf?.bilder.length || film) return; film = { w, woher: mode, langsam: false, halt: false }; mode = 'film'; sound.start(); abspieler.start(w.auf); neueWelle(); regie.schnittplan(w.auf); regie.neu('regie'); stelleBrett(w.auf.brett); bildNeu(false);
   $('#end').classList.remove('on'); $('#hud').classList.remove('on'); $('#film').classList.add('on'); $('#wipe').style.opacity = 0; $('#film .note').textContent = zahl(w.note); $('#film .was').textContent = liste(w); filmZeile(); filmen(0);
 }
 function filmAus() {
-  if (!film) return; const woher = film.woher; film = null; abspieler.stop(); stelleBrett(boards.board); bildNeu(inSee()); live.neu(); mode = woher; $('#film').classList.remove('on'); $('#hud').classList.add('on'); document.activeElement?.blur?.(); figur?.userData.kopf(false);
+  if (!film) return; const woher = film.woher; film = null; abspieler.stop(); neueWelle(); stelleBrett(boards.board); bildNeu(inSee()); live.neu(); mode = woher; $('#film').classList.remove('on'); $('#hud').classList.add('on'); document.activeElement?.blur?.(); figur?.userData.kopf(false);
   darstellen(0, echt()); if (mode === 'pause') { zeigePause(); pauseBild(true); }
 }
 // vor: beim Vorspulen gilt weder Zeitlupe noch die Regie
@@ -288,7 +296,7 @@ function advance(dt) {
   const rest = water.material.uniforms.uRest; rest.value *= Math.exp(-dt / 2.5); if (lauf.sprung) rest.value = Math.max(rest.value, teppich); teppich = see ? lauf.paddler.teppich() : 0;
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
   darstellen(dt, echt(cmd, cmdW === forcedW || selbst || forced ? {} : taste));
-  linse.update(dt, see ? lauf.paddler : null, rig, camera); hud(cmd, dt);
+  linse.update(dt, see ? lauf.paddler : surfer.tief ? surfer : null, rig, camera); hud(cmd, dt);
   sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel'); gross?.klang(sound, lauf, rig.yaw, mode === 'spiel');
 }
 // Die anderen Wellen des Sets, auch beim Fahren: hinter einem laufen die nächsten Linien heran, vor einem rollt der Schaum der letzten aus. plan: das Line-up, in der Wiederholung der Plan von damals
@@ -311,6 +319,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   gross?.stelle(dt, { lauf, rig, wer, oz, film, spray });
   const draussen = !!kamera?.(); if (draussen || vonAussen) punkte(draussen ? camera.fov : 78); if (!draussen && camera.near !== NAH) { camera.near = NAH; camera.updateProjectionMatrix(); } vonAussen = draussen;
   if (figur) { figur.userData.kopf(!!external || draussen); figur.userData.update(dt, see, s, lauf.paddler, rig, wave.time); const e = board.matrix.elements; sun.target.position.set(e[12], e[13] + 0.6, e[14]); sun.position.copy(SUN).multiplyScalar(5).add(sun.target.position); }
+  gross?.leine(dt, { lauf, rig, figur, oz, film, kamera: camera, hoehe: renderer.domElement.height });
   nass.update(dt, figur && see && figur.visible ? figur.userData.koerper : null, rig, m, oz);
   spray.update(dt, wer, oz); trail.update(dt, wer, oz);
   shared.uT.value = wave.time; shared.uXt.value = m[0]; shared.uOz.value = oz + m[1]; shared.uProg.value = wave.prog; shared.uEnde.value = Math.max(wave.ende, -1e6) - oz; shared.uAnfang.value = Math.min(wave.anfang, 1e6) - oz; shared.uCoastZ.value = wer.z; if (schaum) schaum.userData.mz = m[1];
@@ -318,11 +327,12 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   if (wave.gipfel) water.userData.welle(wave, oz); else { if (secAt !== oz) { secAt = oz; water.userData.sektionen(wave, oz); } water.userData.welle(wave.zu); }
   shared.uBoard.value.set(wer.p[0], wer.p[1], wer.p[2] - oz); shared.uBoardH.value.fromArray(wer.h);
   const mx = wave.mixAt(wer.z); water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.tab(wave.sAt(wer.z), mx), wave.typeAt(wer.z), mx.q);
-  shared.uUnter.value = see ? rig.unter : 0;
+  shared.uUnter.value = see || !(draussen || external) ? rig.unter : 0;
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   // Das Netz ist dort am feinsten, wo die Kamera steht. Von der Klippe aus sind das 900 m daneben, die Lippe hätte dann Ecken: dort liegt die Mitte beim Surfer
   const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(gross && !see ? lauf.nachbarn(oz) : plan ? andere(plan, wer.p[0]) : []); gross?.schnitt(!film && mode !== 'pause', lauf);
-  $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : gross && !film ? lauf.gespuelt : 0;
+  const unten = !see && !draussen && !external && s.tief ? (0.45 + 0.41 * (s.trueb ?? 0)) * clamp((s.tief - 0.35) * 2.2) : 0;      // im Closeout durchgetaucht
+  $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : unten || (gross && !film ? lauf.gespuelt : 0);
 }
 
 const sec = (x) => zahl(x) + ' s';
@@ -349,8 +359,8 @@ function hud(cmd, dt) {
   else if (hints) {
     if (s.air && s.popped) tip = s.v[1] < 1 ? '<kbd>Strg</kbd> zum Landen' : '';
     else if (s.inTube) tip = s.f.s + (s.stufe.bremse && s.stall > 0.5 ? 0.4 * Math.max(0, s.naeher) : 0) > 1.5 ? '<kbd>S</kbd> loslassen, raus aus der Tube' : '';      // wer noch bremst, braucht den Hinweis früher
-    else if (!lernen.fertig && !gross && s.time > 0.6) tip = lernen.step(dt, s, cmd ?? eingabe);
-    else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 ? '' : dist > 0 || nah < -9 ? 'Gleich macht alles zu: raus mit <kbd>D</kbd> oder ein letzter Turn' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Hoch an die Lippe mit <kbd>A</kbd> oder raus mit <kbd>D</kbd>';
+    else if (!lernen.fertig && !gross && s.time > 0.6 && !(what === 'Closeout' && dist < 20)) tip = lernen.step(dt, s, cmd ?? eingabe);
+    else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 || s.tief ? '' : dist > 0 || nah < TUNE.tauchS[0] ? 'Gleich macht alles zu: raus, letzter Turn oder durchtauchen' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Raus mit <kbd>D</kbd>, an die Lippe mit <kbd>A</kbd>, durchtauchen mit <kbd>Strg</kbd> allein';
     else if (s.dir > 0 && what === 'Rampe' && dist < 9) tip = s.commit > 0.5 && s.hf > 0.6 ? '<kbd>Strg</kbd> an der Kante loslassen' : s.hf > 0.4 && s.climb < 1 ? 'Rampe: tief anfahren mit <kbd>D</kbd> + <kbd>Strg</kbd>' : 'Hoch mit <kbd>A</kbd>, <kbd>Strg</kbd> halten';
     else if (s.dir > 0 && what === 'Tube' && dist < 6) tip = nah < -2 ? 'Tube: geduckt bremsen mit <kbd>Strg</kbd> + <kbd>S</kbd>' : '<kbd>Strg</kbd> ducken';
     else if (s.dir < 0) tip = nah > -11 ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';

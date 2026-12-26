@@ -37,7 +37,7 @@ export class Ablauf {
     this.muster[0] += WAVE.c * dt; this.popT = Math.max(0, this.popT - dt);
     s.step(dt, this.popT ? { steer: 0, back: false, crouch: true } : fahren());
     if (s.status !== 'ride') this.insWasser(s.reason, !s.sanft);
-    else if (s.z < w.ende - 17 && !s.air) this.insWasser(w.rinne ? 'In der Rinne angekommen' : 'Im Kanal angekommen', false);
+    else if (s.z < w.ende - 17 && !s.air && !s.tief) this.insWasser(w.rinne ? 'In der Rinne angekommen' : 'Im Kanal angekommen', false);
   }
   insWasser(grund, sturz) { this.paddler.vonSurfer(this.surfer, sturz); this.modus = 'paddeln'; this.meldung = { grund, sturz, t: this.wave.time }; }
 }

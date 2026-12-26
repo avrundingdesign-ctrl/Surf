@@ -150,7 +150,7 @@ export class Linse {
   // p: der Paddler, null auf der Welle. Steht die Zeit still, bleibt auch das Wasser stehen
   update(dt, p, rig, camera) {
     const e = camera.matrixWorld.elements, s = this.sonne, l = this.glas.material.uniforms.uLicht.value; l.set(s.x * e[0] + s.y * e[1] + s.z * e[2], s.x * e[4] + s.y * e[5] + s.z * e[6] + 0.6).normalize();
-    this.modell.step(dt, { unter: p ? rig.unter : 0, tief: p?.tief, unten: p?.zustand === 'unten', nass: p?.nass, a: camera.aspect, g: [-e[1], -e[5]] });
+    this.modell.step(dt, { unter: p ? rig.unter * (p.trueb ?? 1) : 0, tief: p?.tief, unten: p?.zustand === 'unten', nass: p?.nass, a: camera.aspect, g: [-e[1], -e[5]] });
   }
 
   // Direkt nach dem Bild aufrufen, solange es noch in der Leinwand steht
