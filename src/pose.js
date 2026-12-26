@@ -17,12 +17,21 @@ const von = (a0, b0, a1, b1) => paar(a1, b1).multiply(paar(a0, b0).invert());
 export function eingabe(rig, see, s, p, t) {
   const inv = rig.board.matrix.clone().invert(), auge = rig.kopf.clone().applyMatrix4(inv), oben = rig.body.clone().transformDirection(inv);
   if (see) return { art: 'wasser', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: 0, sitz: p.sitz, tief: p.tief, armT: p.armT, halt: p.halt, zustand: p.zustand, gleitet: p.gleitet, psi: p.psi, dreh: rig.schau[0] };
-  return { art: 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, griff: rig.griff ? { p: rig.griff.p.clone().applyMatrix4(inv), achse: rig.griff.achse.clone().transformDirection(inv), zug: rig.griff.zug.clone().transformDirection(inv) } : null };
+  const g = rig.griff && { zug: rig.griff.zug.clone().transformDirection(inv), hoch: rig.griff.hoch.clone().transformDirection(inv) };      // Nazaré: Zug des Seils
+  return { art: g ? 'seil' : 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, griff: g };
 }
 // Überblenden zwischen zwei Drehungen auf dem einmal gewählten Weg. slerp nimmt immer den kürzeren, bei fast 180° wechselt der von Bild zu Bild
 const weg = (a, b, k) => { const d = clamp(a.dot(b), -0.9999, 0.9999), t = Math.acos(d), s = Math.sin(t), p = s < 1e-3 ? 1 - k : Math.sin((1 - k) * t) / s, q = s < 1e-3 ? k : Math.sin(k * t) / s; return new Q4(a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q, a.w * p + b.w * q).normalize(); };
 const gleich = (h, ref) => { for (const n of Object.keys(h)) { const x = h[n], y = ref?.[n]; if (!x || !y || typeof x !== 'object') continue; if (x.isQuaternion) { if (x.dot(y) < 0) x.set(-x.x, -x.y, -x.z, -x.w); } else if (!x.isVector3) gleich(x, y); } };
 const FINGER = ['index', 'middle', 'ring', 'pinky'], S = ['l', 'r'];
+// Griff am Seil. Maße der Hand an der Figur gemessen (Ruhelage, Handgelenk = 0): vor = zu den Fingern, daumen = zum Zeigefinger hin, innen = aus der Handfläche heraus
+export const GRIFF = {
+  dick: 0.013, lang: 0.34,                       // Halbmesser und Länge des Griffs, m
+  sitz: [0.100, 0.018, 0.037], flaeche: 0.024,   // hier liegt seine Mitte in der Faust, so weit steht die Handfläche vor
+  weite: 0.074,                                  // Abstand der Fäuste von der Mitte
+  streck: 1.11,                                  // so weit darf der Griff von der Schulter weg sein, in Armlängen. Die Schulter geht noch rund 8 cm mit
+  vor: 0.53, tief: 0.28,                         // Mitte des Griffs vom Auge aus, zum Jetski hin und am Körper hinunter [Augenmaß]
+};
 
 export class Koerper {
   // wurzel: Object3D mit dem Skelett darin, auge: Ort der Augen in der Ruhelage
@@ -36,9 +45,32 @@ export class Koerper {
       const sch = P('upperarm_' + s), eb = P('lowerarm_' + s), hd = P('hand_' + s), li = hd.clone().sub(sch).normalize(), ell = eb.clone().sub(sch); ell.addScaledVector(li, -ell.dot(li)).normalize();
       return { f, m, ell, arm: [sch.distanceTo(eb), eb.distanceTo(hd)], bein: [P('thigh_' + s).distanceTo(P('calf_' + s)), P('calf_' + s).distanceTo(P('foot_' + s))], kr: f.clone().cross(m).normalize() };
     });
+    this.faust = S.map((s, i) => this.umfassen(s, this.mass[i]));
     this.knoechel = P('foot_l').y; this.haende = null; this.neu();
   }
-  neu() { this.art = null; this.alt = null; this.jetzt = null; this.mix = 1; this.haende = null; this.lokal = null; this.takt = [0.66, 0.66]; this.armT = [9, 9]; this.sitz = 0; this.ell = [null, null]; this.ruh = [0, 0]; this.luft = this.roehre = this.lean = this.wirr = 0; this.schwung = [0, 1].map(() => ({ a: 0.4, va: 0, b: 0, vb: 0 })); this.lageAlt = null; this.t = 0; }
+  // Wie liegen die Finger um den Griff? Jeder Finger krümmt sich Gelenk für Gelenk, bis er anliegt, der Daumen kommt von unten dagegen. Das hängt nur
+  // von der Hand ab und wird einmal gerechnet. dreh: Drehung jedes Fingerglieds gegenüber der Hand
+  umfassen(s, m) {
+    const B = this.b, P = (n) => B[n].p0, h = P('hand_' + s), quer = P('index_01_' + s).clone().sub(P('pinky_01_' + s)); quer.addScaledVector(m.m, -quer.dot(m.m)).normalize(); const vorn = quer.clone().cross(m.m); if (vorn.dot(m.f) < 0) vorn.negate();
+    const [a, b, c] = GRIFF.sitz, mitte = v().addScaledVector(vorn, a).addScaledVector(quer, b).addScaledVector(m.m, c), beuge = vorn.clone().cross(m.m).normalize(), dreh = {}, eben = (p) => [p.clone().sub(h).dot(vorn), p.clone().sub(h).dot(m.m)];
+    const weit = ([x, y]) => Math.hypot(x - a, y - c);
+    for (const n of FINGER) {
+      const J = [1, 2, 3].map((g) => eben(P(`${n}_0${g}_${s}`))); J.push([J[2][0] + (J[2][0] - J[1][0]) * 0.8, J[2][1] + (J[2][1] - J[1][1]) * 0.8]); let summe = 0;
+      for (let g = 0; g < 3; g++) {
+        const um = ([x, y], w) => { const dx = x - J[g][0], dy = y - J[g][1]; return [J[g][0] + dx * Math.cos(w) - dy * Math.sin(w), J[g][1] + dx * Math.sin(w) + dy * Math.cos(w)]; }, R = GRIFF.dick + [0.0195, 0.0165, 0.013][g]; let w = g ? 0 : -0.2;
+        while (w < [1.35, 1.7, 1.1][g] && weit(um(J[g + 1], w)) > R) w += 0.01; for (let q = g + 1; q < 4; q++) J[q] = um(J[q], w); summe += w; dreh[`${n}_0${g + 1}_${s}`] = new Q4().setFromAxisAngle(beuge, summe);
+      }
+    }
+    // Daumen: unter dem Griff durch, die Spitze liegt auf den Fingern
+    const ziel = h.clone().addScaledVector(vorn, a + 0.004).addScaledVector(quer, 0.050).addScaledVector(m.m, c + GRIFF.dick + 0.027), T = [1, 2, 3].map((g) => P(`thumb_0${g}_${s}`).clone()), D = T.map(() => new Q4()); T.push(T[2].clone().addScaledVector(T[2].clone().sub(T[1]), 0.62));
+    for (let mal = 0; mal < 40; mal++) for (const g of [2, 1, 0]) { const q = new Q4().setFromUnitVectors(T[3].clone().sub(T[g]).normalize(), ziel.clone().sub(T[g]).normalize()); q.slerp(new Q4(), g ? 0.75 : 0.45); for (let k = g; k < 3; k++) D[k].premultiply(q); for (let k = g + 1; k < 4; k++) T[k].sub(T[g]).applyQuaternion(q).add(T[g]); }
+    D.forEach((q, g) => { dreh[`thumb_0${g + 1}_${s}`] = q; });
+    return { vorn, quer, innen: m.m.clone(), mitte, dreh, weit: Math.hypot(a, c), flaeche: v().addScaledVector(vorn, a).addScaledVector(quer, b).addScaledVector(m.m, GRIFF.flaeche) };
+  }
+  // Mitte und Richtung der beiden Fäuste aus den fertigen Knochen, im Raum des Bretts. Genau dort sitzt der Griff
+  faeuste() { return S.map((s, i) => { const h = this.b['hand_' + s], f = this.faust[i]; return { p: f.mitte.clone().applyQuaternion(h.d).add(h.p), achse: f.quer.clone().applyQuaternion(h.d).multiplyScalar(i ? -1 : 1), flaeche: f.flaeche.clone().applyQuaternion(h.d).add(h.p) }; }); }
+
+  neu() { this.zu = 0; this.offen = 0; this.dauer = 0.55; this.nass = true; this.art = null; this.alt = null; this.jetzt = null; this.mix = 1; this.haende = null; this.lokal = null; this.takt = [0.66, 0.66]; this.armT = [9, 9]; this.sitz = 0; this.ell = [null, null]; this.ruh = [0, 0]; this.luft = this.roehre = this.lean = this.wirr = 0; this.schwung = [0, 1].map(() => ({ a: 0.4, va: 0, b: 0, vb: 0 })); this.lageAlt = null; this.t = 0; }
 
   setBrett(b) {
     const f = shape(b), L = b.length, W = b.width / 2, hoch = (x, z) => { const t = clamp(0.46 - z / L), w = f.width(t) / 2, th = b.thick / 2 * Math.min(1, w / W + 0.12) ** 0.8; return f.rocker(t) + th * Math.max(0, 1 - Math.min(1, Math.abs(x) / w) ** 3.2) ** 0.55; };
@@ -63,9 +95,12 @@ export class Koerper {
     // vordere Hand zeigt, wo es hingeht, die hintere hält dagegen. In der Tube zieht die hintere durch die Wand
     h.arm[1] = { w: 1, p: v(), o: v(-0.17 + 0.20 * l + 0.24 * (e.runter ?? 0), -0.27 - 0.07 * c + 0.16 * auf + at, -0.50 + 0.05 * c + 0.06 * (e.runter ?? 0)), f: v(-0.30 + 0.35 * l, -0.10 + 0.25 * auf, -1), m: v(-0.15, -1, 0.10), ell: v(0.25, -1, 0.35), faust: -0.05 };
     h.arm[0] = { w: 1, p: v(), o: v(lerp(-0.20 - 0.12 * l, -0.44, tb), lerp(-0.16 + 0.10 * Math.abs(l) + 0.20 * auf - 0.04 * c + r, -0.12, tb), lerp(0.45, 0.22, tb)), f: v(-0.75, -0.05 + 0.3 * auf, 0.60), m: v(0.05, -1, 0.15), ell: v(0.45, -1, 0.15), faust: 0.04 };
-    // Am Seil (Nazaré): beide Hände am Griff vor der Brust, die Ellbogen nach unten
-    // Am Seil hält nur die vordere Hand, die hintere kommt nicht heran und bleibt in der Balance
-    if (e.griff) for (const i of [1]) { const s = i ? 1 : -1; h.arm[i] = { w: 0, p: e.griff.p.clone().addScaledVector(e.griff.achse, s * 0.075).addScaledVector(e.griff.zug, -0.085).add(v(0, 0.028, 0)), o: v(), f: e.griff.zug.clone(), m: v(0, -1, 0).addScaledVector(e.griff.zug, e.griff.zug.y), ell: v(s * 0.55, -1, 0.2), faust: 0.95 }; }
+    // Am Seil (Nazaré): Becken halb, Brust fast ganz zum Jetski gedreht, der Rücken lehnt sich gegen den Zug, beide Fäuste am Griff
+    if (e.griff) {
+      const G = e.griff, w = Math.atan2(G.zug.x, -G.zug.z) / RAD, quer = G.zug.clone().cross(G.hoch).normalize(), m = e.auge.clone().addScaledVector(G.hoch, -GRIFF.tief).addScaledVector(G.zug, GRIFF.vor + 0.006 * Math.sin(e.t * 11.3) + 0.005 * Math.sin(e.t * 17.9 + 1));
+      h.becken = lehne(clamp(52 + 0.5 * w, 40, 62), -2); h.brust = lehne(clamp(84 + 0.8 * w, 66, 98), 3);
+      for (const i of [0, 1]) { const s = i ? 1 : -1; Object.assign(h.arm[i], { stange: m.clone().addScaledVector(quer, s * GRIFF.weite), quer, w: 0, ell: v(s * 0.55, -1, 0.15) }); }
+    }
     return h;
   }
 
@@ -140,6 +175,12 @@ export class Koerper {
     if (dx <= 0 && ay <= 0) { const seite = hw + r - x, hoch = o + r - p.y; return seitlich || seite < hoch ? v(s * seite, 0, 0) : v(0, hoch, 0); }
     const a = Math.max(dx, 0), b = Math.max(ay, 0), d = Math.hypot(a, b); if (d >= k + r) return null; if (seitlich) return v(s * Math.max(0, hw + r * Math.sqrt(Math.max(0, 1 - (b / (k + r)) ** 2)) - x), 0, 0); const g = (k + r - d) / Math.max(d, 1e-4); return v(a * g * s, b * g * Math.sign(dy), 0);
   }
+  // Faust um den Griff: Ellbogen, Handgelenk und Griff liegen im Zug auf einer Linie, die Faust steht quer zum Griff. Zurück kommen Ort und Drehung der Hand
+  halten(schulter, a, f, m) {
+    const u = a.stange.clone().sub(this.gelenk(schulter, a.stange, [m.arm[0], m.arm[1] + f.weit], a.ell).mitte); u.addScaledVector(a.quer, -u.dot(a.quer)).normalize();
+    const kn = Math.atan2(GRIFF.sitz[2], GRIFF.sitz[0]), quer = a.quer.clone().multiplyScalar(f === this.faust[1] ? -1 : 1), q0 = new Q4().setFromRotationMatrix(M.makeBasis(f.vorn, f.quer, f.vorn.clone().cross(f.quer))), s = Math.sign(f.vorn.clone().cross(f.quer).dot(f.innen)), vorn = u.clone(), innen = u.clone().cross(quer).multiplyScalar(s);
+    vorn.multiplyScalar(Math.cos(kn)).addScaledVector(innen, -Math.sin(kn)); const d = new Q4().setFromRotationMatrix(M.makeBasis(vorn, quer, vorn.clone().cross(quer))).multiply(q0.invert()); return { d, p: a.stange.clone().sub(f.mitte.clone().applyQuaternion(d)) };
+  }
   // Zwei Knochen von a nach ziel, das Gelenk zeigt nach pol
   gelenk(a, ziel, [l1, l2], pol) {
     const d = ziel.clone().sub(a), L = clamp(d.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.998); d.normalize(); const n = pol.clone().addScaledVector(d, -pol.dot(d)); if (n.lengthSq() < 1e-6) n.set(d.y, -d.x, 0.01); n.normalize();
@@ -164,9 +205,9 @@ export class Koerper {
     } else h = this.stehen(e);
 
     // Aufstehen, Hinlegen: Die letzte Haltung wird festgehalten und am Ende Gelenk für Gelenk in die neue überblendet
-    if (this.art !== e.art) { if (this.art && this.lokal) { this.alt = this.lokal; this.lokal = null; this.mix = 0; } this.art = e.art; }
-    if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / (see ? 0.50 : 0.55));
-    this.jetzt = h;
+    if (this.art !== e.art) { if (this.art && this.lokal && !e.griff) { this.alt = this.lokal; this.lokal = null; this.mix = 0; this.nass = this.art === 'wasser' || see; this.dauer = this.art === 'seil' ? 0.42 : see ? 0.50 : 0.55; } else this.mix = 1; this.art = e.art; }
+    if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / this.dauer);
+    this.jetzt = h; if (e.griff) { this.zu = 1; this.offen = 1; } else { this.zu = Math.max(0, this.zu - dt / 0.09); this.offen = Math.max(0, this.offen - dt / 0.8); }      // losgelassen: Die Finger springen auf und bleiben einen Moment gespreizt
 
     // Rumpf ans Auge hängen, dann so weit absenken, dass beide Füße erreichbar sind. Im Wasser stehen sie nirgends, da bleibt der Kopf am Auge
     const becken = e.auge.clone().sub(this.rumpf(h, v(0, 0, 0))); this.zieh = 0;
@@ -184,11 +225,14 @@ export class Koerper {
     // Arme: Die Hand läuft ihrem Ziel mit etwas Trägheit nach, sonst springt sie bei schnellen Armzügen
     const mitte = B.upperarm_l, kl = [B.clavicle_l, B.clavicle_r]; for (const i of [0, 1]) { kl[i].d.copy(B.spine_03.d); this.ort(kl[i]); const o = B['upperarm_' + S[i]]; this.ort(o); }
     const zw = mitte.p.clone().add(B.upperarm_r.p).multiplyScalar(0.5), A = e.oben.clone().normalize(), dreh = new Q4().setFromUnitVectors(v(0, 1, 0), this.achse ?? A), neu = h.arm.map((a) => a.p.clone().lerp(a.o.clone().applyQuaternion(dreh).add(zw), a.w));
-    if (!this.haende) this.haende = neu.map((p) => p.clone()); const zieh = 1 - Math.exp(-dt / (see ? 0.06 : e.griff ? 0.025 : 0.09)); this.haende.forEach((p, i) => { const d = neu[i].clone().sub(p).multiplyScalar(zieh), l = d.length(), max = 7.5 * dt; p.addScaledVector(d, l > max ? max / l : 1);
+    if (!this.haende) this.haende = neu.map((p) => p.clone()); const zieh = 1 - Math.exp(-dt / (see ? 0.06 : 0.09)); this.haende.forEach((p, i) => { const d = neu[i].clone().sub(p).multiplyScalar(zieh), l = d.length(), max = 7.5 * dt; p.addScaledVector(d, l > max ? max / l : 1);
       // Die Hand gleitet übers Deck zur Kante und erst dort hinunter
       if (see && e.tief < 0.3 && this.sitz < 0.5) { const f = h.arm[i].f.clone().normalize(), q = f.clone().cross(h.arm[i].m).normalize(); for (let k = 0; k < 4; k++) { let w = null; for (const [x, y, r] of [[0, 0, 0.034], [0.075, 0.034, 0.022], [0.075, -0.034, 0.022], [0.07, 0.065, 0.012], [0.07, -0.065, 0.012], [0.085, 0.088, 0.012], [0.085, -0.088, 0.012], [0.15, 0, 0.018]]) { const g = this.frei(p.clone().addScaledVector(f, x).addScaledVector(q, y), r); if (g && (!w || g.length() > w.length())) w = g; } if (!w) break; p.add(w); } } });      // schneller als 7,5 m/s ist keine Hand
+    // Der Griff bleibt so nah am Körper, dass kein Arm ganz durchgestreckt ist
+    if (e.griff) for (let k = 0; k < 2; k++) { const zuWeit = Math.max(...[0, 1].map((i) => h.arm[i].stange.distanceTo(B['upperarm_' + S[i]].p) - GRIFF.streck * (this.mass[i].arm[0] + this.mass[i].arm[1] + this.faust[i].weit))); if (zuWeit > 0) for (const a of h.arm) a.stange.addScaledVector(e.griff.zug, -zuWeit * 1.1); }
     for (const i of [0, 1]) {
       const s = S[i], m = this.mass[i], a = h.arm[i], c = kl[i], u = B['upperarm_' + s], l = B['lowerarm_' + s], hd = B['hand_' + s]; let ziel = this.haende[i];
+      const fa0 = this.faust[i], halt = a.stange && this.halten(u.p, a, fa0, m); if (halt) { ziel = halt.p; this.haende[i].copy(ziel); }
       // Das Schlüsselbein geht mit, wenn die Hand weit weg ist
       const ri = ziel.clone().sub(u.p), weit = smooth(0.30, 0.52, ri.length()) * (see ? 0.55 : 0.30), ruh = u.p.clone().sub(c.p).normalize(); ri.normalize(); c.d.premultiply(new Q4().setFromUnitVectors(ruh, ruh.clone().lerp(ri, weit).normalize())); c.q.copy(c.d).multiply(c.q0); this.ort(u);
       const kipp = new Q4().slerp(dreh, a.w), ell = a.ell.clone().normalize().applyQuaternion(kipp), zu = ziel.clone().sub(u.p).normalize(); ell.addScaledVector(zu, -ell.dot(zu)).normalize(); 
@@ -204,14 +248,14 @@ export class Koerper {
         }
       const g = this.gelenk(u.p, ziel, m.arm, ell), r1 = l.p0.clone().sub(u.p0), r2 = hd.p0.clone().sub(l.p0), li = hd.p0.clone().sub(u.p0).normalize();
       u.d.copy(von(r1, m.ell, g.mitte.clone().sub(u.p), g.n)); u.q.copy(u.d).multiply(u.q0); this.ort(l); const unter = g.ende.clone().sub(g.mitte).normalize(); l.d.copy(von(r2, m.ell, unter, g.n)); void li;
-      { const f = a.f.clone().applyQuaternion(kipp).normalize(); if (a.w > 0) f.lerp(unter, 0.62 * a.w); hd.d.copy(von(m.f, m.m, f, a.m.clone().applyQuaternion(kipp))); }
+      { const f = a.f.clone().applyQuaternion(kipp).normalize(); if (a.w > 0) f.lerp(unter, 0.62 * a.w); hd.d.copy(halt ? halt.d : von(m.f, m.m, f, a.m.clone().applyQuaternion(kipp))); }
       // Das Handgelenk knickt höchstens so weit, wie es ein echtes kann. Drehen tut sich der ganze Unterarm
-      const fd = m.f.clone().applyQuaternion(hd.d), w = fd.angleTo(unter), max = 0.95; if (w > max) hd.d.premultiply(new Q4().setFromAxisAngle(fd.clone().cross(unter).normalize(), w - max));
+      const fd = m.f.clone().applyQuaternion(hd.d), w = fd.angleTo(unter), max = 0.95; if (w > max && !halt) hd.d.premultiply(new Q4().setFromAxisAngle(fd.clone().cross(unter).normalize(), w - max));
       const rel = hd.d.clone().multiply(l.d.clone().invert()), tw = new Q4(unter.x * (rel.x * unter.x + rel.y * unter.y + rel.z * unter.z), unter.y * (rel.x * unter.x + rel.y * unter.y + rel.z * unter.z), unter.z * (rel.x * unter.x + rel.y * unter.y + rel.z * unter.z), rel.w); if (tw.lengthSq() > 1e-6) { tw.normalize(); l.d.premultiply(new Q4().slerp(tw, 0.6)); }
       l.q.copy(l.d).multiply(l.q0); this.ort(hd); hd.q.copy(hd.d).multiply(hd.q0);
       // Finger krümmen. Läge eine Spitze im Brett, streckt sich der Finger so weit, bis sie aufliegt
-      const heikel = see && e.tief < 0.3 && this.sitz < 0.5; [...FINGER, 'thumb'].forEach((n, j) => { const daumen = j === 4; let fa = a.faust * (daumen ? 0.35 : 0.85 + 0.12 * j); for (let mal = 0; mal < 7; mal++) {
-        let d = hd.d; for (let g2 = 1; g2 <= 3; g2++) { const k = B[`${n}_0${g2}_${s}`]; this.ort(k); k.d.copy(d).multiply(new Q4().setFromAxisAngle(m.kr, fa * (daumen ? 1 : g2 === 1 ? 0.55 : 1.0))); k.q.copy(k.d).multiply(k.q0); d = k.d; }
+      const heikel = see && e.tief < 0.3 && this.sitz < 0.5; [...FINGER, 'thumb'].forEach((n, j) => { const daumen = j === 4; let fa = lerp(a.faust, -0.24, smooth(0, 0.6, this.offen)) * (daumen ? 0.35 : 0.85 + 0.12 * j); for (let mal = 0; mal < 7; mal++) {
+        let d = hd.d; for (let g2 = 1; g2 <= 3; g2++) { const k = B[`${n}_0${g2}_${s}`]; this.ort(k); k.d.copy(d).multiply(new Q4().setFromAxisAngle(m.kr, fa * (daumen ? 1 : g2 === 1 ? 0.55 : 1.0))); if (this.zu > 0) k.d.slerp(hd.d.clone().multiply(fa0.dreh[`${n}_0${g2}_${s}`]), smooth(0, 1, this.zu)); k.q.copy(k.d).multiply(k.q0); d = k.d; }
         if (!heikel) break; const k3 = B[`${n}_03_${s}`], k2 = B[`${n}_02_${s}`], sp = k3.p.clone().add(k3.p0.clone().sub(k2.p0).applyQuaternion(k3.d)); if (!this.frei(sp, 0.007) && !this.frei(k3.p, 0.008)) break; fa -= 0.13; }
         // Strecken reicht beim Daumen nicht immer, wenn die Hand über eine dicke Kante ins Wasser gleitet: um den fehlenden Weg herausdrehen
         const k1 = daumen && B[`thumb_01_${s}`], k3 = daumen && B[`thumb_03_${s}`], w = heikel && daumen && this.frei(k3.p, 0.008); if (w) { const raus = new Q4().setFromUnitVectors(k3.p.clone().sub(k1.p).normalize(), k3.p.clone().add(w).sub(k1.p).normalize()); for (let g2 = 1; g2 <= 3; g2++) { const k = B[`thumb_0${g2}_${s}`]; this.ort(k); k.d.premultiply(raus); k.q.copy(k.d).multiply(k.q0); } } });
@@ -221,12 +265,12 @@ export class Koerper {
   blenden(e, see) {
     const lok = {}; for (const k of this.folge) lok[k.o.name] = k.eltern ? k.eltern.d.clone().invert().multiply(k.d) : k.d.clone(); if (this.lokal) gleich(lok, this.lokal); this.lokal = lok; if (this.mix >= 1) return;
     const rest = e.auge.clone().sub(this.b.head.p).sub(this.auge0.clone().applyQuaternion(this.b.head.d));      // so weit hängt der Kopf in der fertigen Haltung unter dem Auge
-    const q = smooth(0, 1, this.mix), B = this.b, neu = {}; if (this.mix < 0.12) gleich(lok, this.alt);
-    for (const k of this.folge) { const n = k.o.name; neu[n] = weg(this.alt[n], lok[n], q); if (n === 'Root') continue; k.d.copy(k.eltern ? k.eltern.d.clone().multiply(neu[n]) : neu[n]); if (n !== 'pelvis') this.ort(k); }
+    const q = smooth(0, 1, this.mix), B = this.b, neu = {}, seil = !this.nass, schnell = seil ? smooth(0, 0.25, this.mix) : q; if (this.mix < 0.12) gleich(lok, this.alt);
+    for (const k of this.folge) { const n = k.o.name; neu[n] = weg(this.alt[n], lok[n], seil && /_0[123]_[lr]$/.test(n) && !/spine|neck/.test(n) ? schnell : q); if (n === 'Root') continue; k.d.copy(k.eltern ? k.eltern.d.clone().multiply(neu[n]) : neu[n]); if (n !== 'pelvis') this.ort(k); }
     // Becken so, dass der Kopf wieder am Auge sitzt, in der Mitte des Sprungs etwas höher: die Beine schwingen darunter durch
-    const ziel = e.auge.clone().sub(this.auge0.clone().applyQuaternion(B.head.d)), weg0 = ziel.sub(B.head.p).addScaledVector(rest, -q); if (!see) weg0.y += 0.05 * Math.sin(Math.PI * q); B.pelvis.p.add(weg0); for (const k of this.folge) if (k.o.name !== 'Root' && k.o.name !== 'pelvis') this.ort(k);
+    const ziel = e.auge.clone().sub(this.auge0.clone().applyQuaternion(B.head.d)), weg0 = ziel.sub(B.head.p).addScaledVector(rest, -q); if (!see && !seil) weg0.y += 0.05 * Math.sin(Math.PI * q); B.pelvis.p.add(weg0); for (const k of this.folge) if (k.o.name !== 'Root' && k.o.name !== 'pelvis') this.ort(k);
     // Pop-up: Die Hände drücken neben der Brust vom Brett ab
-    const st = see ? 0 : smooth(0, 0.15, this.mix) * (1 - smooth(0.30, 0.85, this.mix)); if (st > 0) for (const i of [0, 1]) {
+    const st = see || seil ? 0 : smooth(0, 0.15, this.mix) * (1 - smooth(0.30, 0.85, this.mix)); if (st > 0) for (const i of [0, 1]) {
       const s = S[i], m = this.mass[i], u = B['upperarm_' + s], l = B['lowerarm_' + s], hd = B['hand_' + s], x = (i ? 1 : -1) * 0.19, z = hd.p.clone().lerp(v(x, this.brett.hoch(x, -0.2) + 0.05, -0.2), st), li = hd.p.clone().sub(u.p).normalize(), pol = l.p.clone().sub(u.p); pol.addScaledVector(li, -pol.dot(li)).lerp(v(x, 0.1, 0.2), st * 0.5);
       const g = this.gelenk(u.p, z, m.arm, pol), handD = hd.d.clone(), flach = von(m.f, m.m, v(-x * 0.6, 0, -1), v(0, -1, 0)); u.d.copy(von(l.p0.clone().sub(u.p0), m.ell, g.mitte.clone().sub(u.p), g.n)); this.ort(l); l.d.copy(von(hd.p0.clone().sub(l.p0), m.ell, g.ende.clone().sub(g.mitte), g.n)); this.ort(hd); if (handD.dot(flach) < 0) flach.set(-flach.x, -flach.y, -flach.z, -flach.w); const dh = weg(handD, flach, st), dr = dh.clone().multiply(handD.clone().invert()); hd.d.copy(dh);
       for (const k of this.folge) if (new RegExp(`^(index|middle|ring|pinky|thumb)_.*_${s}$`).test(k.o.name)) { k.d.premultiply(dr); this.ort(k); }

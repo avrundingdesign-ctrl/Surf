@@ -38,11 +38,15 @@ export class NazareSpiel {
     });
   }
 
-  // Nach dem Rig, vor der Figur: Küste und Jetski stehen, die Hände bekommen den Griff
+  // Nach dem Rig, vor der Figur: Küste und Jetski stehen, die Haltung weiß, wohin das Seil zieht
   stelle(dt, { lauf, rig, wer, oz, film, spray }) {
     this.zeit += dt; this.lage = stelleKueste(this.land, this.wave, wer.z, oz); this.lauf = lauf; const amSeil = !film && lauf.amSeil;
-    this.brandung(dt, spray); this.walzen(dt, spray, lauf); this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = lauf.modus === 'ziehen' && !film ? lauf.blick : null; if (film) return; if (amSeil) rig.griff = this.ski.griffAn(rig, lauf.ski, oz);
-    this.ski.update(dt, lauf.ski, rig, amSeil, oz, this.zeit); if (dt > 0) this.ski.spritzen(dt, spray, lauf.ski);
+    this.brandung(dt, spray); this.walzen(dt, spray, lauf); this.ski.gruppe.visible = !film; rig.griff = null; rig.amSeil = lauf.modus === 'ziehen' && !film ? lauf.blick : null; if (film) return;
+    const zug = this.ski.update(dt, lauf.ski, rig, oz, this.zeit); this.ski.skiV = lauf.ski.v; if (amSeil) rig.griff = zug; if (dt > 0) this.ski.spritzen(dt, spray, lauf.ski);
+  }
+  // Nach der Figur: Seil und Griff, dort wo die Hände wirklich sind
+  leine(dt, { lauf, rig, figur, oz, film, kamera, hoehe }) {
+    if (!film) this.ski.leineAn(dt, { rig, zug: rig.griff, haelt: !!rig.griff, faeuste: figur?.visible ? figur.userData.faeuste() : null, v: lauf.surfer.v, oz, t: this.zeit, kamera, hoehe });
   }
   // Brandung am Felsfuß: Wo der Fels das Wasser berührt, steigt mit jeder Welle eine Wolke auf. Die Stellen kommen aus dem Netz der Küste, Takt aus dem Swell, Höhe geschätzt
   fuss(land) {

@@ -95,8 +95,10 @@ export async function ladeFigur(shared, datei) {
       if (dt > 0 && this.an) koerper.update(dt, e); figur.matrix.copy(rig.board.matrix); figur.matrixWorldNeedsUpdate = true;
       // Im harten Turn an der Lippe liegt man so weit draußen, dass der Blick am eigenen Rumpf entlanggeht und das Shirt das Bild füllt (sonst liegt die Brust mindestens 80 Grad daneben).
       // Für diese paar Bilder bleibt der Körper weg. Wer mit S über die Schulter oder mit der Maus an sich hinunterschaut, soll sich sehen
-      if (!see && this.eigen && rig.back < 0.02 && Math.abs(rig.schau[0]) + Math.abs(rig.schau[1]) < 0.05) { rig.cam.getWorldDirection(blick); brust.copy(koerper.b.spine_03.p).applyMatrix4(rig.board.matrix).sub(rig.kopf).normalize(); if (brust.dot(blick) > 0.2) figur.visible = false; }
+      if (!see && this.eigen && !rig.griff && rig.back < 0.02 && Math.abs(rig.schau[0]) + Math.abs(rig.schau[1]) < 0.05) { rig.cam.getWorldDirection(blick); brust.copy(koerper.b.spine_03.p).applyMatrix4(rig.board.matrix).sub(rig.kopf).normalize(); if (brust.dot(blick) > 0.2) figur.visible = false; }
     },
+    // beide Fäuste im Raum des Bildes, für den Griff am Seil. Nach update() rufen
+    faeuste: () => koerper.faeuste().map((f) => ({ p: f.p.applyMatrix4(figur.matrix), achse: f.achse.transformDirection(figur.matrix), flaeche: f.flaeche.applyMatrix4(figur.matrix) })),
     netze, kopf(an) { this.eigen = !an; KOPF.forEach((n) => { if (netze[n]) netze[n].visible = an; }); } };
   return figur;
 }

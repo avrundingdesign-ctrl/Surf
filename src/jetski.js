@@ -2,6 +2,7 @@
 // verschmolzen (rund 3.000 Dreiecke, ein Aufruf). Maße und Form sind geschätzt, kein bestimmtes Modell. Wo er fährt, sagt schlepp.js.
 import * as THREE from 'three';
 import { clamp, lerp, WAVE } from './profile.js';
+import { GRIFF } from './pose.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = Math.random;
 const FARBE = { rumpf: '#f1eee6', bauch: '#1b2126', streif: '#d8432b', sitz: '#22272b', anzug: '#14181c', weste: '#e2622a', helm: '#d9b52a', haut: '#b98563', matte: '#2c4f8f', metall: '#8b9298' };
@@ -33,39 +34,66 @@ function modell() {
   S.glied(V(-0.36, 1.12, -0.42), V(0.36, 1.12, -0.42), 0.022, F.metall); S.glied(V(0, 0.95, -0.5), V(0, 1.12, -0.42), 0.04, F.bauch);
   // Schlitten hinten: flache Matte mit Griffen
   S.haut([[1.42, 0.36, 0.10], [1.6, 0.46, 0.08], [2.6, 0.48, 0.05], [2.85, 0.40, 0.08]].map(([z, b, y]) => [z, [[0, y - 0.05], [b, y - 0.03], [b, y + 0.10], [b * 0.9, y + 0.15], [0, y + 0.15]]]), [F.bauch, F.matte, F.matte, F.matte]); for (const x of [-0.36, 0.36]) S.glied(V(x, 0.26, 1.75), V(x, 0.26, 2.55), 0.018, F.streif);
+  S.glied(V(0, 0.18, 2.74), V(0, 0.27, 2.80), 0.016, F.metall); S.dazu(new THREE.TorusGeometry(0.028, 0.007, 6, 14).translate(0, 0.27, 2.82), F.metall);      // Öse fürs Seil
   // Fahrer: sitzt, leicht nach vorn, Blick voraus
   for (const s of [-1, 1]) { S.glied(V(s * 0.12, 0.98, 0.38), V(s * 0.30, 0.86, -0.02), 0.095, F.anzug, 0.07); S.glied(V(s * 0.30, 0.86, -0.02), V(s * 0.32, 0.50, 0.16), 0.068, F.anzug, 0.05); S.glied(V(s * 0.32, 0.47, 0.20), V(s * 0.32, 0.46, 0.0), 0.05, F.bauch); S.glied(V(s * 0.21, 1.44, 0.16), V(s * 0.33, 1.22, -0.06), 0.055, F.anzug, 0.045); S.glied(V(s * 0.33, 1.22, -0.06), V(s * 0.30, 1.13, -0.39), 0.043, F.anzug, 0.035); S.glied(V(s * 0.30, 1.13, -0.39), V(s * 0.27, 1.13, -0.43), 0.042, F.haut); }
   S.glied(V(0, 1.02, 0.38), V(0, 1.38, 0.20), 0.155, F.weste, 0.175); S.glied(V(-0.13, 1.42, 0.17), V(0.13, 1.42, 0.17), 0.085, F.weste); S.glied(V(0, 1.46, 0.15), V(0, 1.58, 0.11), 0.055, F.haut); S.dazu(new THREE.SphereGeometry(0.135, 14, 10).scale(1, 1.05, 1.12).translate(0, 1.69, 0.08), F.helm); S.dazu(new THREE.SphereGeometry(0.105, 12, 8).translate(0, 1.655, 0.02), F.haut);
   return S.fertig();
 }
 
-const SEIL = 22;                                      // Stücke im Seil
+const SEIL = 26, SEITEN = 6;                          // Stücke im Seil, Kanten rundum
+export const LEINE = {
+  oese: [0, 0.27, 2.80],     // hinten am Schlitten, im Raum des Jetskis
+  dreieck: 0.42,             // so weit vor dem Griff laufen die beiden Enden zusammen, m
+  dick: 0.0042,              // Halbmesser, m. Weit weg nie schmaler als gut ein Bildpunkt
+  halt: 0.05,                // so lange gehen die Finger auf, bevor der Griff davonfliegt, s
+};
+// Griff mit dem Dreieck davor: Rohr mit Schaumstoff, an jedem Ende eine Kappe
+function griffNetz() {
+  const S = sammler(), l = GRIFF.lang / 2, r = GRIFF.dick, zyl = (r, von, bis, farbe, n = 26) => S.dazu(new THREE.CylinderGeometry(r, r, bis - von, n).translate(0, (von + bis) / 2, 0), farbe);
+  zyl(r, -l + 0.018, l - 0.018, '#1d2225'); for (const s of [-1, 1]) { zyl(r + 0.0025, s > 0 ? l - 0.026 : -l, s > 0 ? l : -l + 0.026, '#a83a26'); } return S.fertig();
+}
 export class Jetski {
   constructor(shared) {
     const lager = this.gruppe = new THREE.Group(); this.mesh = new THREE.Mesh(modell(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; lager.add(this.mesh);
-    const g = this.seil = new THREE.BufferGeometry(), idx = []; this.sp = new Float32Array((SEIL + 1) * 4 * 3); g.setAttribute('position', new THREE.BufferAttribute(this.sp, 3).setUsage(THREE.DynamicDrawUsage));
-    for (let i = 0; i < SEIL; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4; idx.push(a, a + 4, b, b, a + 4, b + 4); } g.setIndex(idx);
-    this.leine = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#c9572c', side: THREE.DoubleSide })); this.leine.frustumCulled = false; lager.add(this.leine);
-    this.griff = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.32, 8), new THREE.MeshStandardMaterial({ color: '#23282c', roughness: 0.7 })); this.griff.frustumCulled = false; this.griff.castShadow = true; lager.add(this.griff);
-    this.lose = null; this.hand = V(0, 0, 0); void shared; this.gischt = 0;
+    // Drei Schnüre in einem Netz: das Seil und die zwei kurzen Seiten des Dreiecks
+    const g = this.seil = new THREE.BufferGeometry(), idx = [], n = (SEIL + 1 + 4) * SEITEN; for (const [k, name] of [['sp', 'position'], ['sn', 'normal']]) { this[k] = new Float32Array(n * 3); g.setAttribute(name, new THREE.BufferAttribute(this[k], 3).setUsage(THREE.DynamicDrawUsage)); }
+    const rohr = (von, st) => { for (let i = 0; i < st; i++) for (let k = 0; k < SEITEN; k++) { const a = (von + i) * SEITEN + k, b = (von + i) * SEITEN + (k + 1) % SEITEN; idx.push(a, b, a + SEITEN, b, b + SEITEN, a + SEITEN); } }; rohr(0, SEIL); rohr(SEIL + 1, 1); rohr(SEIL + 3, 1); g.setIndex(idx);
+    this.leine = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#d0622f', roughness: 0.8, side: THREE.DoubleSide })); this.leine.frustumCulled = false; lager.add(this.leine);
+    this.griff = new THREE.Mesh(griffNetz(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })); this.griff.frustumCulled = false; this.griff.castShadow = true; lager.add(this.griff);
+    this.lose = null; this.hand = V(0, 0, 0); this.achse = V(1, 0, 0); this.oese = V(0, 0, 0); void shared;
   }
 
-  // Wo die Hände das Seil halten: vor der Brust, zum Jetski hin. rig.js hat den Kopf schon gesetzt. Im Raum des Bildes (z minus oz)
-  griffAn(rig, ski, oz) {
-    const zug = V(ski.p[0], ski.p[1] + 0.5, ski.p[2] - oz).sub(rig.kopf).normalize(), hoch = rig.body.clone(), achse = zug.clone().cross(hoch).normalize(); this.hand.copy(rig.kopf).addScaledVector(hoch, -0.29).addScaledVector(zug, 0.53); this.achse = achse;
-    return { p: this.hand, achse, zug };
-  }
-
-  // k: Zustand des Jetskis aus schlepp.js, amSeil: der Surfer hält den Griff
-  update(dt, k, rig, amSeil, oz, t) {
+  // Der Jetski steht. Zurück kommt, was die Haltung wissen muss: wohin das Seil zieht und wo am Körper oben ist (im Raum des Bildes, z minus oz)
+  update(dt, k, rig, oz, t) {
     const n = V(...k.n), h = V(...k.h), kipp = Math.sin(t * 6.1) * 0.02 + Math.sin(t * 9.7 + 1) * 0.015, r = h.clone().cross(n).normalize(); h.addScaledVector(n, 0.06 + kipp).normalize(); const o = r.clone().cross(h).normalize(), p = V(k.p[0], k.p[1], k.p[2] - oz).addScaledVector(n, 0.02 + 0.05 * Math.sin(t * 5.3));
-    this.mesh.matrix.makeBasis(r, o, h.clone().negate()).setPosition(p); this.mesh.matrixWorldNeedsUpdate = true;
-    // Seil vom Heck des Jetskis zum Griff, am Schluss fällt es lose ins Wasser und schleift hinterher
-    const a = p.clone().addScaledVector(o, 0.52).addScaledVector(h, -1.5); let b; if (amSeil) { b = this.hand.clone(); this.lose = { p: b.clone(), v: V(0, 1.5, 0), oz, t: 0 }; } else if (this.lose) { const L = this.lose; L.t += dt; L.p.z += L.oz - oz; L.oz = oz; const d = a.clone().sub(L.p), l = d.length(); L.v.y -= 9.81 * dt; if (l > 11) { L.p.addScaledVector(d, (l - 11) / l); L.v.multiplyScalar(0.9); } L.p.addScaledVector(L.v, dt); L.p.y = Math.max(L.p.y, p.y - 0.5 - 0.35 * L.t); b = L.p; } 
-    this.leine.visible = this.griff.visible = !!b && (amSeil || this.lose.t < 2.6); if (!this.leine.visible) return;
-    const d = b.clone().sub(a), hang = amSeil ? 0.10 + 0.05 * Math.sin(t * 13) : 0.5, q = V(d.z, 0, -d.x).normalize(), u = V(0, 1, 0), dick = amSeil && rig.amSeil ? 0.005 : 0.011;
-    for (let i = 0; i <= SEIL; i++) { const f = i / SEIL, m = a.clone().addScaledVector(d, f); m.y -= hang * 4 * f * (1 - f); for (const [c, x, y] of [[0, 1, 0], [1, 0, 1], [2, -1, 0], [3, 0, -1]]) { const j = (i * 4 + c) * 3; this.sp[j] = m.x + (q.x * x + u.x * y) * dick; this.sp[j + 1] = m.y + (q.y * x + u.y * y) * dick; this.sp[j + 2] = m.z + (q.z * x + u.z * y) * dick; } }
-    this.seil.attributes.position.needsUpdate = true; this.griff.position.copy(b); this.griff.quaternion.setFromUnitVectors(V(0, 1, 0), amSeil ? this.achse : q);
+    this.mesh.matrix.makeBasis(r, o, h.clone().negate()).setPosition(p); this.mesh.matrixWorldNeedsUpdate = true; this.unten = p.y; this.oese.set(...LEINE.oese).applyMatrix4(this.mesh.matrix);
+    const hoch = rig.body.clone().lerp(V(0, 1, 0), 0.6).normalize(); return { hoch,      // Der Körper liegt schräg an der Wand, den Griff hält man fast waagrecht
+       zug: this.oese.clone().sub(rig.kopf).addScaledVector(hoch, GRIFF.tief).normalize() };
+  }
+
+  // Seil und Griff, erst wenn der Körper steht: Der Griff sitzt immer dort, wo die Fäuste wirklich sind. faeuste: von figur.js, null ohne Körper.
+  // haelt: der Surfer hängt am Seil. v: sein Tempo, damit der losgelassene Griff von dort weiterfliegt
+  leineAn(dt, { rig, zug, haelt, faeuste, v, oz, t, kamera, hoehe }) {
+    const a = this.oese, g = this.griff, up = V(0, 1, 0);
+    if (haelt) {
+      if (faeuste) { const [l, r] = faeuste; this.hand.copy(l.p).add(r.p).multiplyScalar(0.5); this.achse.copy(r.p).sub(l.p).normalize(); }
+      else { this.hand.copy(rig.kopf).addScaledVector(zug.hoch, -GRIFF.tief).addScaledVector(zug.zug, GRIFF.vor); this.achse.copy(zug.zug).cross(zug.hoch).normalize(); }
+      this.lose = null; this.war = { oz, lang: a.distanceTo(this.hand) }; g.position.copy(this.hand); g.quaternion.setFromUnitVectors(up, this.achse);
+    } else {
+      if (!this.war) { this.leine.visible = g.visible = false; return; }
+      const L = this.lose ??= { p: this.hand.clone(), v: V(...v), q: g.quaternion.clone(), oz: this.war.oz, t: 0, um: V(0.3, 0.4, -1).normalize() }, d = a.clone().sub(L.p); L.t += dt; L.p.z += L.oz - oz; L.oz = oz; d.copy(a).sub(L.p); const l = d.length();
+      // Erst gehen die Finger auf, dann zieht das gespannte Seil den Griff mit einem Ruck nach vorn weg. Danach schleift er hinterher
+      if (faeuste && L.t < LEINE.halt) { L.p.copy(faeuste[0].p).add(faeuste[1].p).multiplyScalar(0.5); if (dt > 0) L.v.fromArray(v).addScaledVector(d, 7.5 / l).y += 0.9; }
+      else { L.v.y -= 9.81 * dt; if (l > this.war.lang) { L.p.addScaledVector(d, (l - this.war.lang) / l); L.v.lerp(V(...(this.skiV ?? [0, 0, 0])), 1 - Math.exp(-dt / 0.12)); } L.p.addScaledVector(L.v, dt); L.q.premultiply(new THREE.Quaternion().setFromAxisAngle(L.um, dt * 7 * Math.exp(-L.t / 0.8))); }
+      L.p.y = Math.max(L.p.y, this.unten - 0.5 - 0.35 * L.t); g.position.copy(L.p); g.quaternion.copy(L.q);
+    }
+    this.leine.visible = g.visible = haelt || this.lose.t < 2.6; if (!this.leine.visible) { this.war = null; return; }
+    // Knoten, an dem das Dreieck zusammenläuft, dann straff zum Schlitten. Hat das Seil Luft, hängt es durch
+    const m = g.position, z = a.clone().sub(m), weit = z.length(); z.normalize(); const kn = m.clone().addScaledVector(z, LEINE.dreieck), quer = up.clone().applyQuaternion(g.quaternion), ende = [-1, 1].map((s) => m.clone().addScaledVector(quer, s * (GRIFF.lang / 2 - 0.013))), d = a.clone().sub(kn), luft = Math.max(0, this.war.lang - weit), hang = haelt ? 0.012 + 0.006 * Math.sin(t * 31) : Math.min(1.2, 0.02 + Math.sqrt(0.375 * weit * luft)), fein = 0.9 * Math.tan(kamera.fov / 114.6) / hoehe;
+    let i = 0; const ring = (p, r) => { const dick = Math.max(LEINE.dick, fein * p.distanceTo(kamera.position)); for (let k = 0; k < SEITEN; k++) { const w = k / SEITEN * 6.2832, c = Math.cos(w), s = Math.sin(w); for (const [q, x, y] of [[0, r.a.x, r.b.x], [1, r.a.y, r.b.y], [2, r.a.z, r.b.z]]) { const e = x * c + y * s; this.sn[i * 3 + q] = e; this.sp[i * 3 + q] = (q ? q > 1 ? p.z : p.y : p.x) + e * dick; } i++; } }, rahmen = (d) => { const a = V(d.z, 0, -d.x).normalize(); return { a, b: d.clone().cross(a).normalize() }; };
+    { const R = rahmen(d); for (let k = 0; k <= SEIL; k++) { const f = (k / SEIL) ** 1.5, p = kn.clone().addScaledVector(d, f); p.y -= hang * 4 * f * (1 - f); ring(p, R); } } for (const e of ende) { const R = rahmen(kn.clone().sub(e)); ring(e, R); ring(kn, R); }
+    this.seil.attributes.position.needsUpdate = this.seil.attributes.normal.needsUpdate = true;
   }
 
   // Bugwelle, Schraubenwasser und der Strahl nach hinten oben
