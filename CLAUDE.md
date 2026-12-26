@@ -108,7 +108,7 @@ Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Le
 
 ## Stand 26.12.2026
 
-Auf `weiter`, vom Nutzer am 26.12.2026 mit „okay push“ freigegeben, noch nicht live: ungleiche Lippenkante, Schaumwulst und Gischt am Einschlag (`lippe.js`). Bildrate auf dem M4 in Chrome (0,75, 1440x900, nur „hohl“): 60 fps ohne verpasstes Bild, wie vorher. Auf dem Intel-Notebook nicht gemessen.
+Live seit dem späten Abend des 26.12.2026 (`main` = 3c81442, Shop unverändert): ungleiche Lippenkante, Schaumwulst und Gischt am Einschlag (`lippe.js`). Bildrate auf dem M4 in Chrome (0,75, 1440x900, nur „hohl“): 60 fps ohne verpasstes Bild, wie vorher. Auf dem Intel-Notebook nicht gemessen.
 
 Live seit dem Abend des 26.12.2026 (`main` = 35c6fbb, Shop = 2d216a2), vom Nutzer mit „passt alles“ abgenommen: Rechte mit Goofy/Regular, Nias, Hossegor mit A-Frames und Seitenwahl, Durchtauchen im Closeout, Seil und Griff in Nazaré. Bekannt: Mit dem Rücken zur Welle ragt der Körper an der Lippe manchmal groß ins Bild und wirkt von außen in tiefer Hocke zu krumm. Bildrate auf dem M4 in Chrome (0,75, 1440x900): 60 fps ohne verpasstes Bild in Hossegor, Nias und auf der Übungswelle, in Safari und auf dem Intel-Notebook nicht gemessen.
 
