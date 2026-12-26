@@ -20,7 +20,7 @@ import { BOARDS } from './boards.js'; import { BoardMenu, HaltungMenu, StufenMen
 import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
-import { clamp, smooth, TYPES, WAVE } from './profile.js';
+import { clamp, lerp, smooth, TYPES, WAVE } from './profile.js';
 import { closeoutFuer as closeoutHier, ladeSpot, masse, sonneZurWelle, spotHoehe, spotMenue, wellentempo } from './spot.js';
 import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
@@ -28,6 +28,7 @@ import { WindMenu, windWunsch } from './windmenu.js'; import { RiesenMenu } from
 import { ladeFigur } from './figur.js'; import { Eintauchen } from './eintauchen.js';
 import { Schlepp } from './schlepp.js'; import { NazareSpiel } from './nazarespiel.js';
 import { Linse } from './linse.js';
+import { Riff, GRUND } from './riff.js';
 import { Wertung, Rekorde, fahrt, liste, punkteVon, wort } from './wertung.js';
 import { Lernen } from './lernen.js';
 import { Aufnahme, Abspieler } from './aufnahme.js';
@@ -61,12 +62,13 @@ const shared = {
   uMass: { value: new THREE.Vector4(wave.ml, wave.mz, wave.kanalBreit, spot?.gross ? 1 / 15000 : 0.0013) }, uAnfang: { value: 1e6 },      // Maßstab sehr großer Wellen (Nazaré): Längen, Zeiten, Breite des Kanals, dazu die Dichte des Dunstes
   uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, ...windUniforms(wave.wind),
 };
+shared.uTief = { value: new THREE.Vector4(0.016, 0.135, 0.150, 0.11) }; shared.uTrueb = { value: 0 };      // Farbe und Trübung des Wassers von innen, siehe riff.js
 const spiegel = new Spiegel(renderer, camera, shared, SUN);
 const land = spot?.land && createLand(spot.land, shared, { ...spot.ort, swell: spot.swell }); if (land) { await land.userData.bereit; scene.add(land); }      // vor dem Wasser: am Beachbreak braucht das die Wasserlinie
 const water = createWater(wave.P, shared, 2, wave.gipfel), nachbarn = createNachbarn(wave.P, water, 4, wave.gipfel), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
-const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50);
+const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50); const hemi = new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5), LICHT = [[sun, 0xffdfb8, 3.0, 0xd2e6dc, 1.9], [hemi, 0xbfd8ee, 1.5, 0xb4dbe2, 1.6]].map(([l, a, x, b, y]) => ({ l, a: new THREE.Color(a), x, b: new THREE.Color(b), y }));      // Farbe und Stärke über und unter Wasser
 const gross = spot?.gross ? await NazareSpiel.lade(shared, scene, wave, Math.max(aniso, 4)) : null;      // sehr große Wellen: Jetski statt Paddeln, eigene Küste, Kamera auf der Klippe
-scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5));
+scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, hemi);
 const rig = new Rig(camera, board); rig.maus = input.maus;
 // Der Körper des Surfers. ?figur=aus lässt ihn weg, ohne die Datei läuft das Spiel wie früher
 const figur = await ladeFigur(shared, await pakete.figur); if (figur) {
@@ -79,6 +81,9 @@ const wwDaten = await ladeWeisswasser(await pakete.schaum), schaum = wwDaten && 
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
 await atmen();
 { const m = water.material, [loch, fleck] = water.userData.stoffe; for (const k of [loch, m]) { water.material = k; fleck.visible = nachbarn.children[0].visible = k === loch; renderer.compile(scene, camera); } }      // alles vorab übersetzen, sonst hakt es beim ersten Paddeln
+
+// Der Meeresboden fürs Tauchen (riff.js) lädt nach, das Spiel wartet nicht darauf. ?grund=aus lässt ihn weg
+let riff = null;
 
 // --- Wind und Riesenswell ---
 // Wasser, Gischt und Physik lesen wave.wind direkt. Die Form der Welle steckt in der Tabelle, die wird neu gebaut, sobald der Regler zur Ruhe kommt
@@ -116,6 +121,7 @@ const DT = 1 / 240, lauf = gross ? new Schlepp(wave, surfer) : new Ablauf(wave, 
 const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), HIER = spot ? opt.get('spot') : 'uebung', ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt', 'closeout', 'seite'].some((k) => opt.has(k)), online = new Online(lager);
 // Rechte in Nazaré: ?seite=rechts oder links erzwingt eine Seite, sonst entscheidet der Zufall, siehe ZUG.rechte in schlepp.js
 if (gross) { lauf.neueWelle = neueWelle; if (opt.has('seite')) lauf.rechte = opt.get('seite') === 'rechts' ? 1 : 0; if (!lauf.rechte) { wave.seite = 1; neueWelle(); } }      // die erste Welle ist da schon ausgelost
+if (GRUND[HIER] && lauf.lineup && opt.get('grund') !== 'aus') { riff = new Riff(HIER, shared, wave, spot, lauf.lineup); scene.add(riff.gruppe); riff.laden(renderer, camera, scene, Math.max(4, aniso)).catch((e) => { console.warn('Meeresboden:', e.message ?? e); scene.remove(riff.gruppe); riff = null; }); }
 const stufeId = () => STUFEN_IDS.find((i) => STUFEN[i] === surfer.stufe);
 // Die Schwierigkeit gilt ab dem nächsten Start im Line-up, denn die Welle selbst ändert sich mit. Das Startbild fährt immer leicht
 const offen = () => $('#tasten.on, #tabelle.on'), frei = () => (mode === 'menu' || mode === 'pause') && !offen();
@@ -347,7 +353,11 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   // Das Netz ist dort am feinsten, wo die Kamera steht. Von der Klippe aus sind das 900 m daneben, die Lippe hätte dann Ecken: dort liegt die Mitte beim Surfer
   const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(gross && !see ? lauf.nachbarn(oz) : plan ? andere(plan, wer.p[0]) : []); gross?.schnitt(!film && mode !== 'pause', lauf);
   const unten = !see && !draussen && !external && s.tief ? (0.45 + 0.41 * (s.trueb ?? 0)) * clamp((s.tief - 0.35) * 2.2) : 0;      // im Closeout durchgetaucht
-  $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : unten || (gross && !film ? lauf.gespuelt : 0);
+  // Mit Meeresboden wird das Wasser selbst trüb, wenn Weißwasser über einen läuft. Ohne ihn (noch nicht geladen) deckt wie früher eine Farbfläche alles zu
+  riff?.update(dt, { unter: shared.uUnter.value, weiss: see ? (lauf.paddler.zustand === 'unten' ? 1 : 0.6 * clamp(lauf.paddler.teppich() * 1.2)) : 0.8 * (s.trueb ?? 0), camera, m, oz, sonne: SUN, seite: wave.seite }); linse.klar = !!riff?.da;
+  // Unter Wasser: Brett und Körper im blaueren Licht. Küste, Gischt und die anderen Wellen sieht man von dort nicht
+  { const u = riff?.da ? shared.uUnter.value : 0, weg = u > 0.6; for (const { l, a, x, b, y } of LICHT) { l.color.lerpColors(a, b, u); l.intensity = lerp(x, y, u); } if (land) land.visible = !weg; spray.mesh.visible = nachbarn.visible = !weg; if (!riff) nachbarn.visible = spray.mesh.visible = true; }
+  $('#wipe').style.opacity = riff?.da && shared.uUnter.value > 0.01 ? 0 : see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : unten || (gross && !film ? lauf.gespuelt : 0);
 }
 
 const sec = (x) => zahl(x) + ' s';
@@ -470,7 +480,7 @@ function frame(now) {
 }
 // Zugriff für Tests: Zeit von Hand weiterdrehen und Einzelbilder ansehen
 window.__szurf = {
-  manual: false, gross, shared, spiegel, haltungen, board, figur, wertung, rekorde, online, regie, abspieler, sound, filmAn, filmAus, filmZu, wind: windmenu, riesen, get riesig() { return riesig; }, neueForm, pilot, pilotW, lauf, linse, spray, nachbarn, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, get film() { return film; }, set aussen(an) { aussen = an; live.neu(); }, input,
+  manual: false, gross, shared, spiegel, haltungen, board, figur, wertung, rekorde, online, regie, abspieler, sound, filmAn, filmAus, filmZu, wind: windmenu, riesen, get riesig() { return riesig; }, neueForm, pilot, pilotW, lauf, linse, spray, nachbarn, get riff() { return riff; }, wave, surfer, rig, renderer, camera, scene, restart, resize, load, get scale() { return scale; }, get mode() { return mode === 'spiel' ? lauf.modus : mode; }, get film() { return film; }, set aussen(an) { aussen = an; live.neu(); }, input,
   // cmdW: Eingabe im Wasser, ohne Angabe paddelt der Autopilot
   run(sec, cmd, ext, cmdW) { this.manual = true; forcedW = cmdW || null; forced = typeof cmd === 'function' ? cmd : cmd ? () => ({ steer: 0, back: false, crouch: false, ...cmd }) : null; external = ext || null; for (let t = 0; t < sec; t += 1 / 60) advance(1 / 60); renderer.render(scene, camera); linseDrauf(); const s = surfer; return { status: s.status, reason: s.reason, s: +s.f.s.toFixed(1), y: +s.p[1].toFixed(2), w: +s.w.toFixed(1), kmh: +s.kmh.toFixed(0), cut: s.cutbacks }; },
   play() { this.manual = false; forced = forcedW = null; external = null; last = performance.now(); naechstes(); },

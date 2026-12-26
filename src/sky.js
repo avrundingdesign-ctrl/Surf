@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const SUN = new THREE.Vector3(-0.50, 0.40, -0.77).normalize();
 
 export const SKY_GLSL = /* glsl */`
-uniform vec3 uSun; uniform highp float uCoastZ; uniform float uSeite; uniform float uT; uniform sampler2D tFoam;
+uniform vec3 uSun; uniform vec4 uTief; uniform float uTrueb; uniform highp float uCoastZ; uniform float uSeite; uniform float uT; uniform sampler2D tFoam;
 const vec3 SUNCOL = vec3(1.0, .83, .62);
 vec3 haze(vec3 d){
   float s = max(dot(normalize(vec3(d.x, .02, d.z)), normalize(vec3(uSun.x, .02, uSun.z))), 0.);
@@ -45,8 +45,9 @@ vec3 clouds(vec3 d, vec3 c){
   vec3 lit = mix(vec3(.80,.84,.90), vec3(1.25,1.06,.86), pow(s, 4.));
   return mix(c, lit * (1.05 - .35 * smoothstep(.6, .85, n)), k * .62);
 }
-// Blick ins Wasser hinein, wenn das Auge untergetaucht ist
-vec3 wassertiefe(vec3 d){ return mix(vec3(.016,.135,.150), vec3(.003,.030,.042), smoothstep(0., .75, -d.y)) * (1. + .5 * pow(max(dot(normalize(vec3(d.x, .3, d.z)), uSun), 0.), 3.)); }
+// Blick ins Wasser hinein, wenn das Auge untergetaucht ist. uTief: Farbe, dazu wie schnell alles darin verschwindet, je m (riff.js)
+vec3 wassertiefe(vec3 d){ float wolke = uTrueb > 0. ? 1. + uTrueb * 1.9 * (texture2D(tFoam, vec2(d.x + .5 * d.y, d.z - .4 * d.y) * .21 + uT * vec2(.055, .035)).b - .5) : 1.;      // aufgewirbelte Luftblasen ziehen in Schwaden vorbei
+  return wolke * uTief.rgb * mix(vec3(1.), vec3(.19,.22,.28), smoothstep(0., .75, -d.y)) * (1. + .5 * pow(max(dot(normalize(vec3(d.x, .3, d.z)), uSun), 0.), 3.)); }
 // billige Fassung für Spiegelungen
 vec3 cloudsLite(vec3 d, vec3 c){
   float n = texture2D(tFoam, d.xz * vec2(1., uSeite) / (d.y + .12) * .035).b;

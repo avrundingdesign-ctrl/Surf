@@ -182,8 +182,8 @@ export function createWater(profile, shared, step = 2, gipfel = false) {
       ${SKY_GLSL}
       uniform float uWeiss, uRand, uRest;
       ${ZONE_GLSL} uniform vec4 uHand[8];                                 // Wo eine Hand durchs Wasser ging: x, z, Alter in s, Stärke
-      #ifdef GIPFEL
       uniform float uUnter;
+      #ifdef GIPFEL
       #define TRUEB uUnter      // von vorn schaut man auch über Wasser unter die Lippe der anderen Gipfel
       #else
       #define TRUEB 1.
@@ -306,8 +306,14 @@ export function createWater(profile, shared, step = 2, gipfel = false) {
         #endif
         col = mix(col, fc, foam * .94);
 
+        // Das Auge ist unter Wasser: Steil nach oben sieht man durch die Oberfläche den Himmel, flacher als 49 Grad ist sie ein Spiegel für Wasser und Riff
+        if (uUnter > 0. && !gl_FrontFacing) {
+          vec3 nn = normalize(mix(N, n, .8)); if (dot(nn, V) > 0.) nn = -nn; vec3 T = refract(V, nn, 1.33), S = reflect(V, nn), von = mix(wassertiefe(S), uTief.rgb * vec3(1.1,.80,.70), .55 * smoothstep(0., .5, -S.y));
+          if (dot(T, T) > 0.) { T.y = max(T.y, .02); T = normalize(T); vec3 himmel = cloudsLite(T, skyBase(T)) + SUNCOL * (pow(max(dot(T, uSun), 0.), 220.) * 6.); von = mix(himmel * vec3(.72,.95,1.), von, .02 + .98 * pow(1. - max(dot(T, -nn), 0.), 5.)); }
+          von = mix(von, vec3(.40,.62,.68) * (.55 + .75 * bub) * (1. - .45 * cov), clamp(foam, 0., 1.) * .85); col = mix(col, von, uUnter);      // Schaum lässt von oben Licht durch
+        }
         // Von unten gesehen verliert sich die Oberfläche nach ein paar Metern im trüben Wasser
-        col = uSee * TRUEB > 0. && !gl_FrontFacing ? mix(col, wassertiefe(V), uSee * TRUEB * (1. - exp(-dist * .11))) : mix(col, haze(V), 1. - exp(-dist * uMass.w));
+        float innen = max(gl_FrontFacing ? 0. : uSee * TRUEB, uUnter); col = innen > 0. ? mix(col, wassertiefe(V), innen * (1. - exp(-dist * uTief.w))) : mix(col, haze(V), 1. - exp(-dist * uMass.w));
         gl_FragColor = vec4(col, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
