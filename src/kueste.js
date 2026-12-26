@@ -89,6 +89,9 @@ const FEUCHT = 'c *= mix(vec3(1.), vec3(.74, .71, .68), smoothstep(uFlut + .35, 
 // Der Schaum auf dem Sand kommt im Takt des Shorebreaks: Ist der gebrochen, läuft er hinauf und zieht sich langsam zurück
 const AUFLAUF = 'float zeit = takt(-vL.z); lauf = .06 + n1 * .26 + (texture2D(tFoam, q / 19.).a - .49) * .34 + (texture2D(tFoam, q / 5.3).b - .48) * .16 + .42 * smoothstep(.31, .50, zeit) * (1. - smoothstep(.55, 1., zeit)); ';
 
+// Trockene Riffplatte (Nias): rauer Fels statt Sand. In den Tümpeln spiegelt sich der Himmel, Schaum liegt nur in Schlieren. fels: 1 auf dem Riff, 0 auf Sand
+const RIFF = 'float fels = 1. - sandig, grub = texture2D(tFoam, q / 13.).a * .5 + texture2D(tFoam, q / 4.3).b * .5; grub = smoothstep(.36, .62, grub + (texture2D(tFoam, q / 1.7).a - .5) * .35 + n1 * .5); c *= mix(1., .45 + .95 * grub, fels * exp(-dist / 260.)); lauf = mix(lauf, -.02 + n1 * .5, fels); ';
+
 // Was hängt bei diesem Wasserstand zusammen? Kuppen, die nicht am Strand hängen, bleiben knapp unter Wasser, sonst stünden sie wie Boote darin.
 // offen: 1, wo Wasser oder flacher Sand Verbindung zum Meer hat. Nur dort läuft Schaum auf, eine Senke auf dem Strand spiegelt bloß
 function ebbe({ kopf, H: roh }, stand) {
@@ -104,7 +107,7 @@ export function createKueste(land, shared, ortSpot) {
   const stand = ortSpot.swell?.stand, see = ortSpot.rinne && ebbe(land, stand); if (see) land = { ...land, H: see.H };
   const B = ortSpot.bilder ?? 'kueste', [hoch, richtung] = ortSpot.sonne, sonne = [Math.sin(richtung * RAD) * Math.cos(hoch * RAD), Math.sin(hoch * RAD), -Math.cos(richtung * RAD) * Math.cos(hoch * RAD)], K = land.kopf, gruppe = new THREE.Group();      // Achsen: Ost, oben, Süd
   const [tBaum, b1] = bild(`${B}-baeume.webp`, true), [tHaus, b2] = bild(`${B}-haeuser.webp`, true), [tBoden, b3] = bild(`${ortSpot.datei}-boden.webp`, true, 8), [tSand, b4] = bild('kueste-sand.webp', false, 8); tSand.wrapS = tSand.wrapT = THREE.RepeatWrapping; gruppe.userData.bereit = Promise.all([b1, b2, b3, b4]);
-  const mit = (u) => ({ ...shared, ...u }), flut = see ? 1.1 - stand : 0, g = gelaende(land, () => true, sonne, K.stufen, see ? Math.min(0, stand - 1) : 0);
+  const mit = (u) => ({ ...shared, ...u }), flut = see ? 1.1 - stand : 0, g = gelaende(land, () => true, sonne, K.stufen, see ? Math.min(0, stand - 1) : K.riff ? -0.6 : 0);
   const boden = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: mit({ tBoden: { value: tBoden }, tSand: { value: tSand }, uEcke: { value: new THREE.Vector3(K.boden.ecke[0] - K.mitte[0], K.boden.ecke[1] - K.mitte[1], K.boden.breite) }, ...(see && { uFlut: { value: flut } }) }),
     vertexShader: `attribute vec3 color; varying vec3 vC, vW, vL; ${see ? 'attribute float offen; varying float vO;' : ''} ${TIEFE} void main(){ ${see ? 'vO = offen;' : ''} vec4 w = modelMatrix * vec4(position, 1.); vC = color; vL = position; vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     fragmentShader: `varying vec3 vC, vW, vL; uniform sampler2D tBoden, tSand; uniform vec3 uEcke; ${see ? 'uniform float uFlut; varying float vO; ' : ''}${SKY_GLSL}${see ? ' ' + taktGlsl(ortSpot.swell.periode) : ''}
@@ -118,10 +121,10 @@ export function createKueste(land, shared, ortSpot) {
       c = mix(c, karte, innen);
       // Wasserkante: nasser Sand, der den Himmel spiegelt, und der Schaum der auslaufenden Welle. Höhe über dem Wasser macht den Streifen
       float n1 = texture2D(tFoam, q / 63.).b - .5, lauf = .34 + n1 * .5 + .24 * sin(uT * .47 + n1 * 9. + q.x * .021) + .10 * sin(uT * .93 + q.x * .083), h = vW.y;
-      ${see ? AUFLAUF + FEUCHT : ''}float nass = smoothstep(1.35, .8, h + n1 * .9); c *= mix(vec3(1.), vec3(.50, .47, .46), nass); vec3 R = reflect(V, normalize(vec3((korn - .5) * .10, 1.).xzy)); R.y = abs(R.y); float fr = .02 + .98 * pow(1. - clamp(-V.y, 0., 1.), 5.);
-      c = mix(c, haze(R), fr * smoothstep(1.0, .35, h + n1 * .6) * .55);
+      ${see ? AUFLAUF + FEUCHT : ''}${K.riff ? RIFF : ''}float nass = smoothstep(1.35, .8, h + n1 * .9); c *= mix(vec3(1.), vec3(.50, .47, .46), nass); vec3 R = reflect(V, normalize(vec3((korn - .5) * .10, 1.).xzy)); R.y = abs(R.y); float fr = .02 + .98 * pow(1. - clamp(-V.y, 0., 1.), 5.);
+      c = mix(c, haze(R), fr * smoothstep(1.0, .35, h + n1 * .6) * ${K.riff ? 'mix(.55, .75 * smoothstep(.6, .1, grub), fels)' : '.55'});
       float spitze = texture2D(tFoam, q / 7. + vec2(0., uT * .01)).r, saum = smoothstep(lauf + .05, lauf - .02, h) * (smoothstep(lauf - .16, lauf - .03, h) + .75 * smoothstep(.30, .72, spitze + n1 * .5));
-      ${see ? 'saum *= smoothstep(.35, .75, vO);' : ''}c = mix(c, vec3(.86, .88, .88) * (.55 + .35 * uSun.y / .4), clamp(saum, 0., 1.) * innen); ${ENDE} }` });
+      ${see ? 'saum *= smoothstep(.35, .75, vO);' : K.riff ? 'saum = mix(saum, max(saum * .55 * smoothstep(.1, .7, grub), .85 * smoothstep(.09, .02, h + n1 * .12 + (grub - .5) * .05) * smoothstep(.34, .60, texture2D(tFoam, q / 5.3 + vec2(uT * .012, 0.)).r + (texture2D(tFoam, q / 1.9).a - .5) * .5)), fels);' : ''}c = mix(c, vec3(.86, .88, .88) * (.55 + .35 * uSun.y / .4), clamp(saum, 0., 1.) * innen); ${ENDE} }` });
   const haus = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: mit({ tHaus: { value: tHaus } }),
     vertexShader: `attribute vec3 uvw; attribute vec4 kachel, ton; attribute float sonnig; varying vec3 vW, vU; varying vec4 vK, vT; varying float vS; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vU = uvw; vK = kachel; vT = ton; vS = sonnig; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     fragmentShader: `varying vec3 vW, vU; varying vec4 vK, vT; varying float vS; uniform sampler2D tHaus; ${SKY_GLSL} void main(){ vec3 D = vW - cameraPosition; float dist = length(D), alpha = 1.;
