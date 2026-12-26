@@ -71,7 +71,7 @@ scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.m
 const rig = new Rig(camera, board); rig.maus = input.maus;
 // Der Körper des Surfers. ?figur=aus lässt ihn weg, ohne die Datei läuft das Spiel wie früher
 const figur = await ladeFigur(shared, await pakete.figur); if (figur) {
-  scene.add(figur, sun.target); figur.userData.kopf(false);
+  scene.add(figur, sun.target); figur.userData.kopf(false); figur.userData.arme = opt.get('arme');
   // Schatten nur für Figur und Brett: ein kleines Bild, das mitfährt
   if (opt.get('schatten') !== 'aus') { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const c = sun.shadow.camera; c.left = c.bottom = -1.5; c.right = c.top = 1.5; c.near = 0.5; c.far = 9; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.006; sun.shadow.radius = 2.5; }
 }

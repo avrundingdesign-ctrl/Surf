@@ -5,12 +5,12 @@
 // Woher: M = gemessen (Mitte über mehrere Bilder, aus einem einzigen Blickwinkel, nach vorn und hinten darum auf rund 15 Grad unsicher), B = nach dem Bild eingestellt, G = geschätzt
 import { clamp, lerp, smooth } from './profile.js';
 
-const H = (brust, v1, v2, h1, h2, finger = 0.16) => ({ brust, vorn: { ober: v1, unter: v2 }, hinten: { ober: h1, unter: h2 }, finger });
+const H = (brust, v1, v2, h1, h2, finger = 0.30) => ({ brust, vorn: { ober: v1, unter: v2 }, hinten: { ober: h1, unter: h2 }, finger });
 export const STIL = {
   bauch: {      // Bauch zur Welle
     trimm: H(56, [0.30, 0.42, -0.86], [0.80, 0.10, -0.55], [0.36, -0.42, -0.80], [0.76, 0.26, -0.50]),      // M, 3 Surfer
     hocke: H(64, [0.50, 0.50, -0.69], [0.84, 0.20, -0.46], [0.62, -0.46, -0.60], [0.92, 0.10, -0.22]),      // M
-    tube: H(72, [0.80, 0.32, -0.50], [0.76, -0.48, 0.05], [0.74, -0.30, -0.58], [0.78, 0.40, 0.00], 0.24),   // M
+    tube: H(72, [0.80, 0.32, -0.50], [0.76, -0.48, 0.05], [0.74, -0.30, -0.58], [0.78, 0.40, 0.00], 0.34),   // M
     unten: H(30, [0.25, 0.64, -0.71], [0.70, 0.64, -0.30], [-0.27, -0.52, -0.80], [-0.12, -0.42, -0.86]),     // M: Bottom Turn, der hintere Arm streckt sich nach hinten
     auf: H(22, [0.06, 0.92, -0.38], [0.45, 0.88, -0.05], [0.04, -0.83, -0.50], [0.40, -0.70, -0.52]),         // M: hoch zur Lippe, Arme offen
     lippe: H(76, [0.52, 0.72, -0.20], [0.82, 0.25, 0.30], [0.40, -0.66, -0.52], [0.66, 0.05, -0.10]),         // vorn M, hinten B: Turn an der Lippe und Cutback
@@ -19,7 +19,7 @@ export const STIL = {
   ruecken: {    // Rücken zur Welle
     trimm: H(74, [0.56, 0.48, -0.64], [0.84, -0.04, -0.34], [0.44, -0.48, -0.66], [0.72, 0.12, -0.46]),       // M, 1 Surfer
     hocke: H(76, [0.72, 0.34, -0.54], [0.92, -0.14, -0.22], [0.70, -0.40, -0.55], [0.84, 0.22, -0.36]),       // M
-    tube: H(80, [0.55, 0.66, -0.40], [0.80, 0.42, 0.10], [0.74, -0.30, -0.58], [0.78, 0.40, -0.20], 0.24),    // G, die hintere Hand geht hier ohnehin an die Kante (pose.js)
+    tube: H(80, [0.55, 0.66, -0.40], [0.80, 0.42, 0.10], [0.74, -0.30, -0.58], [0.78, 0.40, -0.20], 0.34),    // G, die hintere Hand geht hier ohnehin an die Kante (pose.js)
     unten: H(82, [-0.05, 0.86, -0.42], [0.36, 0.88, 0.05], [0.62, -0.20, -0.74], [0.80, 0.28, -0.46]),        // B: vorderer Arm öffnet zur Welle, hinterer greift vor
     auf: H(80, [0.12, 0.88, -0.38], [0.50, 0.80, 0.05], [0.31, -0.62, -0.70], [0.66, -0.10, -0.62]),          // B
     lippe: H(66, [0.62, 0.45, -0.60], [0.86, 0.05, -0.20], [0.20, -0.80, -0.50], [0.55, -0.45, -0.40]),       // B

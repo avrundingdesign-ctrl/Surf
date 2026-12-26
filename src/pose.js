@@ -34,7 +34,7 @@ const gleich = (h, ref) => { for (const n of Object.keys(h)) { const x = h[n], y
 // Gedämpfte Feder ohne Überschwingen, genau gerechnet und darum für jede Bilddauer gleich: o[k] läuft zum Ziel, o[k + 'V'] ist sein Tempo
 const nach = (o, k, ziel, w, dt) => { const x = o[k] - ziel, u = o[k + 'V'] + w * x, z = Math.exp(-w * dt); o[k] = ziel + (x + u * dt) * z; o[k + 'V'] = (o[k + 'V'] - w * u * dt) * z; };
 // Arme beim Fahren: Masse an einer Feder in der Welt, nicht am Brett. w = wie straff (1/s), d = Dämpfung, kraft = mehr schafft kein Arm (m/s²), mit = so weit weiß die Hand, wohin die Schulter will, masse = Anteil, den ein Stoß der Schulter durchreißt
-const ARM = { w: [9.5, 10.5], d: 0.85, kraft: 45, mit: 0.55, masse: 0.30, takt: 1 / 240, knick: 48 * RAD, streck: 168 * RAD };
+const ARM = { w: [8, 9], d: 0.85, kraft: 45, mit: 0.55, masse: 0.30, takt: 1 / 240, knick: 48 * RAD, streck: 168 * RAD };
 // Der Arm ist l lang gestreckt: So lang wird er wirklich, kurz vor dem Ende immer zäher
 const nachgeben = (l, [a, b]) => { const L = (a + b) * 0.985 + 0.02, ab = L * 0.88, r = L - ab; return l <= ab ? l : ab + r * (1 - Math.exp(-(l - ab) / r)); };
 // Prüfpunkte der Hand: so weit entlang der Finger, so weit quer, Halbmesser
@@ -253,12 +253,14 @@ export class Koerper {
   // Wohin zeigt der Ellbogen? Er dreht um die Linie Schulter-Hand, mit eigenem Schwung und in der Welt, und sucht sich einen Weg am Rumpf vorbei
   ellbogen(i, soll, schulter, ziel, arm, a = this.arme[i]) {
     const dt = this.dauerBild, zu = ziel.clone().sub(schulter).normalize(), t = soll.clone(), sicher = smooth(0.05, 0.25, t.clone().addScaledVector(zu, -t.dot(zu)).length());
-    for (let k = 0; k < 4; k++) { const g = this.gelenk(schulter, ziel, arm, t), r = this.ausKoerper(g.mitte, 0.055, i ? 1 : -1); t.copy(g.n); if (!r) break; const m = g.mitte.clone().sub(schulter); t.addScaledVector(r, 1.15 / Math.max(0.05, m.addScaledVector(zu, -m.dot(zu)).length())); }
-    t.addScaledVector(zu, -t.dot(zu)).normalize(); if (!a.pol) { a.pol = t.clone().applyMatrix3(this.zurWelt); a.dreh = 0; return t; }
+    // Läge er dort im Körper, nimmt er die nächste freie Stelle auf dem Kreis um diese Linie, bei zwei gleich nahen die äußere
+    t.addScaledVector(zu, -t.dot(zu)); if (t.lengthSq() < 1e-6) t.set(zu.y, -zu.x, 0.01).addScaledVector(zu, -0.01 * zu.z); t.normalize(); const steckt = (pol) => this.ausKoerper(this.gelenk(schulter, ziel, arm, pol).mitte, 0.055)?.length() ?? 0;
+    { let best = steckt(t); if (best > 0) { const s = Math.sign(t.clone().cross(this.b['upperarm_' + S[i]].p.clone().sub(this.b['upperarm_' + S[1 - i]].p)).dot(zu)) || 1, t0 = t.clone(); for (let k = 2; k < 24 && best > 0; k++) { const p = t0.clone().applyAxisAngle(zu, s * (k & 1 ? -1 : 1) * (k >> 1) * 0.24), q = steckt(p); if (q < best - 1e-4) { best = q; t.copy(p); } } } }
+    if (!a.pol) { a.pol = t.clone().applyMatrix3(this.zurWelt); a.dreh = 0; return t; }
     const n = a.pol.clone().applyMatrix3(this.zumBrett); n.addScaledVector(zu, -n.dot(zu)); if (n.lengthSq() < 1e-4) n.copy(t); n.normalize();
     // Gezählt wird der Winkel von außen (0) nach beiden Seiten. So schwenkt der Ellbogen immer außen herum und nie durch den Bauch
     const aussen = this.b['upperarm_' + S[i]].p.clone().sub(this.b['upperarm_' + S[1 - i]].p).normalize(), wi = (x, y) => Math.atan2(x.clone().cross(y).dot(zu), x.dot(y)); aussen.addScaledVector(zu, -aussen.dot(zu)); const klar = aussen.length() > 0.3; aussen.normalize();
-    if (dt > 0) { const fehl = (klar ? wi(aussen, t) - wi(aussen, n) : wi(n, t)) * sicher, w = 11, o = { w: -fehl, wV: a.dreh }; nach(o, 'w', 0, w, dt); a.dreh = clamp(o.wV, -9, 9); n.applyAxisAngle(zu, clamp(o.w + fehl, -9 * dt, 9 * dt)); }
+    if (dt > 0) { const fehl = (klar ? wi(aussen, t) - wi(aussen, n) : wi(n, t)) * sicher, eng = steckt(n) > 0, w = eng ? 16 : 11, max = eng ? 15 : 9, o = { w: -fehl, wV: a.dreh }; nach(o, 'w', 0, w, dt); a.dreh = clamp(o.wV, -max, max); n.applyAxisAngle(zu, clamp(o.w + fehl, -max * dt, max * dt)); }
     a.pol.copy(n).applyMatrix3(this.zurWelt); return n;
   }
   // Drehung eines Rumpfteils mit Masse: gedämpfte Feder in den Achsen der Welt, höchstens 230 rad/s². q wird überschrieben
@@ -274,11 +276,10 @@ export class Koerper {
     const weg = this.ausKoerper(hand, 0.075) ?? v(); for (const t of [0.45, 0.72]) { const r = this.ausKoerper(schulter.clone().lerp(hand, t), 0.015); if (r) { r.multiplyScalar(0.8 / t); if (r.lengthSq() > weg.lengthSq()) weg.copy(r); } } return weg.lengthSq() > 1e-8 ? weg : null;
   }
   // Steckt ein Punkt (mit Halbmesser r) im Rumpf oder in einem Oberschenkel? Zurück kommt der Weg hinaus. Der Rumpf ist breiter als tief
-  // seite: -1 = lieber nach links hinaus, 1 = nach rechts, für den Ellbogen
-  ausKoerper(p, r, seite = 0) {
+  ausKoerper(p, r) {
     const B = this.b, u = B.pelvis.p, d = B.neck_01.p.clone().sub(u), l = d.length(); d.normalize(); const x = p.clone().sub(u), t = x.dot(d), weg = v();
     if (t > -0.05 && t < l * 0.93) { const quer = B.upperarm_r.p.clone().sub(B.upperarm_l.p); quer.addScaledVector(d, -quer.dot(d)).normalize(); const tief = d.clone().cross(quer), a = x.dot(quer), b = x.dot(tief), A = 0.160 + r, C = 0.105 + r, f = Math.hypot(a / A, b / C);
-      if (f < 1) { const a1 = a + seite * 0.12, g = 1 / Math.max(Math.hypot(a1 / A, b / C), 0.15); weg.addScaledVector(quer, a1 * g - a).addScaledVector(tief, b * g - b); } }
+      if (f < 1) { const g = 1 / Math.max(f, 0.15) - 1; weg.addScaledVector(quer, a * g).addScaledVector(tief, b * g); } }
     for (const s of S) { const a = B['thigh_' + s].p, k = B['calf_' + s].p, q = k.clone().sub(a), m = clamp(p.clone().sub(a).dot(q) / q.lengthSq(), 0.15, 1), n = p.clone().add(weg).sub(a).addScaledVector(q, -m), e = n.length(), R = lerp(0.085, 0.060, m) + r; if (e < R && e > 1e-4) weg.addScaledVector(n, R / e - 1); }
     return weg.lengthSq() > 1e-8 ? weg : null;
   }
@@ -361,10 +362,10 @@ export class Koerper {
         const sch = B['upperarm_' + S[i]].p, hin = neu[i].clone().sub(sch), fern = hin.length(); if (see) hin.multiplyScalar(nachgeben(fern, this.mass[i].arm) / fern); hin.add(sch); if (nah && p.z > -this.brett.L * 0.54 && p.z < this.brett.L * 0.46) { const F = this.brett, w = F.breit(p.z), o = F.hoch(Math.min(Math.abs(p.x), w * 0.75), p.z), u = F.unten(p.z), auf = this.ueber[i]; if (auf ? hin.y < o : hin.y > u) { const s = i ? 1 : -1, k = smooth(w + 0.01, w + 0.07, p.x * s), hoehe = auf ? Math.max(hin.y, o + 0.05) : Math.min(hin.y, u - 0.06); hin.x = s * Math.max(hin.x * s, w + 0.09); hin.y = lerp(hoehe, hin.y, k); } }
         for (let k = 0; k < n; k++) { V.addScaledVector(hin.clone().sub(p).multiplyScalar(33 * 33).addScaledVector(V, -66).clampLength(0, 110), d).clampLength(0, 7.5);
         // Kurz vor dem Brett bremst die Hand ab, statt aufzuschlagen
-        const f = nah && this.handFrei(p, 0.034 + 0.06, this.ueber[i]); if (f) { const l = f.length(), r = f.divideScalar(Math.max(l, 1e-5)), q = -V.dot(r), max = Math.sqrt(2 * 90 * Math.max(0, 0.06 - l)); if (q > max) V.addScaledVector(r, q - max); }
+        const f = nah && this.handFrei(p, 0.034 + 0.06, this.ueber[i]); if (f) { const l = f.length(), r = f.divideScalar(Math.max(l, 1e-5)), q = -V.dot(r), max = Math.sqrt(2 * 90 * Math.max(0, 0.06 - l)) + 5 * smooth(0.05, 0.5, this.sitz); if (q > max) V.addScaledVector(r, q - max); }
         p.addScaledVector(V, d); }
       // Die Hand gleitet übers Deck zur Kante und erst dort hinunter
-      if (see && e.tief < 0.3 && this.sitz < 0.5) { const f = h.arm[i].f.clone().normalize(), q = f.clone().cross(h.arm[i].m).normalize(); for (let k = 0; k < 4; k++) { let w = null; for (const [x, y, r] of TASTER) { const g = this.handFrei(p.clone().addScaledVector(f, x).addScaledVector(q, y), r, this.ueber[i]); if (g && (!w || g.length() > w.length())) w = g; } if (!w) break; p.add(w); w.normalize(); const rein = V.dot(w); if (rein < 0) V.addScaledVector(w, -rein); } } }); }      // schneller als 7,5 m/s und 11 g ist keine Hand
+      if (see && e.tief < 0.3 && this.sitz < 0.5) { const f = h.arm[i].f.clone().normalize(), q = f.clone().cross(h.arm[i].m).normalize(); for (let k = 0; k < 4; k++) { let w = null; for (const [x, y, r] of TASTER) { const g = this.handFrei(p.clone().addScaledVector(f, x).addScaledVector(q, y), r, this.ueber[i]); if (g && (!w || g.length() > w.length())) w = g; } if (!w) break; p.addScaledVector(w, 1 - smooth(0.15, 0.5, this.sitz)); w.normalize(); const rein = V.dot(w); if (rein < 0) V.addScaledVector(w, -rein); } } }); }      // schneller als 7,5 m/s und 11 g ist keine Hand
     // Der Griff bleibt so nah am Körper, dass kein Arm ganz durchgestreckt ist
     if (e.griff) for (let k = 0; k < 2; k++) { const zuWeit = Math.max(...[0, 1].map((i) => h.arm[i].stange.distanceTo(B['upperarm_' + S[i]].p) - GRIFF.streck * (this.mass[i].arm[0] + this.mass[i].arm[1] + this.faust[i].weit))); if (zuWeit > 0) for (const a of h.arm) a.stange.addScaledVector(e.griff.zug, -zuWeit * 1.1); }
     for (const i of [0, 1]) {
@@ -377,7 +378,7 @@ export class Koerper {
       // Der Ellbogen dreht um die Linie Schulter-Hand, höchstens 9 rad/s. Sonst klappt er um, wenn die Hand genau in seine Richtung zeigt
       if (this.arme) ell.copy(this.ellbogen(i, ell, u.p, ziel, m.arm)); else if (this.ell[i]) { const al = this.ell[i].addScaledVector(zu, -this.ell[i].dot(zu)); if (al.lengthSq() > 1e-4) { al.normalize(); const wi = Math.atan2(al.clone().cross(ell).dot(zu), al.dot(ell)); ell.copy(al).applyAxisAngle(zu, clamp(wi * (1 - Math.exp(-dt / 0.08)), -9 * dt, 9 * dt)); } } this.ell[i] = ell.clone();
       // Hand, Finger, Unterarm und Ellbogen schieben sich an der Brettkante vorbei statt hindurch
-      if (see && e.tief < 0.3 && this.sitz < 0.5) { ziel = ziel.clone(); const kraft = 1 - smooth(0, 0.3, e.tief); const quer = a.f.clone().cross(a.m).normalize(); for (let k = 0; k < 14; k++) {
+      if (see && e.tief < 0.3 && this.sitz < 0.5) { ziel = ziel.clone(); const kraft = (1 - smooth(0, 0.3, e.tief)) * (1 - smooth(0.15, 0.5, this.sitz)); const quer = a.f.clone().cross(a.m).normalize(); for (let k = 0; k < 14; k++) {
         const g0 = this.gelenk(u.p, ziel, m.arm, ell), hand = v(), arm = v(), pol = v(), un = g0.ende.clone().sub(g0.mitte).normalize(), hf = a.f.clone().normalize(), knick = hf.angleTo(un); if (knick > 0.95) hf.applyAxisAngle(hf.clone().cross(un).normalize(), knick - 0.95);      // so weit knickt das Handgelenk wirklich
         const drauf = (p, r, wer, w) => { const f = this.handFrei(p, r, this.ueber[i]); if (f && f.length() * w > wer.length()) wer.copy(f).multiplyScalar(w); }, nebenan = smooth(-0.01, 0.07, g0.ende.y), an = (x, y) => g0.ende.clone().addScaledVector(hf, x).addScaledVector(quer, y);
         drauf(an(0, 0), 0.032, hand, 1); for (const y of [-0.034, 0.034]) { drauf(an(0.075, y), 0.020, hand, 1); drauf(an(0.14, y), 0.014, hand, 1); drauf(an(0.07, y * 1.9), 0.010, hand, 1); drauf(an(0.085, y * 2.6), 0.012, hand, 1); } drauf(an(0.18, 0), 0.012, hand, 1);
