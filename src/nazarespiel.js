@@ -90,12 +90,12 @@ export class NazareSpiel {
 
   // Texte im Menü und in der Tastentafel, die hier anders sind: Seil statt Paddeln, keine Airs, ein Brett
   texte() {
-    const setz = (el, text) => { if (el) el.innerHTML = beschrifte(t(text)); }, $ = (q) => document.querySelector(q), dl = (q, paare) => { const el = $(q); if (el) el.innerHTML = paare.map(([a, b]) => `<dt>${beschrifte(a)}</dt><dd>${beschrifte(b)}</dd>`).join(''); };
-    dl('#menu dl', [[t('Am Seil'), t('Der Jetski zieht dich in die Welle. <kbd>Strg</kbd> lässt los, sobald sie steil wird')], [t('Auf der Welle'), t('<kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> ducken, <kbd>Strg</kbd>+<kbd>S</kbd> bremsen')], [t('Jederzeit'), t('<kbd>P</kbd> Pause, <kbd>R</kbd> zurück ans Seil, <kbd>V</kbd> von der Klippe')]]);
+    const setz = (el, text) => { if (el) el.innerHTML = beschrifte(t(text)); }, $ = (q) => document.querySelector(q), dl = (q, paare) => { const el = $(q); if (el) el.innerHTML = paare.map(([a, b, um = '']) => `<dt${um}>${beschrifte(a)}</dt><dd${um}>${beschrifte(b)}</dd>`).join(''); };
+    dl('#menu dl', [[t('Am Seil'), t('Der Jetski zieht dich in die Welle. <kbd>Strg</kbd> lässt los, sobald sie steil wird')], [t('Auf der Welle'), t('<kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> ducken, <kbd>Strg</kbd>+<kbd>S</kbd> bremsen'), ' data-seite'], [t('Jederzeit'), t('<kbd>P</kbd> Pause, <kbd>R</kbd> zurück ans Seil, <kbd>V</kbd> von der Klippe')]]);
     const neu = $('#nochmal'); if (neu) neu.style.display = 'none';      // die Einführung erklärt das Pumpen auf kleinen Wellen
     setz($('#go'), 'Ans Seil'); setz($('#lineup'), 'Ans Seil <kbd>R</kbd>'); const T = document.querySelectorAll('#tasten dl'), h = document.querySelectorAll('#tasten h3'); if (T.length < 3) return;
     [...T[0].querySelectorAll('dt')].at(-1)?.nextElementSibling.remove(); [...T[0].querySelectorAll('dt')].at(-1)?.remove(); setz(h[1], 'Am Seil');
-    T[1].id = 'tSeil'; dl('#tSeil', [['<kbd>A</kbd> <kbd>D</kbd>', t('hinter dem Jetski auf der Wand hoch und runter')], ['<kbd>Strg</kbd>', t('loslassen. Zu früh trägt sie dich nicht, zu spät fällt dir die Lippe auf den Kopf')]]);
+    T[1].id = 'tSeil'; dl('#tSeil', [['<kbd>A</kbd> <kbd>D</kbd>', t('hinter dem Jetski auf der Wand hoch und runter'), ' data-seite'], ['<kbd>Strg</kbd>', t('loslassen. Zu früh trägt sie dich nicht, zu spät fällt dir die Lippe auf den Kopf')]]);
     const d = [...T[2].querySelectorAll('dt')]; d.at(-1)?.nextElementSibling.replaceChildren(t('Stufe, in Menü und Pause')); if (d.length) d.at(-1).innerHTML = '<kbd>↑</kbd> <kbd>↓</kbd>';
     for (const x of d) { const k = x.textContent.trim(); if (k === 'R') setz(x.nextElementSibling, 'zurück ans Seil'); if (k === 'V') setz(x.nextElementSibling, 'auf der Welle: Klippe, von außen, deine Augen. Am Seil die letzte Welle ansehen'); }
   }

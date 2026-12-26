@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'; import * as THREE from 'three';
 import { baueSpot, waehlen, SPOTS } from '../src/spot.js'; import { vorbereiten, WAENDE, lage, aufKarte, vonKarte } from '../src/nazare.js'; import { Schlepp, ZUG, ANTEIL } from '../src/schlepp.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot } from '../src/autopilot.js'; import { TOW } from '../src/boards.js'; import { STUFEN, STUFEN_IDS } from '../src/stufen.js';
 import { Wertung, Rekorde, WERT } from '../src/wertung.js'; import { Aufnahme, Abspieler, TAKT } from '../src/aufnahme.js'; import { Regie } from '../src/kamera.js'; import { Rig } from '../src/rig.js'; import { Wave } from '../src/wave.js'; import { buildProfile, leseFormen } from '../src/profile.js';
+ZUG.rechte = 0;      // hier entscheidet jede Prüfung selbst, welche Seite kommt
 let bad = 0; const check = (name, ok, info = '') => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}${info === '' ? '' : `  (${info})`}`); if (!ok) bad++; };
 const teil = process.argv[2], an = (t) => !teil || teil === t, lies = (n) => { const b = readFileSync(new URL('../public/' + n, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const DT = 1 / 240, daten = vorbereiten(JSON.parse(Buffer.from(lies('nazare.json')))), welle = (wand) => baueSpot(daten.swells.find((s) => s.wand === wand)), LINIE = { air: false, cutback: false, tube: false }, TUBE = { ...LINIE, tube: true };

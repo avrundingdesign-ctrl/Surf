@@ -27,12 +27,13 @@ export function windsee(kmh, grad) {
 const jonswap = (f) => f ** -4 * Math.exp(-(f ** -4)) * 3.3 ** Math.exp(-((f - 1) ** 2) / (2 * (f > 1 ? 0.09 : 0.07) ** 2));
 
 export class Wind {
+  seite = 1;      // 1 = Linke, -1 = Rechte: Dort steht z andersherum, darum klappt die Windsee mit. grad bleibt die echte Richtung
   // grund: Kabbel, der ohne Wind schon da ist, Höhe in m. Nur in Nazaré, dort werfen die Klippe und der Canyon das Wasser kreuz und quer zurück
   constructor(w = RUHE) { this.grund = 0; this.wellen = new Float32Array(TEILE * 4); this.omega = new Float64Array(TEILE); this.phase = new Float64Array(TEILE); this.weg = [0, 0]; this.boe = 1; this.setze(w); }
 
   setze({ kmh = this.kmh, grad = this.grad } = {}) {
     this.kmh = clamp(Math.round(kmh), 0, MAX_KMH); this.grad = ((Math.round(grad) + 180) % 360 + 360) % 360 - 180; if (this.grad === -180) this.grad = 180;
-    const U = this.U = this.kmh / 3.6, a = this.grad * RAD, d = this.richtung = [Math.cos(a), Math.sin(a)], S = windsee(this.kmh, this.grad);
+    const U = this.U = this.kmh / 3.6, a = this.grad * RAD, d = this.richtung = [Math.cos(a), this.seite * Math.sin(a)], S = windsee(this.kmh, this.grad);
     this.auf = U * d[0];                                                                        // m/s zum Strand, negativ = ablandig
     this.stark = smooth(12, 24, this.kmh);                                                      // darunter merkt der Surfer nichts
     this.basis = lerp(0.35, 1, Math.min(1, this.kmh / RUHE.kmh));                                // bei Flaute wird auch das Grundgekräusel glatt
@@ -46,10 +47,13 @@ export class Wind {
     let e = 0; const amp = STREU.map(([f], i) => { const b = (STREU[Math.min(i + 1, TEILE - 1)][0] - STREU[Math.max(i - 1, 0)][0]) / 2, s = jonswap(f) * b; e += s; return s; });
     STREU.forEach(([f, dreh, p], i) => {
       const w = 2 * Math.PI * fp * f, k = w * w / G, r = a + dreh * RAD; this.omega[i] = w; this.phase[i] = p;
-      this.wellen.set([sigma * Math.SQRT2 * Math.sqrt(amp[i] / e) * HUB, k * Math.cos(r), k * Math.sin(r), p], i * 4);
+      this.wellen.set([sigma * Math.SQRT2 * Math.sqrt(amp[i] / e) * HUB, k * Math.cos(r), this.seite * k * Math.sin(r), p], i * 4);
     });
     return this;
   }
+
+  // Von der Linken auf die Rechte und zurück, ohne dass sich über Grund etwas bewegt
+  aufSeite(s) { if (s === this.seite) return; this.seite = s; this.richtung[1] *= -1; this.weg[1] *= -1; for (let i = 0; i < TEILE; i++) this.wellen[i * 4 + 2] *= -1; }
 
   get ruhig() { return this.kmh === RUHE.kmh && this.grad === RUHE.grad; }
 

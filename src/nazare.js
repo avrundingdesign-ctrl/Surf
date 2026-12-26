@@ -5,6 +5,7 @@
 // (sonst liefe das Wasser nicht bis an die Lippe, siehe frame in wave.js). Geschätzt: welche Stelle hohl wird, denn die
 // Rechnung kennt keine Lippe. Die Form ist die der Übungswelle, im gleichen Verhältnis vergrößert.
 import { TYPES, TYPE, tempoZu } from './profile.js';
+import { landLage, stelleKarte } from './spiegel.js';
 
 // Vorn steil zum Hineinfallen. Danach hohl, wo sie schnell bricht (k klein): Dort holt die Lippe einen ein. Wo sie langsam bricht, liefe sie nie über einen hinweg
 const HOHL = 0.70;
@@ -38,14 +39,13 @@ export const ladeKueste = async (hole, shared, aniso = 4) => (await import('./na
 
 // Lage der Küste zur Welle, wenn der Surfer bei z ist. Sie steht dort, wo die Rechnung den Bruch an dieser Stelle hat (ort), dazu kommt der Weg, den die
 // Welle bis dahin noch vor sich hat (s): Draußen am Seil ist die Klippe also weiter weg und kommt näher
-const RAD = Math.PI / 180;
 export function lage(wave, z) {
-  const S = wave.swell, seite = wave.seite, zc = Math.min(0, Math.max(wave.ende, z)), w = (wave.lauf(zc) - 90) * RAD, [e, n] = wave.ort(zc), c = Math.cos(w), q = Math.sin(w), vor = -S.c * wave.sVon(zc, false) / 5.2;
-  return { w, c, q, seite, x: vor - (e * c - n * q), z: zc + seite * (e * q + n * c) };
+  const S = wave.swell, zc = Math.min(0, Math.max(wave.ende, z)), l = landLage(wave, zc), { e, n, c, q } = l, vor = -S.c * wave.sVon(zc, false) / 5.2;
+  return { ...l, x: vor - (e * c - n * q), z: zc + l.seite * (e * q + n * c) };
 }
 // Seitenrichtig ist die Küste nur in der Welt. Gerechnet wird immer eine Linke, Welt-z = seite · z: Bei der Rechten steht hier also alles gespiegelt, und das gespiegelte Bild dreht es wieder um.
 // Das ist die einzige Stelle, an der die Küste von Nazaré gespiegelt wird. Alles andere (Kameras auf der Klippe, Brandung am Fels) geht über vonKarte
-export function stelleKueste(gruppe, wave, z, oz) { const l = lage(wave, z); gruppe.rotation.y = l.seite * l.w; gruppe.scale.z = l.seite; gruppe.position.set(l.x, -wave.swell.stand, l.z - oz); return l; }
+export function stelleKueste(gruppe, wave, z, oz) { const l = lage(wave, z); stelleKarte(gruppe, l, l.x, -wave.swell.stand, l.z - oz); return l; }
 // Ein Punkt der Karte (Ost, Nord in m ab dem Leuchtturm, Höhe) im Bezugssystem der Welle, und zurück
 export const vonKarte = (l, [e, n], h) => [l.x + e * l.c - n * l.q, h, l.z - l.seite * (e * l.q + n * l.c)];
 export const aufKarte = (l, x, z) => { const a = x - l.x, b = l.seite * (z - l.z); return [a * l.c - b * l.q, -a * l.q - b * l.c]; };

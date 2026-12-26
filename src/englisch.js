@@ -26,7 +26,7 @@ export const EN = {
   'Hinweise': 'Tips', 'Körper': 'Body', 'an': 'on', 'aus': 'off', 'Bestenliste': 'Leaderboard', 'Quellen und Lizenzen': 'Sources and licences',
   'Dein Rekord hier: {0}': 'Your record here: {0}', 'Noch kein Rekord auf dieser Welle und Stufe': 'No record on this wave and level yet',
   'beste Welle {0}': 'best wave {0}', ', beste zwei {0}': ', best two {0}', ', längste Tube {0} s': ', longest barrel {0} s',
-  'Schwierigkeit': 'Difficulty', 'Leicht': 'Easy', 'Mittel': 'Medium', 'Schwer': 'Hard',
+  'Haltung': 'Stance', 'Goofy': 'Goofy', 'Regular': 'Regular', 'Rechter Fuß vorn': 'Right foot forward', 'Linker Fuß vorn': 'Left foot forward', 'Schwierigkeit': 'Difficulty', 'Leicht': 'Easy', 'Mittel': 'Medium', 'Schwer': 'Hard',
   'Lässt du los, kommst du von selbst in die Wand zurück': 'Let go and you drift back onto the face by yourself', 'Du hältst die Höhe, aber zurück in die Wand musst du selbst': 'You hold your height, but getting back onto the face is up to you', 'Die Welle bricht schneller': 'The wave breaks faster',
   'Keine Hilfe: Das Brett fährt, wohin die Nase zeigt': 'No help: the board goes where the nose points', 'Die Welle bricht am schnellsten': 'The wave breaks fastest',
   'Gilt ab dem nächsten Start im Line-up. Dann beginnt auch eine neue Runde.': 'Applies the next time you paddle out. That also starts a new session.',

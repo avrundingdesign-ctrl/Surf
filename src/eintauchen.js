@@ -8,12 +8,15 @@ export class Eintauchen {
   constructor(spray, platz) { this.spray = spray; this.platz = platz; this.spur = platz.map(() => ({ X: 0, Z: 0, alter: 9, kraft: 0 })); this.i = 0; this.h = S.map(() => ({ tief: 0, p: new THREE.Vector3(), seit: 0, nass: 0, neu: true })); this.m = null; }
   marke(x, z, kraft) { const s = this.spur[this.i]; this.i = (this.i + 1) % this.spur.length; s.X = x + this.m[0]; s.Z = z + this.m[1]; s.alter = 0; s.kraft = kraft; }
 
+  klappen() { for (const s of this.spur) s.Z *= -1; for (const h of this.h) h.p.z *= -1; if (this.m) this.m[1] *= -1; }      // z ist jetzt sein Gegenteil, siehe rig.js
+
   // m = Versatz zwischen Welle und ruhendem Wasser [x, z], oz = Nullpunkt der Szene
-  update(dt, koerper, rig, m, oz) {
+  // M: Lage der Figur
+  update(dt, koerper, M, rig, m, oz) {
     // Das ruhende Wasser bewegt sich im Bezugssystem der Welle, Spritzer müssen mit
     const alt = this.m ?? m, wx = dt > 0 ? THREE.MathUtils.clamp((alt[0] - m[0]) / dt, -14, 14) : 0; this.m = [m[0], m[1]];
     if (koerper && dt > 0) {
-      const E = rig.spiegel, M = rig.leib, welt = (n) => koerper.b[n].p.clone().applyMatrix4(M), tief = (p) => -(E.x * p.x + E.y * p.y + E.z * p.z + E.w);
+      const E = rig.spiegel, welt = (n) => koerper.b[n].p.clone().applyMatrix4(M), tief = (p) => -(E.x * p.x + E.y * p.y + E.z * p.z + E.w);
       S.forEach((s, i) => {
         const h = this.h[i], finger = welt('middle_03_' + s), hand = welt('hand_' + s), ell = welt('lowerarm_' + s), t = tief(finger), v = h.neu ? new THREE.Vector3() : finger.clone().sub(h.p).divideScalar(dt); if (v.length() > 12) v.set(0, 0, 0); h.seit += dt;
         // Stelle, an der der Arm gerade durch die Oberfläche geht

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const SUN = new THREE.Vector3(-0.50, 0.40, -0.77).normalize();
 
 export const SKY_GLSL = /* glsl */`
-uniform vec3 uSun; uniform highp float uCoastZ; uniform float uT; uniform sampler2D tFoam;
+uniform vec3 uSun; uniform highp float uCoastZ; uniform float uSeite; uniform float uT; uniform sampler2D tFoam;
 const vec3 SUNCOL = vec3(1.0, .83, .62);
 vec3 haze(vec3 d){
   float s = max(dot(normalize(vec3(d.x, .02, d.z)), normalize(vec3(uSun.x, .02, uSun.z))), 0.);
@@ -25,7 +25,7 @@ vec3 coast(vec3 d, vec3 c){
   vec3 hz = haze(d);
   for (int i = 0; i < 3; i++){
     float D = i == 0 ? 3800. : i == 1 ? 1700. : 620.;
-    float z = uCoastZ + D * d.z / d.x, el = d.y / d.x * D;
+    float z = uSeite * (uCoastZ + D * d.z / d.x), el = d.y / d.x * D;
     float h = i == 0 ? 90. + 420. * ridge(z, .00011, .13) : i == 1 ? 10. + 190. * ridge(z, .00027, .61) : 3. + 26. * ridge(z, .0011, .37);
     float edge = smoothstep(h + D * .0016, h - D * .0016, el);
     vec3 col = i == 0 ? vec3(.20,.29,.36) : i == 1 ? vec3(.10,.17,.16) : vec3(.045,.085,.05);
@@ -38,7 +38,7 @@ vec3 coast(vec3 d, vec3 c){
 }
 vec3 clouds(vec3 d, vec3 c){
   if (d.y < .03) return c;
-  vec2 p = d.xz / (d.y + .12) * .035 + vec2(uT * .00035, 0.);
+  vec2 p = d.xz * vec2(1., uSeite) / (d.y + .12) * .035 + vec2(uT * .00035, 0.);
   float n = texture2D(tFoam, p).b * .62 + texture2D(tFoam, p * 3.1 + .3).b * .26 + texture2D(tFoam, p * 9.7).a * .12;
   float k = smoothstep(.50, .74, n) * smoothstep(.03, .22, d.y);
   float s = max(dot(d, uSun), 0.);
@@ -49,7 +49,7 @@ vec3 clouds(vec3 d, vec3 c){
 vec3 wassertiefe(vec3 d){ return mix(vec3(.016,.135,.150), vec3(.003,.030,.042), smoothstep(0., .75, -d.y)) * (1. + .5 * pow(max(dot(normalize(vec3(d.x, .3, d.z)), uSun), 0.), 3.)); }
 // billige Fassung für Spiegelungen
 vec3 cloudsLite(vec3 d, vec3 c){
-  float n = texture2D(tFoam, d.xz / (d.y + .12) * .035).b;
+  float n = texture2D(tFoam, d.xz * vec2(1., uSeite) / (d.y + .12) * .035).b;
   return mix(c, vec3(.92,.90,.88), smoothstep(.46, .72, n) * smoothstep(.03, .25, d.y) * .5);
 }
 vec3 skyFull(vec3 d){

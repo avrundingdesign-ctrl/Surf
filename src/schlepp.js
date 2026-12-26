@@ -8,6 +8,7 @@
 import { WAVE, add, cross, dot, len, norm } from './wave.js';
 import { clamp, lerp, smooth } from './profile.js';
 
+export const ANTEIL = 0.3;       // mit serie und zwei wird daraus gut jede dritte Welle
 export const ZUG = {
   dauer: 10,            // so lange hängt man am Seil, bis der beste Moment kommt, s
   gut: [-13, -7],       // hier trägt die Welle und bricht noch nicht. s im Maß der Übungswelle, wie überall unten
@@ -18,14 +19,12 @@ export const ZUG = {
   quer: 3.7,            // so schnell geht es am Ende die Welle entlang, m/s im Maß der Übungswelle
   hoch: 0.80, schwung: 0.30, halt: [0.42, 1.06],   // Platz auf der Wand: ohne Taste, mit A oder D, Grenzen (0 unten, 1 Kamm)
   auslauf: [24, 3],     // so weit hinter dem Ende der Bruchlinie ist es geschafft, m im Maß der Zeiten. Links in die Schulter, rechts vor den Felsen schneller hinten raus
-  rechte: 0,            // so viele Wellen sind Rechte, 0 bis 1. Auf ANTEIL, sobald das Bild gespiegelt werden kann (Paket spiegel)
+  rechte: ANTEIL,       // so viele Wellen sind Rechte, 0 bis 1. Das Bild dazu dreht spiegel.js
   serie: 4, zwei: 2,    // höchstens so viele Linke und so viele Rechte hintereinander
   fels: 120, zwei_mal: 1.3,   // Sturz so nah an den Felsen, m: Es drückt einen ein zweites Mal unter Wasser, so viele Sekunden länger
   augen: [0.9, 1.5], tele: [1.9, 2.3], holen: 3.0, ende: 0.45,   // Szene ohne und mit Sturz: eigene Augen, Tele von der Klippe, der Jetski holt einen ab. ende: Blende am Schluss, s
 };
 const tangent = (a, n) => norm(add(a, n, -dot(a, n)));
-
-export const ANTEIL = 0.3;       // mit serie und zwei wird daraus gut jede dritte Welle
 
 export class Schlepp {
   constructor(wave, surfer) {

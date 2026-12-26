@@ -15,6 +15,10 @@ export const SEC_N = 2400, SEC_Z = 260;        // Ausschnitt für den Shader: z 
 export class Wave {
   constructor(profile = buildProfile(), opt = {}) { this.P = profile; this.typen = profile.typen; this.wind = new Wind(); this.muster = [0, 0]; this.reset(opt); }
 
+  // 1 = Linke, -1 = Rechte. Gerechnet wird immer eine Linke, auf der Rechten ist Welt-z = -z: spiegel.js dreht das Bild um, input.js die Tasten
+  get seite() { return this.wind.seite; }
+  set seite(s) { this.wind.aufSeite(s < 0 ? -1 : 1); }
+
   // neue Wellenform, etwa weil der Wind gedreht hat. Lage und Reihenfolge der Sektionen bleiben
   form(profile) { this.P = profile; this.typen = profile.typen; }
   // Maßstab für alles, was in Metern oder Sekunden an der Größe der Welle hängt: Längen L, Zeiten und s mit der Wurzel. Beides 1 außer im Riesenswell
