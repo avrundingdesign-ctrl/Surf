@@ -1,15 +1,17 @@
-// Wie hält ein Surfer Rumpf und Arme? Winkel aus Videos echter Surfer, gemessen mit werkzeug/haltung.swift, darunter die Mischung für jeden Moment der Fahrt.
+// Wie hält ein Surfer Rumpf und Arme? Winkel aus der Aufnahme eines Profis, gemessen mit werkzeug/haltung.swift, darunter die Mischung für jeden Moment der Fahrt.
 //
 // Richtungen im Raum des Rumpfs: [vor, zur Nase, hoch]. hoch = vom Becken zum Hals, zur Nase = zur Schulter des vorderen Arms, vor = aus der Brust heraus.
 // ober = Schulter zum Ellbogen, unter = Ellbogen zur Hand. brust: so weit dreht die Brust von quer zum Brett (0) zur Nase (90), Grad. finger: wie weit sie gekrümmt sind
 // Woher: M = gemessen (Mitte über mehrere Bilder, aus einem einzigen Blickwinkel, nach vorn und hinten darum auf rund 15 Grad unsicher), B = nach dem Bild eingestellt, G = geschätzt
+// A = abgeleitet: Er fährt nur mit dem Bauch zur Welle. Mit dem Rücken zur Welle halten die Arme gegenüber dem Rumpf dasselbe, nur der Rumpf ist weiter zur Nase gedreht (geschätzt)
+// Hat die Erkennung links und rechts vertauscht, ist das Bild nur in der Tiefe gespiegelt: mit zurückgetauschten Seiten stimmen die Winkel im Raum des Rumpfs trotzdem
 import { clamp, lerp, smooth } from './profile.js';
 
 const H = (brust, v1, v2, h1, h2, finger = 0.30) => ({ brust, vorn: { ober: v1, unter: v2 }, hinten: { ober: h1, unter: h2 }, finger });
 export const STIL = {
   bauch: {      // Bauch zur Welle
-    trimm: H(56, [0.30, 0.42, -0.86], [0.80, 0.10, -0.55], [0.36, -0.42, -0.80], [0.76, 0.26, -0.50]),      // M, 3 Surfer
-    hocke: H(64, [0.50, 0.50, -0.69], [0.84, 0.20, -0.46], [0.62, -0.46, -0.60], [0.92, 0.10, -0.22]),      // M
+    trimm: H(56, [0.44, 0.41, -0.80], [0.85, -0.30, -0.44], [0.30, -0.40, -0.87], [0.83, -0.02, -0.56]),    // M, 24 Bilder
+    hocke: H(64, [0.70, 0.42, -0.58], [0.98, -0.11, -0.19], [0.58, -0.44, -0.68], [0.88, -0.08, -0.47]),    // M, 44 Bilder
     tube: H(72, [0.80, 0.32, -0.50], [0.76, -0.48, 0.05], [0.74, -0.30, -0.58], [0.78, 0.40, 0.00], 0.34),   // M
     unten: H(30, [0.25, 0.64, -0.71], [0.70, 0.64, -0.30], [-0.27, -0.52, -0.80], [-0.12, -0.42, -0.86]),     // M: Bottom Turn, der hintere Arm streckt sich nach hinten
     auf: H(22, [0.06, 0.92, -0.38], [0.45, 0.88, -0.05], [0.04, -0.83, -0.50], [0.40, -0.70, -0.52]),         // M: hoch zur Lippe, Arme offen
@@ -17,12 +19,12 @@ export const STIL = {
     luft: H(52, [0.30, 0.86, -0.20], [0.66, 0.62, 0.22], [0.16, -0.88, -0.28], [0.50, -0.62, 0.12]),          // G, aus „auf“
   },
   ruecken: {    // Rücken zur Welle
-    trimm: H(74, [0.56, 0.48, -0.64], [0.84, -0.04, -0.34], [0.44, -0.48, -0.66], [0.72, 0.12, -0.46]),       // M, 1 Surfer
-    hocke: H(76, [0.72, 0.34, -0.54], [0.92, -0.14, -0.22], [0.70, -0.40, -0.55], [0.84, 0.22, -0.36]),       // M
+    trimm: H(80, [0.44, 0.41, -0.80], [0.85, -0.30, -0.44], [0.30, -0.40, -0.87], [0.83, -0.02, -0.56]),      // A
+    hocke: H(80, [0.70, 0.42, -0.58], [0.98, -0.11, -0.19], [0.58, -0.44, -0.68], [0.88, -0.08, -0.47]),      // A
     tube: H(80, [0.55, 0.66, -0.40], [0.80, 0.42, 0.10], [0.74, -0.30, -0.58], [0.78, 0.40, -0.20], 0.34),    // G, gilt nur beim Hineinfahren: In der Tube setzt pose.js beide Hände selbst („Pig Dog“)
-    unten: H(82, [-0.05, 0.86, -0.42], [0.36, 0.88, 0.05], [0.62, -0.20, -0.74], [0.80, 0.28, -0.46]),        // B: vorderer Arm öffnet zur Welle, hinterer greift vor
-    auf: H(80, [0.12, 0.88, -0.38], [0.50, 0.80, 0.05], [0.31, -0.62, -0.70], [0.66, -0.10, -0.62]),          // B
-    lippe: H(66, [0.62, 0.45, -0.60], [0.86, 0.05, -0.20], [0.20, -0.80, -0.50], [0.55, -0.45, -0.40]),       // B
+    unten: H(82, [-0.05, 0.86, -0.42], [0.36, 0.88, 0.05], [0.62, -0.20, -0.74], [0.80, 0.28, -0.46]),        // G: vorderer Arm öffnet zur Welle, hinterer greift vor
+    auf: H(80, [0.12, 0.88, -0.38], [0.50, 0.80, 0.05], [0.04, -0.83, -0.50], [0.40, -0.70, -0.52]),          // A
+    lippe: H(66, [0.56, 0.69, -0.47], [0.95, 0.02, 0.10], [0.26, -0.74, -0.62], [0.90, 0.10, -0.10]),         // A, Unterarme etwas tiefer als gemessen
     luft: H(72, [0.30, 0.86, -0.20], [0.66, 0.62, 0.22], [0.16, -0.88, -0.28], [0.50, -0.62, 0.12]),          // G
   },
 };

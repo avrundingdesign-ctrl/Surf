@@ -323,7 +323,7 @@ export class Koerper {
 
     // Aufstehen, Hinlegen: Die letzte Haltung wird festgehalten und am Ende Gelenk für Gelenk in die neue überblendet
     if (this.art !== e.art) {
-      if (this.art && this.lokal && !e.griff) { this.alt = this.lokal; this.lokal = null; this.mix = 0; this.nass = this.art === 'wasser' || see; this.dauer = this.art === 'seil' ? (e.ruecken ? 0.55 : 0.42) : see ? 0.50 : 0.55;
+      if (this.art && this.lokal && !e.griff) { this.alt = this.lokal; this.lokal = null; this.mix = 0; this.nass = this.art === 'wasser' || see; this.dauer = this.art === 'seil' ? (e.ruecken ? 0.55 : 0.42) : see ? 0.50 : 0.62;
         // Beim Aufstehen und Hinlegen liegt das Brett plötzlich anders, nach dem Durchtauchen gilt wieder sein Raum. Haltung und Hände bleiben dabei, wo sie sind
         if (this.raum && e.raum) { const um = e.raum.clone().invert().multiply(this.raum), q = new Q4().setFromRotationMatrix(um); this.alt.pelvis.premultiply(q); this.haende?.forEach((p) => (this.sprung ? p.applyMatrix4(um) : p)); }
       } else this.mix = 1;
