@@ -145,7 +145,7 @@ function mitForm(T, t, swell, formen, passung, wind) {
 // der Bruch der nächsten Bank entgegen (schluss in hossegor.json), macht sie öfter zu, als wenn sie in die Rinne ausläuft. Über alle Swells gut jede zweite Welle, auf „leicht“ etwa jede dritte.
 // Der Closeout nimmt das letzte Stück der Linken. Fast jeder zweite kommt früher, dann macht schon ab der Mitte alles auf einmal zu, auf „leicht“ seltener. anteil: feste Vorgabe aus der Adresse
 export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = null) {
-  if (c && swell.zu !== undefined) return { anteil: anteil ?? swell.zu * (leicht ? c.leicht : 1), laenge: swell.zuLaenge, k: 0.08 };      // Uluwatu: steht je Swell in der Datei
+  if (c && swell.zuLaenge) return { anteil: anteil ?? swell.zu * (leicht ? c.leicht : 1), laenge: swell.zuLaenge, k: 0.08 };      // Uluwatu: steht je Swell in der Datei
   return c ? { anteil: anteil ?? (swell.schluss === 'rinne' ? c.rinne : c.zu) * (leicht ? c.leicht : 1), laenge: clamp(swell.laenge * c.teil, 12, 40), k: 0.08, frueh: { laenge: clamp(swell.laenge * 0.6, 30, 60), k: 0.05, teil: c.frueh * (leicht ? c.leicht : 1) } } : null;
 }
 
