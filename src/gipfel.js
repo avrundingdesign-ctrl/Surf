@@ -46,7 +46,7 @@ export class GipfelWave extends Wave {
   get gipfel() { return true; }
 
   reset({ swell = this.swell, seed = 1, eigen = this.eigen ?? null } = {}) {
-    this.eigen = this.closeout = eigen; this.swell = swell; this.seed = seed; this.seite = 1; this.time = 0; this.prog = 0; this.anfang = Infinity; this.only = null; this.bahnen = null; this.netz = 2;
+    this.eigen = this.closeout = eigen; this.swell = swell; this.seed = seed; this.seite ??= 1; this.time = 0; this.prog = 0; this.anfang = Infinity; this.only = null; this.bahnen = null; this.netz = 2;
     this.kM = clamp(WAVE.peel * swell.dauer / swell.laenge, 0.8, 1.1); this.sitz = this.sitzung(rng(seed * 977 + 5)); this.lagen();
     this.nimmBahn(this.neueBahn()); this.zBreak = this.zAt(0);
   }

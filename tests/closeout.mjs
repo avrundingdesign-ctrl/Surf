@@ -15,7 +15,8 @@ import * as THREE from 'three'; import { Rig } from '../src/rig.js'; import { Ko
 
 const teil = process.argv[2], an = (t) => !teil || teil === t, P = buildProfile(), DT = 1 / 240, NICHTS = { a: false, d: false, sitz: false, tauch: false, auf: false }, RUHIG = { cutback: false, air: false, tube: false };
 let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };
-const welle = (seed, st = 'mittel', anteil = 1) => new Wave(P, { seed, laenge: 260, tempo: STUFEN[st].tempo, closeout: STUFEN[st].closeout && { ...STUFEN[st].closeout, anteil } });
+// Die echten Spots stellen ihr eigenes Wellentempo ein. Lief einer davor, führe die Übungswelle sonst damit weiter
+const welle = (seed, st = 'mittel', anteil = 1) => { WAVE.c = 8; return new Wave(P, { seed, laenge: 260, tempo: STUFEN[st].tempo, closeout: STUFEN[st].closeout && { ...STUFEN[st].closeout, anteil } }); };
 const kreis = (w, st = 'mittel', seed = 1) => { const s = new Surfer(w, undefined, STUFEN[st]), A = new Ablauf(w, s); A.stehend({ seed }); return A; };
 const mittel = (a) => a.reduce((x, y) => x + y, 0) / a.length, SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const leseSpot = (ort) => { const lies = (n) => { const b = readFileSync(new URL(`../public/${n}`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }, S = SPOTS[ort]; return { S, spot: verlege(JSON.parse(readFileSync(new URL(`../public/${ort}.json`, import.meta.url))), S), formen: leseFormen(lies(`${ort}-formen.bin`)) }; };

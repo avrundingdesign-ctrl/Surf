@@ -21,9 +21,9 @@ export class Ablauf {
   get wer() { return this.modus === 'ride' ? this.surfer : this.paddler; }
 
   // Aus der Linken wird die Rechte und zurück, zum Beispiel beim Aufstehen (nur Wellen mit Gipfel, gipfel.js). Gerechnet wird danach wieder eine Linke: z ist überall sein Gegenteil,
-  // Welt-z = seite · z, und im Raum bewegt sich nichts. Auch das Muster steht dann gespiegelt da: Platz im Muster = seite · (z + muster[1]). Links und rechts der Tasten tauschen, das macht die Eingabe
+  // Welt-z = seite · z, und im Raum bewegt sich nichts. Auch das Muster steht dann gespiegelt da: Platz im Muster = seite · (z + muster[1]). Links und rechts der Tasten tauschen, das macht die Eingabe. geklappt: Kamera, Gischt und Spur müssen im selben Bild mit (main.js)
   get seite() { return this.wave.seite ?? 1; }
-  wende() { if (!this.wave.wende) return false; this.muster = [this.muster[0], -this.muster[1]]; this.wave.muster = this.muster; this.wave.wende(); this.paddler.wende(); this.surfer.wende(); return true; }
+  wende() { if (!this.wave.wende) return false; this.muster = [this.muster[0], -this.muster[1]]; this.wave.muster = this.muster; this.wave.wende(); this.paddler.wende(); this.surfer.wende(); return (this.geklappt = true); }
 
   // paddeln: Eingabe im Wasser, fahren: Eingabe im Stehen (beides Funktionen, gefragt wird nur die passende)
   step(dt, paddeln, fahren) {
