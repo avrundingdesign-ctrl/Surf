@@ -13,17 +13,18 @@ const lage = (vorn, oben) => { const z = vorn.clone().normalize(), x = oben.clon
 // dasselbe für ein Paar: erst a, dann b so gut es geht
 const paar = (a, b) => { const x = a.clone().normalize(), z = x.clone().cross(b).normalize(), y = z.clone().cross(x); return new Q4().setFromRotationMatrix(M.makeBasis(x, y, z)); };
 const von = (a0, b0, a1, b1) => paar(a1, b1).multiply(paar(a0, b0).invert());
-// Alles, was die Haltung wissen muss, aus dem Zustand des Spiels. Das Brett steht genau so, wie rig.js es gelegt hat
+// Alles, was die Haltung wissen muss, aus dem Zustand des Spiels. Das Brett steht genau so, wie rig.js es gelegt hat (leib = Brett, nur beim Durchtauchen der Körper selbst)
 export function eingabe(rig, see, s, p, t) {
-  const inv = rig.board.matrix.clone().invert(), auge = rig.kopf.clone().applyMatrix4(inv), oben = rig.body.clone().transformDirection(inv);
-  if (see) return { art: 'wasser', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: 0, sitz: p.sitz, tief: p.tief, armT: p.armT, halt: p.halt, zustand: p.zustand, gleitet: p.gleitet, psi: p.psi, dreh: rig.schau[0] };
+  const inv = rig.leib.clone().invert(), auge = rig.kopf.clone().applyMatrix4(inv), oben = rig.body.clone().transformDirection(inv);
+  if (see) return { art: 'wasser', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, raum: rig.leib, lean: 0, sitz: p.sitz, tief: p.tief, armT: p.armT, halt: p.halt, zustand: p.zustand, gleitet: p.gleitet, psi: p.psi, dreh: rig.schau[0] };
   const g = rig.griff && { zug: rig.griff.zug.clone().transformDirection(inv), hoch: rig.griff.hoch.clone().transformDirection(inv) };      // Nazaré: Zug des Seils
-  return { art: g ? 'seil' : 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, griff: g };
+  return { art: g ? 'seil' : 'stehen', auge, oben, welt: new V3(0, 1, 0).transformDirection(inv), t, raum: rig.leib, lean: s.lean, crouch: s.crouch, weight: s.weight, stall: s.stall ?? 0, runter: smooth(0.35, 0.95, -rig.schau[1]), air: s.air && s.popped, inTube: s.inTube, sprung: s.tief > 0 ? smooth(0.005, 0.085, s.tief) : 0, griff: g };
 }
 // Steht einer andersherum auf dem Brett, als hier gerechnet wird (Bauch nach +x), wird alles, was hineingeht, links und rechts vertauscht. figur.js klappt dafür die fertige Figur um.
 // ruecken: Er hat dabei die Welle im Rücken, denn die liegt in der Rechnung immer links
 export function andersherum(e) {
   const um = (o) => { for (const x of Object.values(o)) if (x?.isVector3) x.x *= -1; else if (x && x === e.griff) um(x); }; um(e);
+  if (e.raum) e.raum = e.raum.clone().scale(new V3(-1, 1, 1));
   e.lean *= -1; e.ruecken = true; if (e.armT) { e.armT = [e.armT[1], e.armT[0]]; e.halt = [e.halt[1], e.halt[0]]; e.dreh *= -1; e.psi *= -1; } return e;
 }
 // Überblenden zwischen zwei Drehungen auf dem einmal gewählten Weg. slerp nimmt immer den kürzeren, bei fast 180° wechselt der von Bild zu Bild
@@ -113,6 +114,17 @@ export class Koerper {
       const G = e.griff, w = Math.atan2(G.zug.x, -G.zug.z) / RAD, quer = G.zug.clone().cross(G.hoch).normalize(), m = e.auge.clone().addScaledVector(G.hoch, -GRIFF.tief).addScaledVector(G.zug, GRIFF.vor + 0.006 * Math.sin(e.t * 11.3) + 0.005 * Math.sin(e.t * 17.9 + 1));
       h.becken = lehne(clamp(52 + 0.5 * w, 40, 62), -2); h.brust = lehne(clamp(84 + 0.8 * w, 66, 98), 3);
       for (const i of [0, 1]) { const s = i ? 1 : -1; Object.assign(h.arm[i], { stange: m.clone().addScaledVector(quer, s * GRIFF.weite), quer, w: 0, ell: v(s * 0.55, -1, 0.15) }); }
+    }
+    return h;
+  }
+
+  // Kopfüber ins Wasser (Closeout): lang gestreckt, Arme voraus, Beine zusammen. y läuft von den Füßen zum Kopf, der Bauch zeigt nach -x, links ist +z
+  strecken(e) {
+    // Mit dem Rücken zur Welle dreht er sich beim Absprung um die eigene Achse, der Bauch kommt auch dort nach unten
+    const A = e.auge, w = e.ruecken ? -1 : 1, r = (x, y, z) => v(w * x, y, w * z), an = (x, y, z) => r(x, y, z).add(A), h = { becken: lage(r(-1, 0.06, 0), r(0.06, 1, 0)), brust: lage(r(-1, 0.02, 0), r(0.02, 1, 0)), kopf: lage(r(-1, 0.45, 0), r(0.45, 1, 0)), bein: [], arm: [] };
+    for (const s of [1, -1]) {
+      h.bein.push({ p: an(0.05, -1.47, s * 0.06), q: lage(r(-0.35, -1, 0), r(-1, 0.35, 0)), knie: r(-1, -0.1, s * 0.1) });
+      h.arm.push({ w: 0, p: an(-0.20, 0.34, s * 0.09), o: v(), f: r(0.08, 1, -s * 0.12), m: r(-1, 0, 0), ell: r(-0.5, 0, s), faust: -0.10 });
     }
     return h;
   }
@@ -229,10 +241,16 @@ export class Koerper {
       this.sitz += clamp(e.sitz - this.sitz, -dt / 0.42, dt / 0.42); if (this.sitz > 0) { const sitz = this.sitzen(e); gleich(sitz, h); const q = smooth(0.05, 0.95, this.sitz); h = Koerper.mische(h, sitz, q);
         // Die Füße gehen im Bogen außen um die Hüfte herum nach vorn, auf der geraden Linie liefen sie durch sie hindurch
         if (q < 1) { const bo = Math.sin(Math.PI * q); h.bein.forEach((k, i) => k.p.add(v((i ? 1 : -1) * 0.34 * bo, -0.22 * bo, 0))); } }
-    } else h = this.stehen(e);
+    } else { h = this.stehen(e); if (e.sprung > 0) { const s = this.strecken(e); gleich(s, h); h = Koerper.mische(h, s, e.sprung); } }
 
     // Aufstehen, Hinlegen: Die letzte Haltung wird festgehalten und am Ende Gelenk für Gelenk in die neue überblendet
-    if (this.art !== e.art) { if (this.art && this.lokal && !e.griff) { this.alt = this.lokal; this.lokal = null; this.mix = 0; this.nass = this.art === 'wasser' || see; this.dauer = this.art === 'seil' ? (e.ruecken ? 0.55 : 0.42) : see ? 0.50 : 0.55; } else this.mix = 1; this.art = e.art; }
+    if (this.art !== e.art) {
+      if (this.art && this.lokal && !e.griff) { this.alt = this.lokal; this.lokal = null; this.mix = 0; this.nass = this.art === 'wasser' || see; this.dauer = this.art === 'seil' ? (e.ruecken ? 0.55 : 0.42) : see ? 0.50 : 0.55;
+        // Nach dem Durchtauchen gilt wieder der Raum des Bretts. Haltung und Hände bleiben dabei, wo sie sind
+        if (this.sprung && e.raum) { const um = e.raum.clone().invert().multiply(this.raum); this.alt.pelvis.premultiply(new Q4().setFromRotationMatrix(um)); this.haende?.forEach((p) => p.applyMatrix4(um)); }
+      } else this.mix = 1;
+      this.art = e.art; }
+    this.sprung = e.sprung > 0; if (this.sprung) (this.raum ??= new THREE.Matrix4()).copy(e.raum);
     if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / this.dauer);
     this.jetzt = h; if (e.griff) { this.zu = 1; this.offen = 1; } else { this.zu = Math.max(0, this.zu - dt / 0.09); this.offen = Math.max(0, this.offen - dt / 0.8); }      // losgelassen: Die Finger springen auf und bleiben einen Moment gespreizt
 

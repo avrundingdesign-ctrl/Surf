@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Wave, SEC_N } from './wave.js';
 import { RIESIG, buildProfile, hoeher, readSim, tempoZu } from './profile.js';
-import { Surfer } from './surfer.js';
+import { Surfer, TUNE } from './surfer.js';
 import { Autopilot, PaddelPilot } from './autopilot.js';
 import { Ablauf } from './ablauf.js';
 import { Rig } from './rig.js';
@@ -310,7 +310,7 @@ function advance(dt) {
   const rest = water.material.uniforms.uRest; rest.value *= Math.exp(-dt / 2.5); if (lauf.sprung) rest.value = Math.max(rest.value, teppich); teppich = see ? lauf.paddler.teppich() : 0;
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
   darstellen(dt, echt(cmd, cmdW === forcedW || selbst || forced ? {} : taste));
-  linse.update(dt, see ? lauf.paddler : null, rig, camera); hud(cmd, dt);
+  linse.update(dt, see ? lauf.paddler : surfer.tief ? surfer : null, rig, camera); hud(cmd, dt);
   sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel'); gross?.klang(sound, lauf, rig.yaw, mode === 'spiel');
 }
 // Der Stand des echten Spiels für darstellen()
@@ -338,11 +338,12 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   if (secAt !== oz) { secAt = oz; water.userData.sektionen(wave, oz); } water.userData.welle(wave.zu);
   shared.uBoard.value.set(wer.p[0], wer.p[1], wer.p[2] - oz); shared.uBoardH.value.fromArray(wer.h);
   water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.sAt(wer.z), wave.typeAt(wer.z));
-  shared.uUnter.value = see ? rig.unter : 0;
+  shared.uUnter.value = see || !(draussen || external) ? rig.unter : 0;
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   // Das Netz ist dort am feinsten, wo die Kamera steht. Von der Klippe aus sind das 900 m daneben, die Lippe hätte dann Ecken: dort liegt die Mitte beim Surfer
   const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(see ? lauf.lineup.nachbarn(wer.x) : gross ? lauf.nachbarn(oz) : []); gross?.schnitt(!film && mode !== 'pause', lauf);
-  $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : gross && !film ? lauf.gespuelt : 0;
+  const unten = !see && !draussen && !external && s.tief ? (0.45 + 0.41 * (s.trueb ?? 0)) * clamp((s.tief - 0.35) * 2.2) : 0;      // im Closeout durchgetaucht
+  $('#wipe').style.opacity = see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : unten || (gross && !film ? lauf.gespuelt : 0);
 }
 
 const sec = (x) => zahl(x) + ' s';
@@ -369,8 +370,8 @@ function hud(cmd, dt) {
   else if (hints) {
     if (s.air && s.popped) tip = s.v[1] < 1 ? '<kbd>Strg</kbd> zum Landen' : '';
     else if (s.inTube) tip = s.f.s + (s.stufe.bremse && s.stall > 0.5 ? 0.4 * Math.max(0, s.naeher) : 0) > 1.5 ? '<kbd>S</kbd> loslassen, raus aus der Tube' : '';      // wer noch bremst, braucht den Hinweis früher
-    else if (!lernen.fertig && !gross && s.time > 0.6) tip = lernen.step(dt, s, cmd ?? eingabe);
-    else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 ? '' : dist > 0 || nah < -9 ? 'Gleich macht alles zu: raus mit <kbd>D</kbd> oder ein letzter Turn' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Hoch an die Lippe mit <kbd>A</kbd> oder raus mit <kbd>D</kbd>';
+    else if (!lernen.fertig && !gross && s.time > 0.6 && !(what === 'Closeout' && dist < 20)) tip = lernen.step(dt, s, cmd ?? eingabe);
+    else if (what === 'Closeout' && dist < 20) tip = s.nachT > 0 || s.h[0] > 0.6 || s.tief ? '' : dist > 0 || nah < TUNE.tauchS[0] ? 'Gleich macht alles zu: raus, letzter Turn oder durchtauchen' : s.hf > 0.6 ? 'Jetzt herum mit <kbd>D</kbd> + <kbd>S</kbd>' : 'Raus mit <kbd>D</kbd>, an die Lippe mit <kbd>A</kbd>, durchtauchen mit <kbd>Strg</kbd> allein';
     else if (s.dir > 0 && what === 'Rampe' && dist < 9) tip = s.commit > 0.5 && s.hf > 0.6 ? '<kbd>Strg</kbd> an der Kante loslassen' : s.hf > 0.4 && s.climb < 1 ? 'Rampe: tief anfahren mit <kbd>D</kbd> + <kbd>Strg</kbd>' : 'Hoch mit <kbd>A</kbd>, <kbd>Strg</kbd> halten';
     else if (s.dir > 0 && what === 'Tube' && dist < 6) tip = nah < -2 ? 'Tube: geduckt bremsen mit <kbd>Strg</kbd> + <kbd>S</kbd>' : '<kbd>Strg</kbd> ducken';
     else if (s.dir < 0) tip = nah > -11 ? 'Jetzt <kbd>S</kbd> + <kbd>A</kbd>' : '';

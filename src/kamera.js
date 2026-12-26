@@ -58,8 +58,10 @@ export class Regie {
   tempo(t) { const l = this.id === 'regie' && this.wer(t).langsam; return l ? lerp(1, 0.35, smooth(l[0] - 0.25, l[0], t) * smooth(l[1] + 0.35, l[1], t)) : 1; }
 
   // Stellt die Kamera. Gibt false zurück, wenn der Blick aus den eigenen Augen gilt
+  // Taucht er im Closeout durch, bleibt die Kamera bei der Stelle, an der er verschwunden ist, sonst stünde sie mitten in der Walze
   stelle(cam, g, wave, dt, oz, t = 0) {
-    const id = this.wer(t).kamera, K = KAMERAS[id]; if (id !== this.jetzt) { this.jetzt = id; this.q = null; } if (!K.bild) { this.q = null; return false; }
+    if (g.tief > 0) g = Object.assign(Object.create(g), { p: [Math.max(g.p[0], 0.6 * wave.L), Math.max(g.p[1], 0.5), g.p[2]], v: [0, 0, g.v[2]], h: [0, 0, -1], nb: [0, 1, 0] });
+    const id = this.wer(t).kamera === 'nase' && g.tief > 0 ? 'wasser' : this.wer(t).kamera, K = KAMERAS[id]; if (id !== this.jetzt) { this.jetzt = id; this.q = null; } if (!K.bild) { this.q = null; return false; }
     const l = Math.hypot(...g.v) || 1, r = g.v.map((x) => x / l), rohr = (g.inTube || (g.roof < 6 * wave.L && g.f.s > -2 * wave.mz)) && platz(g, wave) ? 1 : 0, seite = rohr || g.air ? 0 : smooth(-8.5 * wave.Z, -4.5 * wave.Z, g.f.s), erst = !this.q;
     if (erst) { this.q = [...g.p]; this.qV = [0, 0, 0]; this.r = r; this.rohr = rohr; this.seite = seite; }
     else { const w = 11; for (let i = 0; i < 3; i++) { this.qV[i] += ((g.p[i] - this.q[i]) * w * w - 2 * w * (this.qV[i] - g.v[i])) * dt; this.q[i] += this.qV[i] * dt; } const k = 1 - Math.exp(-dt / 0.45); this.r = this.r.map((x, i) => x + (r[i] - x) * k); this.rohr += (rohr - this.rohr) * (1 - Math.exp(-dt / 0.35)); this.seite += (seite - this.seite) * (1 - Math.exp(-dt / 0.4)); }

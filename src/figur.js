@@ -95,7 +95,7 @@ export async function ladeFigur(shared, datei) {
     update(dt, see, s, p, rig, t) {
       const e = this.vorn < 0 ? andersherum(eingabe(rig, see, s, p, t)) : eingabe(rig, see, s, p, t); figur.visible = this.an && !(see && p.rolle && p.tief > 0.25);      // Turtle Roll: Das Brett liegt über einem, zu sehen ist nur Wasser
       const nass = see && rig.unter < 0.5; for (const d of unter) d.visible = nass; for (const d of ub) d.visible = nass; spiegel.value.copy(rig.spiegel);
-      if (dt > 0 && this.an) koerper.update(dt, e); figur.matrix.copy(rig.board.matrix); if (this.vorn < 0) figur.matrix.scale(UM); figur.matrixWorldNeedsUpdate = true;
+      if (dt > 0 && this.an) koerper.update(dt, e); figur.matrix.copy(rig.leib); if (this.vorn < 0) figur.matrix.scale(UM); figur.matrixWorldNeedsUpdate = true;
       // Im harten Turn an der Lippe liegt man so weit draußen, dass der Blick am eigenen Rumpf entlanggeht und das Shirt das Bild füllt (sonst liegt die Brust mindestens 80 Grad daneben).
       // Für diese paar Bilder bleibt der Körper weg. Wer mit S über die Schulter oder mit der Maus an sich hinunterschaut, soll sich sehen
       if (!see && this.eigen && !rig.griff && rig.back < 0.02 && Math.abs(rig.schau[0]) + Math.abs(rig.schau[1]) < 0.05) { rig.cam.getWorldDirection(blick); brust.copy(koerper.b.spine_03.p).applyMatrix4(figur.matrix).sub(rig.kopf).normalize(); if (brust.dot(blick) > 0.2) figur.visible = false; }

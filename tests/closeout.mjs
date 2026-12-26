@@ -1,5 +1,5 @@
-// Closeouts: Bricht das Ende wirklich auf einmal, passt alles zusammen, und hat der Fahrer seine drei Wege?
-//   node tests/closeout.mjs [form|fahrt|kreislauf|hossegor]     ohne Angabe alles
+// Closeouts: Bricht das Ende wirklich auf einmal, passt alles zusammen, und hat der Fahrer seine vier Wege?
+//   node tests/closeout.mjs [form|fahrt|kreislauf|tauchen|hossegor]     ohne Angabe alles
 import { readFileSync } from 'node:fs';
 import { Wave, WAVE, SEC_N, SEC_Z } from '../src/wave.js';
 import { buildProfile, leseFormen } from '../src/profile.js';
@@ -11,6 +11,7 @@ import { auspacken, packen } from '../src/paket.js';
 import { Wertung, WERT } from '../src/wertung.js';
 import { STUFEN } from '../src/stufen.js';
 import { SPOTS, baueSpot, closeoutFuer, verlege, waehlen } from '../src/spot.js';
+import * as THREE from 'three'; import { Rig } from '../src/rig.js'; import { Koerper, andersherum, eingabe } from '../src/pose.js'; import { BOARDS } from '../src/boards.js'; import { skelett } from './skelett.mjs';
 
 const teil = process.argv[2], an = (t) => !teil || teil === t, P = buildProfile(), DT = 1 / 240, NICHTS = { a: false, d: false, sitz: false, tauch: false, auf: false }, RUHIG = { cutback: false, air: false, tube: false };
 let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };
@@ -92,6 +93,47 @@ if (an('kreislauf')) {
   // Fahrten aus der Zeit vor den Closeouts haben die neuen Angaben nicht
   const alt = new Wave(P, { seed: 8, laenge: 260 }), wie = alt.sAt(-120), lage = Object.fromEntries(Object.entries(alt).filter(([k]) => !['P', 'typen', 'wind', 'muster', 'time', 'prog', 'zBreak', 'bahnen', 'zu', 'closeout', 'zuAb', 'zuMass'].includes(k))); v.waehle(true); const sp3 = new Abspieler(v); sp3.start({ welle: lage, brett: auf.brett, dauer: 1 }); const pr = v.prog; v.prog = alt.prog; const s8 = v.sAt(-120); v.prog = pr; sp3.stop();
   check('Alte Aufnahmen ohne Closeout laufen weiter', Math.abs(s8 - wie) < 1e-9 && v.zu && v.bahnen, 'gleiche Welle wie damals');
+}
+// --- Durchtauchen: Strg neu gedrückt, kopfüber in die Wand und hinter der Welle wieder hoch ---
+if (an('tauchen')) {
+  const DURCH = 'Unter der Welle durchgetaucht', H = leseSpot('hossegor'), hoss = (sw) => (seed) => { const w = baueSpot(sw, { formen: H.formen, passung: H.S.passung, rinne: H.S.rinne, closeout: closeoutFuer(H.S, sw, false, 1) }); w.reset({ seed }); return w; }, start = waehlen(H.spot, H.S.vorgabe), viele = Array.from({ length: 24 }, (_, i) => i + 1), pz = (x) => `${(100 * x).toFixed(0)} %`;
+  // Fährt mit dem Autopiloten in den Closeout und dann mit tu(s, weiter, da) weiter. da: Sekunden seit dem Anfang des Stücks. Danach noch nach Sekunden im Wasser
+  const los = (bau, seed, { st = 'mittel', ab = -4.5, schluss = 'durch', tu = null, nach = 0, je = null, brett = BOARDS.shortboard, paddeln = () => NICHTS, zu = true } = {}) => {
+    const w = bau(seed), A = kreis(w, st, seed), s = A.surfer, a = new Autopilot({ ...RUHIG, schluss, ab }), o = { A, w, druck: null, sprung: null, da: null, aus: null, mit: '', luft: 0, flach: 9 }; A.setBoard(brett); if (w.zu !== zu) w.waehle(zu); let c = { steer: 0, back: false, crouch: false }, ev = null;
+    for (let n = 0, t = 0; t < 260; n++, t += DT) { if (n % 4 === 0 && A.modus === 'ride') { if (o.da === null && w.machtZu(s.z)) o.da = t; const alt = c.crouch; c = a.read(s, 1 / 60); if (tu && (o.da !== null || !zu)) c = tu(s, c, t - (o.da ?? 0)); if (c.crouch && !alt && o.druck === null && w.machtZu(s.z) && s.f.s > -7.8 * w.Z && !s.air) o.druck = s.f.s / w.Z; }
+      A.step(DT, () => paddeln(A.paddler), () => c); if (s.tief > 0 && o.sprung === null) { o.sprung = t; o.zeit = s.time; } if (s.durch?.nass > 0.12 && A.modus === 'ride') { const q = w.ueberall(...s.durch.kopf); if (!q.nass) o.luft = Math.max(o.luft, q.weit); else if (s.durch.nass > 0.4) o.flach = Math.min(o.flach, q.weit); }
+      if (n % 4 === 3) je?.(o, t, c); if (A.modus === 'ride') continue; if (o.aus === null) { o.aus = t; ev = A.paddler.event; } if (A.paddler.event !== ev) { ev = A.paddler.event; if (ev?.sturz) o.mit = ev.text; } if (t - o.aus >= (typeof nach === 'function' ? (nach(A) ? 0 : 1e9) : nach)) { o.rueck = t - o.aus; break; } }
+    o.grund = A.meldung?.grund; o.sturz = A.meldung?.sturz; return o; };
+  const orte = [['Übungswelle mittel', (n) => welle(n), 'mittel'], ['Übungswelle schwer', (n) => welle(n, 'schwer'), 'schwer'], ['Hossegor', hoss(start), 'mittel']];
+  for (const [name, bau, st] of orte) {
+    const alle = [-7.4, -5.5, -3.5, -1.8].flatMap((ab) => viele.map((n) => los(bau, n, { st, ab, nach: 4 }))).filter((o) => o.druck !== null && o.druck < -1.5), d = alle.filter((o) => o.grund === DURCH);
+    check(`${name}: im Fenster gedrückt taucht man durch und wird danach nicht mitgerissen`, alle.length > 60 && d.length > 0.95 * alle.length && d.every((o) => !o.sturz && !o.mit && o.A.paddler.zustand === 'liegen'), `${d.length} von ${alle.length}, gedrückt ${Math.min(...alle.map((o) => o.druck)).toFixed(1)} bis ${Math.max(...alle.map((o) => o.druck)).toFixed(1)} m vor dem Einschlag, unten ${Math.min(...d.map((o) => o.aus - o.sprung)).toFixed(1)} bis ${Math.max(...d.map((o) => o.aus - o.sprung)).toFixed(1)} s`);
+    check(`${name}: dabei ist der Kopf wirklich im Wasser`, d.every((o) => o.luft < 0.1 && o.flach > 0.4), `höchstens ${(100 * Math.max(...d.map((o) => o.luft))).toFixed(0)} cm heraus, mindestens ${Math.min(...d.map((o) => o.flach)).toFixed(1)} m darunter`);
+    const spaet = viele.map((n) => los(bau, n, { st, ab: -0.6 })).filter((o) => o.druck !== null); check(`${name}: zu spät gedrückt taucht niemand mehr durch`, spaet.length > 5 && spaet.every((o) => o.grund !== DURCH && o.sprung === null), `${spaet.filter((o) => o.sturz).length} von ${spaet.length} erwischt`);
+    // Nur ein neuer Druck zählt, und die anderen Griffe bleiben, was sie sind
+    const nie = (tu, opt) => viele.map((n) => los(bau, n, { st, tu, ...opt })), kein = (l) => l.every((o) => o.sprung === null && o.grund !== DURCH), puls = (s, t) => t % 0.5 < 0.25;
+    // Gehalten heißt: vor dem Fenster gedrückt. Wer erst mitten darin am Closeout ankommt, drückt wirklich neu
+    const halten = nie((s) => ({ steer: 0, back: false, crouch: true })).filter((o) => o.druck === null), stall = nie((s, c, t) => ({ steer: 0, back: true, crouch: puls(s, t) })), hoch = nie((s, c, t) => ({ steer: -1, back: false, crouch: puls(s, t) })), frueh = nie((s, c, t) => ({ ...c, crouch: s.f.s < -8.2 * s.wave.Z && puls(s, t) })), ohne = nie((s, c, t) => ({ ...c, crouch: puls(s, t) }), { zu: false });
+    check(`${name}: gehaltenes Strg, Strg + S, Strg + A, zu früh oder ohne Closeout löst nichts aus`, [halten, stall, hoch, frueh, ohne].every(kein) && halten.length > 12 && halten.some((o) => o.sturz), `je ${halten.length} bis ${viele.length} Fahrten, gehalten: ${halten.filter((o) => o.sturz).length}x erwischt`);
+  }
+
+  // Auge, Blick, Brett und Gelenke von Bild zu Bild. Schon beim Fahren sind es bis zu 0,2 m
+  // vorn: 1 = Gesicht zur Welle, -1 = Rücken zur Welle, siehe figur.js
+  const bild = (vorn) => { const { wurzel, auge } = skelett(), rig = new Rig(new THREE.PerspectiveCamera(78, 1.6, 0.08, 4000), new THREE.Group()), k = new Koerper(wurzel, auge); k.setBrett(BOARDS.shortboard); rig.reset(); rig.vorn = vorn; return { rig, k, stelle(see, s, p, c, w, m, z) { const oz = Math.round(z / 64) * 64; if (see) rig.paddeln(1 / 60, p, {}, oz, w.time, m); else rig.update(1 / 60, s, c, oz, w.time, null, m); const e = eingabe(rig, see, s, p, w.time); k.update(1 / 60, vorn < 0 ? andersherum(e) : e); const d = new THREE.Vector3(), o = { Auge: rig.cam.position.clone(), Brett: new THREE.Vector3().setFromMatrixPosition(rig.board.matrix) }; rig.cam.getWorldDirection(d); for (const b of ['pelvis', 'spine_03', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'calf_l', 'calf_r', 'lowerarm_l', 'lowerarm_r']) { o[b] = k.b[b].p.clone(); o[b].x *= vorn; o[b].applyMatrix4(rig.leib); } if (s.tief > 0.3 && !see) o.bauch = new THREE.Vector3(0, 0, 1).applyQuaternion(k.b.spine_03.d).setX(new THREE.Vector3(0, 0, 1).applyQuaternion(k.b.spine_03.d).x * vorn).transformDirection(rig.leib).y; for (const x of Object.values(o)) if (x.isVector3) { x.x += m[0]; x.z += oz + m[1]; } o.Blick = d; return o; } }; };
+  for (const vorn of [1, -1]) { const max = {}, wie = vorn > 0 ? 'Gesicht zur Welle' : 'Rücken zur Welle'; let bauch = -9, bilder = 0, daneben = 0, laenge = 0, streck = 9; for (const [, bau, st] of orte) for (const n of [2, 6, 8, 11, 12]) { let alt = null, B = null, vor = null, auf = null, soll = []; const o = los(bau, n, { st, ab: [-6, -4.5, -3, -2][n % 4], nach: 1.5, je: (o, t, c) => {
+      const { A, w } = o, s = A.surfer; auf ??= new Aufnahme(w, s); B ??= bild(vorn); if (A.sprung) { B.rig.schieben(A.sprung); A.sprung = 0; alt = null; } const see = A.modus === 'paddeln', q = B.stelle(see, s, A.paddler, c, w, A.muster, A.wer.z); if (!see) { auf.nimm(s, c); soll.push(q); }
+      if (q.bauch !== undefined) { bauch = Math.max(bauch, q.bauch); delete q.bauch; } if (o.sprung !== null && alt) { bilder++; for (const [b, x] of Object.entries(q)) { const e = x.distanceTo(alt[b]); if (!(e <= (max[b] ?? 0))) max[b] = e; } if (!see && s.tief > 0.11) streck = Math.min(streck, B.k.b.foot_l.p.distanceTo(B.k.b.hand_l.p)); } alt = q; } });
+    // Dieselbe Fahrt aus der Aufnahme: Körper, Brett und Kamera an derselben Stelle
+    const sp = new Abspieler(o.w), F = bild(vorn); sp.start(auf); soll.forEach((x, i) => { const b = auf.stelle(i * TAKT, sp.geist), q = F.stelle(false, sp.geist, null, b.eingabe, o.w, b.muster, sp.geist.z); delete q.bauch; if (sp.geist.tief > 0) { laenge++; for (const [k, y] of Object.entries(q)) { const e = y.distanceTo(x[k]); if (!(e <= daneben)) daneben = e; } } }); sp.stop(); }
+  const { Brett, Blick, ...rest } = max, gr = Object.entries(rest).sort((a, b) => b[1] - a[1])[0]; check(`${wie}: Kein Sprung von Körper und Kamera, vom Absprung bis zum Auftauchen`, bilder > 1500 && gr[1] < 0.34 && rest.Auge < 0.27 && Blick < 0.25 && Brett < 0.6, `je Bild höchstens Auge ${(100 * rest.Auge).toFixed(0)} cm, ${gr[0]} ${(100 * gr[1]).toFixed(0)} cm, Blick ${(57.3 * Blick).toFixed(0)} Grad, Brett an der Leash ${(100 * Brett).toFixed(0)} cm`);
+  check(`${wie}: Er taucht gestreckt ein, die Arme voraus, den Bauch nach unten`, streck > 1.6 && bauch < -0.5, `Hand bis Fuß mindestens ${streck.toFixed(2)} m, Bauch ${bauch.toFixed(2)} (-1 = ganz unten)`); check(`${wie}: Die Wiederholung zeigt denselben Sprung`, laenge > 800 && daneben < 1e-3, `${laenge} Bilder, höchstens ${daneben.toExponential(0)} m daneben`); }
+
+  // Wertung: kein Sturz, und nach dem Absprung kommt nichts mehr dazu
+  let gleich = 0; for (const n of viele.slice(0, 10)) { const W = new Wertung(), V = new Wertung(); let v = null; const o = los((k) => welle(k), n, { je: (o) => { const s = o.A.surfer; if (!W.lauf && !v) { W.beginn(s); V.beginn(s); } if (o.A.modus !== 'ride') return; W.step(s); if (o.sprung === null) V.step(s); else v ??= V.ende(s, {}); } }), w = W.ende(o.A.surfer, { grund: o.grund, sturz: o.sturz }); gleich += o.grund !== DURCH || (w.note === v.note && w.zeit === v.zeit && !w.sturz && w.manoever.length === v.manoever.length && w.note > 0); } check('Die Punkte der Welle bleiben, dazu kommt nichts', gleich === 10, `${gleich} von 10 Wellen`);
+
+  // Zurück ins Line-up: durchgetaucht gegen erwischt
+  for (const [name, bau] of [orte[0], orte[2]]) { const pi = new PaddelPilot({}), rueck = (opt) => viele.slice(0, 8).map((n) => { pi.reset(); return los(bau, n, { ...opt, paddeln: (p) => pi.read(p, DT), nach: (A) => A.paddler.z > -14 && Math.abs(A.paddler.e - A.eStart) < 7 }); }), a = rueck({}).filter((o) => o.grund === DURCH), b = rueck({ schluss: null, tu: () => ({ steer: 0, back: false, crouch: true }) }).filter((o) => o.sturz), T = (l) => mittel(l.map((o) => o.rueck));
+    check(`${name}: der Rückweg ist kürzer als nach einem Sturz`, a.length > 4 && b.length > 2 && T(a) < T(b) - 3, `durchgetaucht ${T(a).toFixed(0)} s, erwischt ${T(b).toFixed(0)} s`); }
 }
 // Beachbreak: Hier gehört der Closeout zum Spot, auf jeder Stufe. Wie oft, haben wir gesetzt
 if (an('hossegor')) {
