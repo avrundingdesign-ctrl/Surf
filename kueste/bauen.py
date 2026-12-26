@@ -2,7 +2,7 @@
 # und nicht im Shader. Aufruf (Blender 5.2 ohne Fenster), Teile einzeln oder alle:
 #   /Applications/Blender.app/Contents/MacOS/Blender --background --disable-autoexec --python kueste/bauen.py -- baeume haeuser
 #   … -- probe palme_a kasuarine       rechnet nur diese Pflanzen und legt die Tafel nach daten/kueste/zwischen/probe.png
-# Alle Pflanzen sind hier selbst gebaut. Für die Dächer braucht es daten/kueste/corrugated_iron_02 (Poly Haven, CC0, Blender 1k).
+# Alle Pflanzen sind hier selbst gebaut, höchstens 16 Spalten (4 Bit in der Landschaftsdatei). Für die Dächer braucht es daten/kueste/corrugated_iron_02 (Poly Haven, CC0, Blender 1k).
 # Schreibt public/kueste-baeume.webp, kueste-haeuser.webp, kueste-sand.webp und pipeline-boden.webp. Die Maße der Pflanzen stehen in daten/kueste/zwischen/baeume.json
 # und kommen mit colab/landschaft_pipeline.py in die Landschaftsdatei. Die Bilder nie von Hand ändern.
 #
@@ -127,6 +127,14 @@ def aeste(n, rng, fuss, ballen, dick):
     for m, r in ballen: m = Vector(m); k = oben.lerp(m, 0.5) + Vector((0, 0, -0.12 * (m - oben).length)); n.rohr([oben, k, m], [dick * 0.5, dick * 0.33, dick * 0.12], 0, 6, lambda i: rng.random())
 
 
+def gabeln(n, rng, fuss, ballen, dick, zahl=6):
+    """Wie aeste, aber erst wenige kräftige Äste, die sich dann zu den Ballen verzweigen."""
+    oben = Vector(fuss[-1]); n.rohr([Vector(p) for p in fuss], [dick * (1.25 - 0.45 * i / (len(fuss) - 1)) for i in range(len(fuss))], 0, 9, lambda i: rng.random()); M = [Vector(m) for m, r in ballen]; mitte = sum(M, Vector()) / len(M); G = []
+    for i in range(zahl):
+        a = i * 2 * math.pi / zahl + rng.uniform(-0.3, 0.3); f = rng.uniform(0.38, 0.55); w = max((q - mitte).to_2d().length for q in M); e = Vector((mitte.x + f * w * math.cos(a), mitte.y + f * w * math.sin(a), oben.z + (mitte.z - oben.z) * rng.uniform(0.62, 0.8))); k = oben.lerp(e, 0.5) + Vector((0, 0, rng.uniform(-0.3, 0.3))); n.rohr([oben - Vector((0, 0, 0.2)), k, e], [dick * 0.55, dick * 0.42, dick * 0.28], 0, 7, lambda i: rng.random()); G.append(e)
+    for m in M: e = min(G, key=lambda g: (g - m).length); n.rohr([e, e.lerp(m, 0.5) + Vector((0, 0, rng.uniform(-0.15, 0.15))), m], [dick * 0.24, dick * 0.15, dick * 0.07], 0, 5, lambda i: rng.random())
+
+
 def haufen(rng, n, mitte, halb, gross, flach=0.8, abstand=0.75, unten=-0.55):
     """n Ballen zufällig in einem Ellipsoid, außen kleiner, mit Mindestabstand. So entsteht ein Umriss mit Buchten und Lücken."""
     o = []; v = 0
@@ -138,7 +146,7 @@ def haufen(rng, n, mitte, halb, gross, flach=0.8, abstand=0.75, unten=-0.55):
     return o
 
 
-def laub(rng, art):
+def laub(rng, art, hell=1.0):
     n = Netz()
     if art == 0:      # Kamani (Strandmandel): flache Lagen mit Lücken, große Blätter
         b = haufen(rng, 22, (0.3, 0, 5.5), (4.0, 3.4, 2.7), 1.25, 0.5, 0.5, -0.8); aeste(n, rng, [(0, 0, 0), (0.15, 0, 1.6), (0.1, 0, 3.2), (0.4, 0, 4.8), (0.3, 0, 6.6)], b, 0.22); blaetter(n, rng, b, 15, (0.29, 0.155, 6), kern=0.6); f, d = (0.062, 0.100, 0.025), 0.34
@@ -146,6 +154,13 @@ def laub(rng, art):
         b = haufen(rng, 24, (0, 0, 5.8), (5.0, 4.2, 3.3), 1.35, 0.78, 0.6, -0.6); aeste(n, rng, [(0, 0, 0), (0.1, 0.1, 1.3), (-0.1, 0, 2.7)], b, 0.40); blaetter(n, rng, b, 17, (0.21, 0.10, 6), kern=0.68); f, d = (0.042, 0.074, 0.021), 0.26
     if art == 2:      # Hau und Milo: rundlich, bis zum Boden belaubt, heller
         b = haufen(rng, 22, (0, 0, 2.3), (3.6, 2.8, 2.9), 1.05, 0.85, 0.58, -0.75); aeste(n, rng, [(0, 0, 0), (0, 0, 0.8), (0.1, 0, 1.6)], b, 0.18); blaetter(n, rng, b, 24, (0.19, 0.14, 5), kern=0.7); f, d = (0.076, 0.114, 0.029), 0.34
+    if art == 3:      # Heliotrop: niedrig und breit wie ein Schirm, silbrig hellgrüne Rosetten, typisch direkt am Sand
+        b = haufen(rng, 34, (0, 0, 2.7), (3.7, 3.1, 1.5), 0.86, 0.62, 0.62, -0.75); gabeln(n, rng, [(0, 0, 0), (0.25, 0.1, 0.7), (0.1, 0, 1.4)], b, 0.24); blaetter(n, rng, b, 30, (0.20, 0.062, 10), kern=0.6); f, d = (0.150, 0.190, 0.092), 0.26
+    if art == 4:      # Regenbaum (Monkeypod): weit ausladender, flacher Schirm auf kräftigen Ästen
+        b = haufen(rng, 44, (0, 0, 7.6), (7.4, 6.4, 2.3), 1.4, 0.5, 0.64, -0.6); gabeln(n, rng, [(0, 0, 0), (0.2, 0, 1.5), (0, 0.1, 3.2)], b, 0.42); blaetter(n, rng, b, 15, (0.23, 0.12, 6), kern=0.6); f, d = (0.084, 0.135, 0.030), 0.36
+    if art == 5:      # Mango, Guave und was sonst in Gärten steht: lockere, helle Krone auf zwei Stämmen
+        b = haufen(rng, 26, (0.2, 0, 4.9), (3.4, 3.0, 2.9), 1.05, 0.62, 0.72, -0.75); aeste(n, rng, [(0, 0, 0), (-0.2, 0, 1.1), (-0.35, 0, 2.4)], b[::2], 0.17); aeste(n, rng, [(0.15, 0, 0), (0.45, 0, 1.2), (0.7, 0, 2.6)], b[1::2], 0.15); blaetter(n, rng, b, 20, (0.24, 0.085, 7), kern=0.62); f, d = (0.108, 0.160, 0.036), 0.38
+    f = tuple(x * hell for x in f)
     return n.objekt('laub', [stoff('rinde', (0.13, 0.105, 0.08), 0.9), stoff('blatt', f, 0.46, d, 0.35, 0.26), stoff('kern', tuple(0.36 * x for x in f), 0.9, streu=0.2)])
 
 
@@ -159,9 +174,44 @@ def busch(rng, art):
     return n.objekt('busch', [stoff('rinde', (0.13, 0.105, 0.08), 0.9), stoff('blatt', f, 0.48, d, 0.32, 0.26), stoff('kern', tuple(0.36 * x for x in f), 0.9, streu=0.2)])
 
 
+def schraubenbaum(rng):
+    """Hala (Pandanus): Stelzwurzeln, gegabelte Äste, an jedem Ende ein Schopf langer, überhängender Schwertblätter."""
+    n = Netz(); knie = Vector((0, 0, 1.5))
+    for i in range(11): a = i * 2.4; r = rng.uniform(0.45, 0.95); n.rohr([Vector((r * math.cos(a), r * math.sin(a), 0)), Vector((0.5 * r * math.cos(a), 0.5 * r * math.sin(a), 0.75)), knie + Vector((0, 0, rng.uniform(-0.4, 0.2)))], [0.035, 0.04, 0.045], 0, 5)
+    n.rohr([knie - Vector((0, 0, 0.7)), knie, knie + Vector((0.1, 0, 0.8))], [0.10, 0.13, 0.12], 0, 7); enden = []
+    for i in range(6):
+        a = i * 2.4 + rng.uniform(-0.3, 0.3); m = knie + Vector((0.9 * math.cos(a), 0.9 * math.sin(a), rng.uniform(0.9, 1.5))); n.rohr([knie + Vector((0.1, 0, 0.7)), m], [0.10, 0.075], 0, 6)
+        for k in (-0.6, 0.6): e = m + Vector((0.8 * math.cos(a + k), 0.8 * math.sin(a + k), rng.uniform(0.5, 1.3))); n.rohr([m, e], [0.07, 0.055], 0, 6); enden.append(e)
+    for e in enden:
+        ton = rng.uniform(0.3, 0.7)
+        for k in range(84):
+            a = k * 2.39996; heb = math.radians(84 - 118 * k / 84 + rng.uniform(-8, 8)); h = Vector((math.cos(a), math.sin(a), 0)); quer = Vector((-h.y, h.x, 0)) * 0.055; l = rng.uniform(1.05, 1.6); q = e.copy(); w = heb; alt = [q - quer, q + quer]
+            for j in range(4):
+                q = q + (h * math.cos(w) + Vector((0, 0, math.sin(w)))) * l / 4; w -= 0.42; br = quer * (1 - (j + 1) / 4.6); n.vier(alt[0], alt[1], q + br, q - br, 2 if k > 79 else 1, min(1, max(0, ton + rng.uniform(-0.25, 0.25)))); alt = [q - br, q + br]
+    return n.objekt('hala', [stoff('rinde', (0.20, 0.17, 0.14), 0.9), stoff('schwert', (0.085, 0.130, 0.040), 0.42, 0.24, 0.45, 0.24), stoff('trocken', (0.22, 0.155, 0.08), 0.8, 0.15)])
+
+
+def banane(rng):
+    """Bananenstaude: mehrere Scheinstämme, breite, hängende, eingerissene Blätter."""
+    n = Netz()
+    for i in range(7):
+        a = i * 2.4; r = 0.0 if i == 0 else rng.uniform(0.5, 1.15); fuss = Vector((r * math.cos(a), r * math.sin(a), 0)); hoch = rng.uniform(1.0, 2.6); top = fuss * 1.15 + Vector((0, 0, hoch)); n.rohr([fuss, top], [0.095, 0.06], 0, 8, lambda j: rng.random())
+        for k in range(9):
+            b = k * 2.39996 + rng.random(); heb = math.radians(80 - 84 * k / 9 + rng.uniform(-8, 8)); h = Vector((math.cos(b), math.sin(b), 0)); quer = Vector((-h.y, h.x, 0)); l = rng.uniform(1.7, 2.4); w = heb; q = top.copy(); P = [q.copy()]; teile = 16; ton = rng.uniform(0.2, 0.9)
+            for j in range(teile): w -= 0.115; q = q + (h * math.cos(w) + Vector((0, 0, math.sin(w)))) * l / teile; P.append(q.copy())
+            n.rohr(P[::4], [0.028, 0.022, 0.016, 0.011, 0.005], 0, 4)
+            for j in range(2, teile):
+                br = 0.30 * math.sin(math.pi * min(1, (j - 1) / (teile - 1)) ** 0.75) + 0.03; d = P[j + 1] - P[j]
+                for s in (-1, 1):
+                    if rng.random() < 0.10: continue      # vom Wind eingerissen
+                    f = Vector((0, 0, -0.35 - 0.35 * rng.random())); a0, a1 = P[j], P[j] + d * 0.94; n.vier(a0, a1, a1 + (quer * s + f) * br, a0 + (quer * s + f) * br, 1, min(1, max(0, ton + rng.uniform(-0.12, 0.12))))
+    return n.objekt('banane', [stoff('stamm', (0.105, 0.115, 0.045), 0.7), stoff('blatt', (0.105, 0.180, 0.036), 0.38, 0.40, 0.45, 0.2)])
+
+
 PFLANZEN = {      # Reihenfolge = Spalte in der Tafel und Art in pipeline-land.bin (colab/kronen.py)
     'palme_a': lambda r: palme(r, 9.6, 2.6), 'palme_b': lambda r: palme(r, 7.4, 0.7, 30, 4.0), 'kasuarine': kasuarine,
-    'laub_a': lambda r: laub(r, 0), 'laub_b': lambda r: laub(r, 1), 'laub_c': lambda r: laub(r, 2), 'naupaka': lambda r: busch(r, 0), 'gestruepp': lambda r: busch(r, 1)}
+    'laub_a': lambda r: laub(r, 0, 1.35), 'laub_b': lambda r: laub(r, 1, 1.45), 'laub_c': lambda r: laub(r, 2, 1.15), 'naupaka': lambda r: busch(r, 0), 'gestruepp': lambda r: busch(r, 1),
+    'palme_c': lambda r: palme(r, 13.2, 4.4, 24, 4.6), 'palme_d': lambda r: palme(r, 4.4, 0.25, 20, 3.7), 'heliotrop': lambda r: laub(r, 3), 'regenbaum': lambda r: laub(r, 4), 'laub_d': lambda r: laub(r, 5), 'hala': schraubenbaum, 'banane': banane, 'kasuarine_b': lambda r: kasuarine(r, 17.0, 3.9)}
 
 
 def huelle():

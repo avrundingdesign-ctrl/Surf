@@ -2,8 +2,9 @@
 //
 // Sonne und Land stehen fest, das Auge bleibt im Wasser. Darum ist das teure Licht schon gerechnet (kueste/bauen.py, Blender) und liegt als Bild vor:
 // Wie die Bilder heißen, steht je Spot in SPOTS (bilder), ohne Angabe wie hier:
-//   kueste-baeume.webp   8 Pflanzen, je 5 Winkel zwischen Blick und Sonne
+//   kueste-baeume.webp   8 bis 16 Pflanzen, je 5 Winkel zwischen Blick und Sonne
 //   kueste-haeuser.webp  8 Wandstücke und 4 Dächer, in der Deckung steht der Schatten von Dachüberstand und Pfosten
+//   kueste-strand.webp   Leute, Schirme, Bretter von sieben Seiten und ihr Schatten (kueste/strand.py), nur wenn der Kopf der Landschaft einen Strand nennt
 //   pipeline-boden.webp  Farbe und Licht am Boden, 1 m je Punkt, mit den Schatten von Bäumen und Häusern
 //   kueste-sand.webp     Körnung des Sands
 // Gemessen: Orte, Höhen und Breiten von Pflanzen und Häusern bis etwa 600 m vom Strand. Geschätzt: Arten, Fassaden, Farben, der Wald am Hang.
@@ -14,7 +15,7 @@ import { hole } from './laden.js';
 import { TIEFE, gelaende, zufall } from './land.js';
 import { createShorebreak, taktGlsl } from './shorebreak.js';
 
-const RAD = Math.PI / 180, SPALTEN = 8, WINKEL = 5;
+const RAD = Math.PI / 180, WINKEL = 5, artVon = (q) => (q & 7) | ((q >> 8) & 8);      // Art der Pflanze = Spalte der Tafel, bis zu 16
 // Dunst: in der Ferne wie bisher, dazu Salz in der Luft dicht über dem Strand
 const ENDE = `float dunst = 1. - exp(-dist / 15000.) * (1. - .16 * exp(-max(vW.y, 0.) / 16.) * smoothstep(40., 900., dist)); c = mix(c, haze(D / dist), dunst); gl_FragColor = vec4(c, alpha);
   #include <tonemapping_fragment>
@@ -34,19 +35,40 @@ const fleck = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i,
 function pflanzen({ baum, kopf }, sonne) {
   const n = baum.length / 6, pos = new Float32Array(n * 12), eck = new Float32Array(n * 16), art = new Uint8Array(n * 16), ix = new Uint32Array(n * 6);
   for (let i = 0; i < n; i++) {
-    const [e, no, z, h, b, q] = baum.subarray(i * 6, i * 6 + 6), T = kopf.tafel[q & 7], x = e / 4, s = -no / 4, r = Math.hypot(x, s) || 1, ky = h / 10 / T.hoehe, kx = clamp(b / 10 / T.breite, ky * 0.62, ky * 1.9), rechts = (-s / r) * sonne[0] + (x / r) * sonne[2] > 0 ? 1 : -1;
+    const [e, no, z, h, b, q] = baum.subarray(i * 6, i * 6 + 6), sorte = artVon(q), T = kopf.tafel[sorte], x = e / 4, s = -no / 4, r = Math.hypot(x, s) || 1, ky = h / 10 / T.hoehe, kx = clamp(b / 10 / T.breite, ky * 0.62, ky * 1.9), rechts = (-s / r) * sonne[0] + (x / r) * sonne[2] > 0 ? 1 : -1;
     for (let k = 0; k < 4; k++) {
       const u = k === 1 || k === 2 ? 1 : -1, v = k > 1 ? 1 : 0, o = i * 4 + k;
-      pos.set([x, z / 10 - 0.15, s], o * 3); eck.set([u * T.kante * 0.5 * kx, v * T.kante * ky, u * rechts * 0.5 + 0.5, v], o * 4); art.set([(q & 7) * 32, ((q >> 3) & 15) * 17, ((q >> 7) & 15) * 17, clamp(0.5 * zufall(i + 0.7) + 0.9 * fleck(x / 60, s / 60) - 0.2) * 255], o * 4);
+      pos.set([x, z / 10 - 0.15, s], o * 3); eck.set([u * T.kante * 0.5 * kx, v * T.kante * ky, u * rechts * 0.5 + 0.5, v], o * 4); art.set([sorte * 16, ((q >> 3) & 15) * 17, ((q >> 7) & 15) * 17, clamp(0.5 * zufall(i + 0.7) + 0.9 * fleck(x / 60, s / 60) - 0.2) * 255], o * 4);
     }
     ix.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
   }
   return netz({ position: [pos, 3], eck: [eck, 4], art: [art, 4, true] }, new THREE.BufferAttribute(ix, 1));
 }
 
+// Höhe des gezeichneten Bodens an einer Stelle (Ost, Nord ab der Mitte), damit nichts schwebt oder versinkt
+function bodenhoehe({ kopf, H }, e, n) {
+  const R = kopf.ringe, m = kopf.richtungen, r = Math.hypot(e, n), g = clamp(((((Math.atan2(e, n) / RAD) % 360) + 360) % 360 - kopf.von) / kopf.schritt, 0, m - 1.001), j = Math.floor(g); let i = 0; while (i < R.length - 2 && R[i + 1] < r) i++;
+  const u = clamp((r - R[i]) / (R[i + 1] - R[i]), 0, 1), v = g - j, h = (a, b) => H[a * m + b] / 10, a = h(i, j), b = h(i, j + 1), c = h(i + 1, j), d = h(i + 1, j + 1);      // zwei Dreiecke wie in gelaende()
+  return u + v < 1 ? a + (b - a) * v + (c - a) * u : d + (c - d) * (1 - v) + (b - d) * (1 - u);
+}
+
+// Leute, Schirme und Bretter am Strand: aufrechte Bilder aus kueste-strand.webp und ihr Schatten als flaches Bild auf dem Sand
+function strandnetze(land, [hoch, richtung]) {
+  const T = land.kopf.strand, LANG = 7, pos = [], eck = [], sp = [], su = [], ix = [], sx = [], w = richtung * RAD, M = T.meter, S = Math.sin(hoch * RAD);
+  T.orte.forEach(([e, no, art], i) => {
+    const y = bodenhoehe(land, e, no), o = sp.length / 3; ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(e, y, -no); eck.push((u - 0.5) * M, v * M - T.fuss, (u + art) / T.spalten, zufall(i + 0.3)); }
+    for (let k = 0; k <= LANG; k++) for (const u of [0, 1]) {      // Der Schatten liegt in kurzen Stücken auf dem Sand, sonst steckte er in jeder Kuppe
+      const v = k / LANG, q = (u - 0.5) * M, l = (v * M - T.fuss) / S, a = e - Math.cos(w) * q - Math.sin(w) * l, b = no + Math.sin(w) * q - Math.cos(w) * l, j = o + k * 2; sp.push(a, bodenhoehe(land, a, b) + 0.05, -b); su.push((u + art) / T.spalten, v / (T.blicke + 1)); if (k < LANG && !u) sx.push(j, j + 1, j + 3, j, j + 3, j + 2);
+    }
+  });
+  return [netz({ position: [new Float32Array(pos), 3], eck: [new Float32Array(eck), 4] }, ix), netz({ position: [new Float32Array(sp), 3], uv: [new Float32Array(su), 2] }, sx)];
+}
+
 // Häuser: Wände aus Stücken von 12 x 3 m, je Stockwerk eine Reihe. Zum Meer hin Veranda oder Glas, sonst Fenster. Dach mit Überstand
 const DACHTEIL = [[0.5, 0.75], [0.75, 0.75], [0.5, 0.5], [0.75, 0.5]];                      // linke untere Ecke in der Tafel: Schindeln braun, grau, Blech hell, grün
-function haeuser({ haus }, sonne, blocks) {
+function haeuser(land, sonne, blocks) {
+  const { haus } = land;
   const P = [], U = [], K = [], F = [], N = [], ix = [];
   // Viereck a b c d: unten links, unten rechts, oben rechts, oben links. uv in Kacheln, kachel: Ecke und Größe in der Tafel, w: Kachel wiederholen
   const vier = (p, uv, kachel, f, sicht, w = 0) => {
@@ -77,6 +99,23 @@ function haeuser({ haus }, sonne, blocks) {
     const blende = stil === 2 ? [0.34, 0.27, 0.22] : [1.5, 1.48, 1.42];
     for (let k = 0; k < 4; k++) { if (!walm && !(k % 2)) continue; const [A, C] = [ecken[k], ecken[(k + 1) % 4]].map(([u, v]) => [Math.sign(u) * l1, Math.sign(v) * b1]); vier([ort(...C, ya - 0.2), ort(...A, ya - 0.2), ort(...A, ya + 0.02), ort(...C, ya + 0.02)], [[0, 0], [1, 0], [1, 1], [0, 1]], glatt, blende, ((q >> (1 + 3 * k)) & 7) / 7); }
   }
+  if (land.kopf.strand?.turm) {      // Rettungsturm: Hütte mit Rundumblick auf Stelzen, Rampe nach hinten. Aussehen geschätzt
+    const [e, no] = land.kopf.strand.turm, y0 = bodenhoehe(land, e, no), w = land.kopf.strand.meer * RAD, s = Math.sin(w), c = Math.cos(w), ort = (u, v, y) => [e + u * s + v * c, y0 + y, -(no + u * c - v * s)];      // u zum Meer, v entlang des Strands
+    const gelb = [1.45, 0.98, 0.16], weiss = [1.5, 1.48, 1.42], holz = [0.62, 0.50, 0.36], rot = [1.0, 0.10, 0.07], glas = [0.09, 0.12, 0.14];
+    const kasten = (u0, u1, v0, v1, a, b, farbe, sicht = 1, neig = 0) => {
+      const E = [[u0, v0, a], [u1, v0, a], [u1, v1, a], [u0, v1, a], [u0, v0, b], [u1, v0, b], [u1, v1, b], [u0, v1, b]].map(([u, v, y]) => ort(u, v, y + neig * (u - u1))), m = [0, 1, 2].map((d) => E.reduce((q, p) => q + p[d], 0) / 8);
+      for (let q of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7], [3, 2, 1, 0]]) {
+        const [A, B, , D] = q.map((k) => E[k]), a = B.map((x, d) => x - A[d]), b = D.map((x, d) => x - A[d]), n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; if (n.reduce((t, x, d) => t + x * (A[d] - m[d]), 0) < 0) q = [q[1], q[0], q[3], q[2]];      // Flächen nach außen
+        vier(q.map((k) => E[k]), [[0, 0], [1, 0], [1, 1], [0, 1]], glatt, farbe, sicht);
+      }
+    };
+    for (const u of [-1.35, 1.35]) for (const v of [-1.35, 1.35]) kasten(u - 0.09, u + 0.09, v - 0.09, v + 0.09, -0.8, 1.9, holz);
+    kasten(-1.7, 1.9, -1.7, 1.7, 1.9, 2.06, holz); kasten(-1.2, 1.0, -1.2, 1.2, 2.06, 2.95, gelb); kasten(-1.26, 1.06, -1.26, 1.26, 2.5, 2.68, rot);
+    for (const u of [-1.12, 0.92]) for (const v of [-1.12, 1.12]) kasten(u - 0.08, u + 0.08, v - 0.08, v + 0.08, 2.95, 4.0, weiss, 0.7); kasten(-1.1, 0.9, -1.1, 1.1, 2.95, 3.95, glas, 0.5); kasten(-1.6, 1.7, -1.6, 1.6, 4.0, 4.16, weiss);
+    for (const v of [-1.66, 1.66]) { kasten(1.05, 1.88, v - 0.03, v + 0.03, 2.92, 3.0, weiss); kasten(1.82, 1.88, v - 0.03, v + 0.03, 2.06, 2.95, weiss); } kasten(1.83, 1.89, -1.66, 1.66, 2.92, 3.0, weiss); kasten(1.84, 1.88, -1.66, 1.66, 2.45, 2.5, weiss);
+    kasten(-5.6, -1.7, -0.6, 0.6, 1.92, 2.04, holz, 1, 0.5); kasten(1.2, 1.34, -1.62, -1.2, 2.06, 3.5, rot);      // Rampe, Rettungsbrett
+    kasten(-1.45, -1.40, 1.42, 1.47, 4.1, 6.0, weiss); kasten(-1.46, -1.40, 1.47, 2.25, 5.35, 5.95, [1.5, 0.95, 0.1]);      // Fahne
+  }
   // Licht je Eckpunkt: Sonne und Himmel getrennt, der Schattenanteil kommt im Shader aus der Tafel
   const n = P.length / 3, sonnig = new Float32Array(n), himmel = new Float32Array(n);
   for (let i = 0; i < n; i++) { let [a, y, d] = N.slice(i * 3, i * 3 + 3); if (U[i * 3 + 2] && y < 0) { a = -a; y = -y; d = -d; } sonnig[i] = Math.max(0, a * sonne[0] + y * sonne[1] + d * sonne[2]) * F[i * 4 + 3]; himmel[i] = 0.78 + 0.22 * y; F[i * 4 + 3] = himmel[i]; }
@@ -104,7 +143,7 @@ export function createKueste(land, shared, ortSpot) {
   const stand = ortSpot.swell?.stand, see = ortSpot.rinne && ebbe(land, stand); if (see) land = { ...land, H: see.H };
   const B = ortSpot.bilder ?? 'kueste', [hoch, richtung] = ortSpot.sonne, sonne = [Math.sin(richtung * RAD) * Math.cos(hoch * RAD), Math.sin(hoch * RAD), -Math.cos(richtung * RAD) * Math.cos(hoch * RAD)], K = land.kopf, gruppe = new THREE.Group();      // Achsen: Ost, oben, Süd
   const [tBaum, b1] = bild(`${B}-baeume.webp`, true), [tHaus, b2] = bild(`${B}-haeuser.webp`, true), [tBoden, b3] = bild(`${ortSpot.datei}-boden.webp`, true, 8), [tSand, b4] = bild('kueste-sand.webp', false, 8); tSand.wrapS = tSand.wrapT = THREE.RepeatWrapping; gruppe.userData.bereit = Promise.all([b1, b2, b3, b4]);
-  const mit = (u) => ({ ...shared, ...u }), flut = see ? 1.1 - stand : 0, g = gelaende(land, () => true, sonne, K.stufen, see ? Math.min(0, stand - 1) : 0);
+  const SPALTEN = K.tafel.length, mit = (u) => ({ ...shared, ...u }), flut = see ? 1.1 - stand : 0, g = gelaende(land, () => true, sonne, K.stufen, see ? Math.min(0, stand - 1) : 0);
   const boden = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: mit({ tBoden: { value: tBoden }, tSand: { value: tSand }, uEcke: { value: new THREE.Vector3(K.boden.ecke[0] - K.mitte[0], K.boden.ecke[1] - K.mitte[1], K.boden.breite) }, ...(see && { uFlut: { value: flut } }) }),
     vertexShader: `attribute vec3 color; varying vec3 vC, vW, vL; ${see ? 'attribute float offen; varying float vO;' : ''} ${TIEFE} void main(){ ${see ? 'vO = offen;' : ''} vec4 w = modelMatrix * vec4(position, 1.); vC = color; vL = position; vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     fragmentShader: `varying vec3 vC, vW, vL; uniform sampler2D tBoden, tSand; uniform vec3 uEcke; ${see ? 'uniform float uFlut; varying float vO; ' : ''}${SKY_GLSL}${see ? ' ' + taktGlsl(ortSpot.swell.periode) : ''}
@@ -130,13 +169,26 @@ export function createKueste(land, shared, ortSpot) {
   const baum = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: mit({ tBaum: { value: tBaum } }),
     vertexShader: `attribute vec4 eck, art; varying vec3 vW; varying vec4 vA; varying vec3 vU; uniform vec3 uSun; uniform float uT; ${TIEFE}
       void main(){ vec4 w = modelMatrix * vec4(position, 1.); vec2 d = normalize((w.xyz - cameraPosition).xz); w.xz += vec2(-d.y, d.x) * (eck.x + sin(uT * 1.3 + art.a * 40. + position.x * .05) * .010 * eck.y); w.y += eck.y;
-      vU = vec3(eck.zw, acos(clamp(-dot(d, normalize(uSun.xz)), -1., 1.)) / ${(Math.PI / 4).toFixed(6)}); vA = vec4(floor(art.x * 255. / 32. + .5), art.yzw); vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
+      vU = vec3(eck.zw, acos(clamp(-dot(d, normalize(uSun.xz)), -1., 1.)) / ${(Math.PI / 4).toFixed(6)}); vA = vec4(floor(art.x * 255. / 16. + .5), art.yzw); vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
     fragmentShader: `varying vec3 vW, vU; varying vec4 vA; uniform sampler2D tBaum; ${SKY_GLSL} void main(){
       // Am Rand des Bildes bleiben, sonst mischt sich in der Ferne das Nachbarbild hinein
       vec2 r = min(fwidth(vU.xy) * .8, .2) + .002, v = clamp(vU.xy, r, 1. - r), gx = dFdx(vU.xy) / vec2(${SPALTEN}., ${WINKEL}.), gy = dFdy(vU.xy) / vec2(${SPALTEN}., ${WINKEL}.); float f = min(floor(vU.z), ${WINKEL - 2}.), x = (v.x + floor(vA.x + .5)) / ${SPALTEN}.;
       vec4 t = mix(textureGrad(tBaum, vec2(x, 1. - (f + 1. - v.y) / ${WINKEL}.), gx, gy), textureGrad(tBaum, vec2(x, 1. - (f + 2. - v.y) / ${WINKEL}.), gx, gy), clamp(vU.z - f, 0., 1.));
       float alpha = clamp((t.a - .36) / max(fwidth(t.a), .12) + .5, 0., 1.); if (alpha < .06) discard; vec3 D = vW - cameraPosition; float dist = length(D);
       float s = mix(vA.y, vA.z, smoothstep(.1, .8, vU.y)); vec3 c = t.rgb * mix(vec3(.95, 1.05, 1.02), vec3(1.75, 1.55, 1.15), vA.a) * mix(vec3(.30, .36, .44), vec3(1.), s) * (.7 + .3 * smoothstep(0., .4, vU.y)); ${ENDE} }` });
+  // Leute am Strand: Welches der sieben Bilder zu sehen ist, hängt davon ab, von wo man schaut. Zwischen zwei Bildern wird kurz überblendet
+  if (K.strand) {
+    const T = K.strand, [tLeute, b5] = bild('kueste-strand.webp', true), [gL, gS] = strandnetze(land, ortSpot.sonne), wo = `${T.blicke + 1}.`; gruppe.userData.bereit = Promise.all([gruppe.userData.bereit, b5]);
+    const leute = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: mit({ tLeute: { value: tLeute } }),
+      vertexShader: `attribute vec4 eck; varying vec3 vW; varying vec4 vU; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vec3 z = transpose(mat3(modelMatrix)) * (cameraPosition - w.xyz); float g = mod(degrees(atan(z.x, -z.z)) - ${T.meer.toFixed(1)} + 540., 360.) - 180.;
+        vec2 d = normalize((w.xyz - cameraPosition).xz); w.xz += vec2(-d.y, d.x) * eck.x; w.y += eck.y; vU = vec4(eck.z, (eck.y + ${T.fuss.toFixed(3)}) / ${T.meter.toFixed(3)}, clamp(g / ${T.schritt.toFixed(1)} + ${((T.blicke - 1) / 2).toFixed(1)}, 0., ${(T.blicke - 1).toFixed(1)}), eck.w); vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
+      fragmentShader: `varying vec3 vW; varying vec4 vU; uniform sampler2D tLeute; ${SKY_GLSL} void main(){ float f = min(floor(vU.z), ${(T.blicke - 2).toFixed(1)}), v = clamp(vU.y, .01, .99); vec2 gx = dFdx(vU.xy) / vec2(1., ${wo}), gy = dFdy(vU.xy) / vec2(1., ${wo});
+        vec4 t = mix(textureGrad(tLeute, vec2(vU.x, 1. - (f + 1. - v) / ${wo}), gx, gy), textureGrad(tLeute, vec2(vU.x, 1. - (f + 2. - v) / ${wo}), gx, gy), smoothstep(.35, .65, vU.z - f)); float alpha = clamp((t.a - .4) / max(fwidth(t.a), .12) + .5, 0., 1.); if (alpha < .06) discard;
+        vec3 D = vW - cameraPosition; float dist = length(D); vec3 c = t.rgb * (.88 + .24 * vU.w); ${ENDE} }` });
+    const schatten = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { tLeute: { value: tLeute } },
+      vertexShader: `varying vec2 vU; ${TIEFE} void main(){ vU = uv; gl_Position = staffeln(projectionMatrix * modelViewMatrix * vec4(position, 1.)); }`, fragmentShader: 'varying vec2 vU; uniform sampler2D tLeute; void main(){ gl_FragColor = vec4(.03, .035, .05, .62 * texture2D(tLeute, vU).a); }' });
+    for (const [g, m, r] of [[gL, leute, 0.35], [gS, schatten, 0.55]]) { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = r; gruppe.add(q); }
+  }
   const mB = new THREE.Mesh(netz({ position: [g.pos, 3], color: [g.col, 3], ...(see && { offen: [see.offen, 1] }) }, g.idx), boden), mH = new THREE.Mesh(haeuser(land, sonne, ortSpot.blocks), haus), mT = new THREE.Mesh(pflanzen(land, sonne), baum);
   if (see) gruppe.add(createShorebreak({ ...land, offen: see.offen }, shared, { stand, swell: ortSpot.swell })), gruppe.userData.ufer = shared.uUfer.value;
   for (const [m, r] of [[mT, 0.3], [mH, 0.4], [mB, 0.5]]) { m.frustumCulled = false; m.renderOrder = r; gruppe.add(m); }                                  // Bäume zuerst, dann ist der Boden dahinter schon verdeckt

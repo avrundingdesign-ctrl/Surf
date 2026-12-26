@@ -8,7 +8,7 @@ import numpy as np
 from spots import DATEN
 
 ECKE, NX, NY = (1000, 1000), 2000, 2000                         # Ausschnitt mit Laserpunkten, 1-m-Raster, Ost und Nord ab der Ecke des Spots
-PALME_A, PALME_B, KASUARINE, LAUB_A, LAUB_B, LAUB_C, NAUPAKA, GESTRUEPP = range(8)      # Spalten der Tafel, siehe PFLANZEN in kueste/bauen.py
+PALME_A, PALME_B, KASUARINE, LAUB_A, LAUB_B, LAUB_C, NAUPAKA, GESTRUEPP, PALME_C, PALME_D, HELIOTROP, REGENBAUM, LAUB_D, HALA, BANANE, KASUARINE_B = range(16)      # Spalten der Tafel, siehe PFLANZEN in kueste/bauen.py
 
 
 def schieb(a, y, x, leer=0):
@@ -139,12 +139,23 @@ def kronen(h, boden, ufer, rng):
             a, b = np.clip((i + y * s).round().astype(int), 0, NY - 1), np.clip((j + x * s).round().astype(int), 0, NX - 1); v = g[a, b]; lebt &= (v > 0.5 * z) & (v < vor + 0.35); R[d][lebt] = s; vor = np.where(lebt, v, vor)
     br = np.clip(2 * np.mean(R, 0) + 1.4, 1.8, 15); schlank = z / br; u = ufer[i, j]
     for k in range(len(i)):
-        a = GESTRUEPP if z[k] < 3.4 else LAUB_C if z[k] < 5.2 and rng.random() < 0.6 else rng.choice([LAUB_A, LAUB_B, LAUB_C], p=[0.36, 0.40, 0.24])
-        vorn = u[k] < 130      # Gärten am Strand: viele Palmen. Aus der Höhenkarte allein sind sie von schlanken Laubbäumen nicht sicher zu trennen
-        if 5 < z[k] < 15 and br[k] < 9 and rng.random() < (0.85 if schlank[k] > 1.6 else 0.7 if schlank[k] > 1.1 else 0.5) * (1 if vorn else 0.3): a = rng.choice([PALME_A, PALME_B])
-        elif z[k] > 11 and schlank[k] > 1.3 and rng.random() < 0.3: a = KASUARINE
+        x, y = j[k] + 0.5 + ECKE[0], i[k] + 0.5 + ECKE[1]
+        # Palmen: Aus der Höhenkarte allein sind sie von Laubbäumen nicht sicher zu trennen, ihr Anteil ist geschätzt. In den Gärten am Strand stehen viele.
+        # Unter einer breiten Krone stehen dann zwei oder drei beisammen, die höchste in der gemessenen Höhe
+        if 4.2 < z[k] < 17 and rng.random() < (0.62 if schlank[k] > 1.3 else 0.46) * (1 if u[k] < 175 else 0.35):
+            m = 1 if br[k] < 6.5 else 2 if br[k] < 9 else 3; w0 = rng.random() * 6.3
+            for q in range(m):
+                hh = z[k] * (1 if q == 0 else rng.uniform(0.62, 0.95)); r = 0 if m == 1 else br[k] * rng.uniform(0.2, 0.36); w = w0 + q * 6.3 / m; o.append((min(max(x + r * math.cos(w), ECKE[0]), ECKE[0] + NX - 1), min(max(y + r * math.sin(w), ECKE[1]), ECKE[1] + NY - 1), hh, rng.uniform(5.4, 7.4), PALME_D if hh < 6 else rng.choice([PALME_A, PALME_B, PALME_C], p=[0.4, 0.35, 0.25] if hh < 10.5 else [0.35, 0.1, 0.55])))
+            continue
+        breit = br[k] / z[k]
+        if z[k] < 3.4: a = BANANE if z[k] > 2.5 and u[k] > 95 and rng.random() < 0.16 else GESTRUEPP
+        elif u[k] < 105 and z[k] < 7.5 and rng.random() < 0.5: a = HELIOTROP      # wächst direkt am Sand
+        elif z[k] < 5.6: a = rng.choice([LAUB_C, LAUB_D, HELIOTROP, BANANE, HALA], p=[0.34, 0.26, 0.16, 0.12, 0.12])
+        elif z[k] > 13: a = rng.choice([KASUARINE, KASUARINE_B, REGENBAUM, LAUB_D], p=[0.30, 0.34, 0.24, 0.12] if z[k] < 17 else [0.45, 0.35, 0.20, 0])      # so hohe Laubbäume mit Handtuchblättern gibt es dort nicht
+        elif breit > 1.0: a = rng.choice([REGENBAUM, LAUB_B, LAUB_D, LAUB_A], p=[0.42, 0.24, 0.18, 0.16])
+        else: a = rng.choice([LAUB_A, LAUB_B, LAUB_C, LAUB_D, KASUARINE_B, HALA], p=[0.22, 0.20, 0.16, 0.27, 0.11, 0.04])
         if u[k] < 45 and z[k] < 2.6: a = NAUPAKA
-        o.append((j[k] + 0.5 + ECKE[0], i[k] + 0.5 + ECKE[1], z[k], min(max(br[k], 5.2), 7.5) if a in (PALME_A, PALME_B) else br[k], a))
+        o.append((x, y, z[k], br[k], a))
     # Niedriger Bewuchs: Polster in lockerem Raster, wo etwas zwischen 0,5 und 2,6 m steht und kein Gipfel daneben ist
     nah = weich(gipfel.astype(np.float32), 1.2) > 0.02; m = (h > np.where(ufer < 110, 1.0, 0.6)) & (h < 3.2) & ~nah      # am Strand rauscht der Laser bis 0,8 m über dem Bodenraster, das ist kein Bewuchs
     for a in range(1, NY - 1, 3):
