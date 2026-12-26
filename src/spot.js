@@ -5,6 +5,8 @@
 // Die Form von Lippe und Tube rechnete colab/riffwellen.py am echten Querschnitt des Riffs, siehe aber PASSUNG.
 // Geschätzt: der Boden in den Lücken der Messung (Anteil steht je Sektion in "geschaetzt") und wie aus Höhe
 // und Iribarren-Zahl die Form der Lippe wird (sektionstyp). Das Tempo des Bruchs am Kamm ist das gerechnete.
+// Nias ist anders: Einen Tiefenplan der Bucht haben wir nicht. Gemessen ist nur, wo die Kante der Riffplatte liegt, Form, Höhe und Tempo der
+// Welle sind geschätzt (public/nias.json, gebaut mit colab/nias.py). Es ist eine Rechte, gerechnet wie überall als Linke, seite: -1.
 // Das Wellentempo wächst mit der Größe (wellentempo), liegt aber über dem echten: das Spiel ist auf 8 m/s bei
 // 3 m Wandhöhe abgestimmt, gerechnet sind es über dem Riff je nach Swell etwa 4 bis 7 m/s.
 import { Wave } from './wave.js';
@@ -47,7 +49,7 @@ export const SPOTS = {
   nias: {
     name: 'Lagundri Bay, Nias', datei: 'nias', bilder: 'nias', passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 210, stand: -0.2 }, weg: 'vom Riffeck bis in den Kanal der Bucht', sonne: [22.4, 295.2],
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, stand: { '-0.2': 'Ebbe', 0.3: 'Flut' } },
-    fuss: 'Gemessen: Lage, Berge und die Kante der Riffplatte. Geschätzt: der Boden unter Wasser und damit die ganze Welle, dazu Palmen, Fassaden und Farben. Einen Tiefenplan der Bucht gibt es nicht, die Welle ist auf gutes Fahren ausgelegt.',
+    fuss: 'Gemessen: Lage, Berge und die Kante der Riffplatte. Geschätzt: der Boden unter Wasser und damit die ganze Welle, dazu Palmen, Fassaden und Farben. Einen Tiefenplan der Bucht haben wir nicht, die Welle ist auf gutes Fahren ausgelegt.',
   },
   // gross: eigene Küste, Jetski statt Paddeln, Tow-Brett (nazare.js, schlepp.js). Sonne: 15. Februar, gegen 16.30 Uhr
   nazare: {
