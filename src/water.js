@@ -125,7 +125,13 @@ vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){ punkt(i, z, a, b
 
 // Wo Wasser zu sehen ist, steht danach eine 1 im Schablonenbild. Damit zeichnet figur.js Brett und Beine, die darunter liegen, durchscheinend nach
 const MARKE = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
-export function createWater(profile, shared, step = 2, gipfel = false) {
+// Farben des Wassers. Ohne Angabe die tropischen von immer. flasche: Uluwatu, die Wand flaschengrün im Gegenlicht, die dünne Lippe hell und milchig grün [abgelesen aus Videos, 3-m-Tag und 15.10.2025]
+const FARBEN = {
+  gross: 'SCHLUCKT = vec3(.95,.27,.46), GLUT = vec3(.40,.78,.52), TIEF = vec3(.003,.021,.027), HELL = vec3(.010,.056,.062), WAND = vec3(.016,.060,.050), BLASEN = vec3(.17,.31,.28)',      // Atlantik im Winter: dunkler und grüner, der aufgewirbelte Sand macht das Wasser über der Bank trüb [geschätzt nach Fotos]
+  klar: 'SCHLUCKT = vec3(.92,.20,.27), GLUT = vec3(.50,1.0,.82), TIEF = vec3(.003,.030,.040), HELL = vec3(.010,.092,.105), WAND = vec3(.010,.105,.100), BLASEN = vec3(.12,.36,.35)',
+  flasche: 'SCHLUCKT = vec3(.98,.24,.42), GLUT = vec3(.42,.92,.62), TIEF = vec3(.003,.027,.032), HELL = vec3(.011,.070,.072), WAND = vec3(.010,.078,.058), BLASEN = vec3(.15,.36,.32)',
+};
+export function createWater(profile, shared, step = 2, gipfel = false, farbe = 'klar') {
   const { nu, ns, nt, sMin, ds, B } = profile; let A = profile.A, L = profile.L;
   const mk = (d, w = nu, h = ns * nt) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
   const us = []; for (let i = 0; i < nu; i += step) us.push(i); if (us.at(-1) !== nu - 1) us.push(nu - 1);
@@ -283,12 +289,7 @@ export function createWater(profile, shared, step = 2, gipfel = false) {
         vec3 rd = refract(V, n, .752);
         float ph = pow(max(dot(rd, normalize(uSun * vec3(1.,.55,1.))), 0.), 3.);
         float th = vA.y;
-        #ifdef GROSS
-        // Atlantik im Winter: dunkler und grüner, der aufgewirbelte Sand macht das Wasser über der Bank trüb [geschätzt nach Fotos]
-        const vec3 SCHLUCKT = vec3(.95,.27,.46), GLUT = vec3(.40,.78,.52), TIEF = vec3(.003,.021,.027), HELL = vec3(.010,.056,.062), WAND = vec3(.016,.060,.050), BLASEN = vec3(.17,.31,.28);
-        #else
-        const vec3 SCHLUCKT = vec3(.92,.20,.27), GLUT = vec3(.50,1.0,.82), TIEF = vec3(.003,.030,.040), HELL = vec3(.010,.092,.105), WAND = vec3(.010,.105,.100), BLASEN = vec3(.12,.36,.35);
-        #endif
+        const vec3 ${FARBEN[riese.GROSS ? 'gross' : farbe]};
         vec3 tr = exp(-SCHLUCKT * th * .78);
         vec3 glow = SUNCOL * tr * (.16 + 1.25 * ph) * GLUT;
         float up = clamp(N.y * .5 + .5, 0., 1.);

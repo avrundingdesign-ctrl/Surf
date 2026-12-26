@@ -55,7 +55,7 @@ export const SPOTS = {
   // Drei Wellen an einem Riff, Größe und Wasserstand entscheiden, welche bricht (name je Swell in uluwatu.json, gebaut mit colab/uluwatu.py). Wo sie bricht, steht in Satellitenbildern, Ablauf und Tempo sind aus Videos abgelesen.
   // closeout: Anteil und Länge stehen je Swell in der Datei (zu, zuLaenge). Sonne: Ende Juni gegen 16.40 Uhr
   uluwatu: {
-    name: 'Uluwatu, Bali', datei: 'uluwatu', bilder: 'uluwatu', passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 200, stand: 0.7 }, weg: 'am Riff entlang', sonne: [18, 298], closeout: { leicht: 0.5 },
+    name: 'Uluwatu, Bali', datei: 'uluwatu', bilder: 'nias', wasser: 'flasche', passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 200, stand: 0.7 }, weg: 'am Riff entlang', sonne: [19.3, 298.6], closeout: { leicht: 0.5 },
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 200: 'Südsüdwest', 225: 'Südwest' }, stand: { '-0.7': 'Ebbe', 0.7: 'Flut' } },
     fuss: 'Gemessen: wo die Welle bricht (Satellitenbilder), Lage und Höhe der Klippe. Aus Videos abgelesen: Ablauf, Größe und Tempo. Geschätzt: der Boden unter Wasser und damit die Form der Welle, dazu Fels, Pflanzen und Farben. Angepasst: Tempo und Closeouts, damit man sie fahren kann.',
   },
@@ -223,7 +223,7 @@ export function spotMenue({ ort, daten, swell, land }, vor) {
       + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
     vor.before(box); return;
   }
-  const hoch = `<span class="hoch">${spotHoehe(swell)}</span>`, was = swell.gipfel ? t('Jede Welle ist anders, meist {0} m {1}. Die größeren sind bis {2} m hoch.', 5 * Math.round(0.135 * swell.laenge), t(ort.weg), hoch) : t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), hoch);
+  const hoch = `<span class="hoch">${spotHoehe(swell)}</span>`, was = swell.gipfel ? t('Jede Welle ist anders, meist {0} m {1}. Die größeren sind bis {2} m hoch.', 5 * Math.round(0.135 * swell.laenge), t(ort.weg), hoch) : swell.name ? t('{0}, {1} m, Wellen bis {2} m.', t(swell.name), swell.laenge, hoch) : t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), hoch);
   box.innerHTML = `<p><b>${t(ort.name)}.</b> ${was}</p>`
     + WAHL.filter(([k]) => daten.swells.some((s) => s[k] !== swell[k])).map(([k, name, wort]) => `<div><span>${t(name)}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ? t(ort.wort[k][v]) : wort(v)}</a>`).join('')}</div>`).join('')
     + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;

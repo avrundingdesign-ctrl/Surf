@@ -66,7 +66,7 @@ const shared = {
 shared.uTief = { value: new THREE.Vector4(0.016, 0.135, 0.150, 0.11) }; shared.uTrueb = { value: 0 };      // Farbe und Trübung des Wassers von innen, siehe riff.js
 const spiegel = new Spiegel(renderer, camera, shared, SUN);
 const land = spot?.land && createLand(spot.land, shared, { ...spot.ort, swell: spot.swell }); if (land) { await land.userData.bereit; scene.add(land); }      // vor dem Wasser: am Beachbreak braucht das die Wasserlinie
-const water = createWater(wave.P, shared, 2, wave.gipfel), nachbarn = createNachbarn(wave.P, water, 4, wave.gipfel), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
+const water = createWater(wave.P, shared, 2, wave.gipfel, spot?.ort.wasser), nachbarn = createNachbarn(wave.P, water, 4, wave.gipfel), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50); const hemi = new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5), LICHT = [[sun, 0xffdfb8, 3.0, 0xd2e6dc, 1.9], [hemi, 0xbfd8ee, 1.5, 0xb4dbe2, 1.6]].map(([l, a, x, b, y]) => ({ l, a: new THREE.Color(a), x, b: new THREE.Color(b), y }));      // Farbe und Stärke über und unter Wasser
 const gross = spot?.gross ? await NazareSpiel.lade(shared, scene, wave, Math.max(aniso, 4)) : null;      // sehr große Wellen: Jetski statt Paddeln, eigene Küste, Kamera auf der Klippe
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, hemi);
@@ -239,7 +239,7 @@ function zeigePause() {
 
 // --- Online-Bestenliste ---
 // Beim Laden und in der Tabelle holen wir den Stand. Gibt es die Seite nicht (zu Hause), bleibt alles verborgen
-const ORTE = { uebung: 'Übungswelle', hossegor: 'Hossegor', 'saint-leu': 'Saint-Leu', pipeline: 'Pipeline', nias: 'Nias', nazare: 'Nazaré' }, elO = $('#karte .online'), meineLage = () => ({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), wind: wind.kmh, weht: wind.grad, riesig: riesig ? 1 : 0, stufe: stufeId(), brett: boards.id, haltung: haltungen.id });
+const ORTE = { uebung: 'Übungswelle', hossegor: 'Hossegor', 'saint-leu': 'Saint-Leu', pipeline: 'Pipeline', nias: 'Nias', uluwatu: 'Uluwatu', nazare: 'Nazaré' }, elO = $('#karte .online'), meineLage = () => ({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), wind: wind.kmh, weht: wind.grad, riesig: riesig ? 1 : 0, stufe: stufeId(), brett: boards.id, haltung: haltungen.id });
 const FEHLER = { gesperrt: 'Dein Konto ist für die Bestenliste gesperrt.', 'name-ungueltig': 'Bitte 3 bis 20 Zeichen: Buchstaben, Zahlen, Leerzeichen, Punkt und Bindestrich.', 'name-vergeben': 'Den Namen hat schon jemand. Nimm einen anderen.', 'zu-oft': 'Zu viele Versuche. Warte kurz.' }, NICHT = 'Das konnte nicht gespeichert werden.', OHNE = 'Für diesen Spot gibt es noch keine Bestenliste. Dein Rekord bleibt in diesem Browser.';
 let letzteOnline = '';
 async function onlineAn() {

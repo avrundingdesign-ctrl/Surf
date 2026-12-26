@@ -17,7 +17,7 @@ import { createShorebreak, taktGlsl } from './shorebreak.js';
 
 const RAD = Math.PI / 180, WINKEL = 5, artVon = (q) => (q & 7) | ((q >> 8) & 8);      // Art der Pflanze = Spalte der Tafel, bis zu 16
 // Dunst: in der Ferne wie bisher, dazu Salz in der Luft dicht über dem Strand
-const ENDE = `float dunst = 1. - exp(-dist / 15000.) * (1. - .16 * exp(-max(vW.y, 0.) / 16.) * smoothstep(40., 900., dist)); c = mix(c, haze(D / dist), dunst); gl_FragColor = vec4(c, alpha);
+const endeMit = (weit) => `float dunst = 1. - exp(-dist / ${weit.toFixed(1)}) * (1. - .16 * exp(-max(vW.y, 0.) / 16.) * smoothstep(40., 900., dist)); c = mix(c, haze(D / dist), dunst); gl_FragColor = vec4(c, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 
@@ -143,6 +143,7 @@ function ebbe({ kopf, H: roh }, stand) {
 }
 
 export function createKueste(land, shared, ortSpot) {
+  const ENDE = endeMit(land.kopf.dunst ?? 15000);      // dunst: so weit reicht die Sicht, m
   const stand = ortSpot.swell?.stand, see = ortSpot.rinne && ebbe(land, stand); if (see) land = { ...land, H: see.H };
   const B = ortSpot.bilder ?? 'kueste', [hoch, richtung] = ortSpot.sonne, sonne = [Math.sin(richtung * RAD) * Math.cos(hoch * RAD), Math.sin(hoch * RAD), -Math.cos(richtung * RAD) * Math.cos(hoch * RAD)], K = land.kopf, gruppe = new THREE.Group();      // Achsen: Ost, oben, Süd
   const [tBaum, b1] = bild(`${B}-baeume.webp`, true), [tHaus, b2] = bild(`${B}-haeuser.webp`, true), [tBoden, b3] = bild(`${ortSpot.datei}-boden.webp`, true, 8), [tSand, b4] = bild('kueste-sand.webp', false, 8); tSand.wrapS = tSand.wrapT = THREE.RepeatWrapping; gruppe.userData.bereit = Promise.all([b1, b2, b3, b4]);

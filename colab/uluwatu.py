@@ -19,10 +19,10 @@ AUSSEN = [(1318, 1205), (1360, 1250), (1410, 1300), (1465, 1358), (1515, 1412)] 
 
 # weg und ab: Linie und Start darauf in m. teile: Art, bis, mittlere Höhe (die Wand ist 1,15-mal so hoch). k an Stützstellen (m, k): Tempo des Bruchs = 5,2 / k. zu: so viele machen am Ende auf so vielen Metern auf einmal zu
 WELLEN = {
-    ('klein', 'Flut'): dict(name='The Peak', weg=RIFF, ab=125, teile=[('steil', 34, 1.90), ('weich', 78, 1.80), ('steil', 126, 1.80), ('weich', 150, 1.45)], k=[(0, .74), (16, .82), (60, .90), (100, .86), (126, 1.0), (150, 1.28)], zu=(0, 25)),
+    ('klein', 'Flut'): dict(name='The Peak', weg=RIFF, ab=125, teile=[('steil', 40, 1.90), ('weich', 70, 1.90), ('steil', 126, 1.90), ('weich', 150, 1.45)], k=[(0, .74), (16, .84), (60, .90), (100, .92), (126, 1.02), (150, 1.28)], zu=(0, 25)),
     ('klein', 'Ebbe'): dict(name='Racetrack', weg=RIFF, ab=215, teile=[('steil', 60, 1.95), ('hohl', 96, 1.95), ('steil', 132, 1.85), ('weich', 150, 1.50)], k=[(0, .66), (16, .64), (60, .64), (96, .66), (132, .86), (150, 1.20)], zu=(.33, 25)),
-    ('mittel', 'Flut'): dict(name='The Peak bis in den Racetrack', weg=RIFF, ab=125, teile=[('steil', 34, 2.90), ('steil', 96, 2.75), ('hohl', 152, 2.85), ('steil', 180, 2.60), ('weich', 246, 2.35), ('steil', 302, 2.20), ('weich', 320, 1.65)],
-                                k=[(0, .68), (14, .72), (60, .74), (96, .69), (124, .68), (152, .77), (190, .86), (240, .86), (275, .76), (302, .92), (320, 1.24)], zu=(0, 30)),
+    ('mittel', 'Flut'): dict(name='The Peak bis in den Racetrack', weg=RIFF, ab=125, teile=[('steil', 34, 2.90), ('steil', 96, 2.75), ('hohl', 150, 2.85), ('steil', 190, 2.70), ('weich', 246, 2.35), ('steil', 302, 2.20), ('weich', 320, 1.65)],
+                                k=[(0, .68), (14, .72), (60, .74), (96, .69), (130, .71), (160, .84), (190, .88), (240, .86), (275, .76), (302, .92), (320, 1.24)], zu=(0, 30)),
     ('mittel', 'Ebbe'): dict(name='Racetrack', weg=RIFF, ab=215, teile=[('steil', 20, 2.75), ('hohl', 68, 2.90), ('steil', 100, 2.65), ('hohl', 146, 2.80), ('steil', 174, 2.55), ('hohl', 204, 2.60), ('weich', 220, 1.90)],
                                 k=[(0, .62), (14, .59), (48, .56), (86, .60), (126, .57), (160, .64), (204, .82), (220, 1.18)], zu=(.33, 34)),
     ('gross', 'Flut'): dict(name='The Peak', weg=RIFF, ab=95, teile=[('steil', 14, 3.80), ('hohl', 60, 3.85), ('steil', 134, 3.70), ('hohl', 180, 3.65), ('steil', 204, 3.20), ('weich', 220, 2.45)], k=[(0, .62), (14, .64), (44, .68), (66, .74), (100, .70), (160, .67), (204, .86), (220, 1.18)], zu=(.5, 60)),
