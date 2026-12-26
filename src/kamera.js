@@ -35,7 +35,7 @@ export function mitKlippe(bild) {
 function platz(g, W) { const z = g.z + 2.3, s = W.sAt(z), mx = W.mixAt(z), x = g.p[0] + 0.5, d = W.ceiling(x, s, mx); return d < 9 * W.ml && d > g.p[1] + 1.4 && W.whiteAt(s, x, W.P.uFace, mx) < 0.3; }
 
 // Am Beachbreak liegt der Sand gleich hinter der Welle und steigt an: so hoch muss die Strandkamera, damit sie nicht darin steckt. Rund 11 cm je Meter, aus der Karte von Hossegor
-function amStrand(W, z) { return Math.max(4.2, 1.7 + 0.11 * (58 - Math.max(5, W.strand(z) - W.sAt(z) * WAVE.c / WAVE.peel))); }
+function amStrand(W, z) { return Math.max(4.2, 1.7 + 0.11 * (58 - Math.max(5, W.bisSand ? W.bisSand(z) : W.strand(z) - W.sAt(z) * WAVE.c / WAVE.peel))); }
 
 export class Regie {
   constructor() { this.neu('regie'); }

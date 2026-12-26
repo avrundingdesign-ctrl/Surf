@@ -51,6 +51,12 @@ export class Paddler {
     this.flaeche(true); this.p = [...s.p]; if (sturz) this.reissen(2.0); this.weich = 0.6; this.lage();
   }
 
+  // Die Welle hat die Seite gewechselt (Ablauf.wende): derselbe Platz, dieselbe Bewegung, nur gespiegelt gerechnet
+  wende() {
+    const um = (a) => a && [a[0], a[1], -a[2]], { a, d } = this.alt; this.z = -this.z; this.psi = -this.psi; this.v = um(this.v); this.p = um(this.p); this.muster = [this.muster[0], -this.muster[1]]; this.dreh = -(this.dreh || 0); this.roll = -this.roll; this.letzter = -this.letzter;
+    this.armT.reverse(); this.halt.reverse(); this.alt = { ...this.alt, a: d, d: a }; this.flaeche(false); this.lage();
+  }
+
   get e() { return this.lineup.eAt(this.x, this.z); }
   get vg() { return [this.v[0] + WAVE.c, this.v[2]]; }                       // Tempo über Grund
   get kmh() { return Math.hypot(...this.vg) * 3.6; }
@@ -64,7 +70,7 @@ export class Paddler {
     this.f = W.frame(this.u, z);
   }
   // so viel Schaum liegt hier auf dem Wasser, 0 bis 1 (Tabelle A, wie im Shader)
-  teppich() { if (this.u === null) return 0; const P = this.wave.P, f = this.f, j = clamp(Math.round((f.s - P.sMin) / P.ds), 0, P.ns - 1), t = this.wave.typeAt(this.z); return P.A[((t * P.ns + j) * P.nu + Math.round(clamp(this.u, 0, P.nu - 1))) * 4 + 3]; }
+  teppich() { if (this.u === null) return 0; const P = this.wave.P, f = this.f, j = clamp(Math.round((this.wave.tab(f.s, f.mx) - P.sMin) / P.ds), 0, P.ns - 1), t = this.wave.typeAt(this.z); return P.A[((t * P.ns + j) * P.nu + Math.round(clamp(this.u, 0, P.nu - 1))) * 4 + 3]; }
   suche(x, s, mx, lo, hi) { const W = this.wave, o = [0, 0]; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; W.profile(m, s, mx, o); o[0] > x ? (lo = m) : (hi = m); } return (lo + hi) / 2; }
   // oberste Fläche über x
   oben(x, s, mx) {
@@ -199,12 +205,12 @@ export class Paddler {
     if (this.fertig) return;
     // am Rand des Reviers geht es nicht weiter
     const e = this.e, g = this.vg, innen = Math.min(75, (W.strand?.(this.z) ?? 999) - 12); if ((e < -130 && g[0] < 0) || (e > innen && g[0] > 0)) this.v[0] = -WAVE.c; if (e > innen + 2 && innen < 75) this.v[0] = Math.min(this.v[0], -WAVE.c - 0.8);      // vor dem Strand zieht einen der Rücklauf wieder hinaus
-    if ((this.z > 28 && g[1] > 0) || (this.z < W.ende - 70 && g[1] < 0)) this.v[2] = 0;
-    const sog = W.rinne ? PADDEL.rinne * smooth(W.ende - 4, W.ende - 12, this.z) * smooth(-45, -32, e) : 0, dx = (this.v[0] - sog) * dt, dz = this.v[2] * dt; this.muster[0] += dx + WAVE.c * dt; this.muster[1] += dz;
+    const ende = W.bankEnde, oben = W.gipfel ? W.bankAnfang + 34 : 28; if ((this.z > oben && g[1] > 0) || (this.z < ende - 70 && g[1] < 0)) this.v[2] = 0;
+    const sog = W.rinne ? PADDEL.rinne * (W.gipfel ? W.imRinnenzug(this.z) : smooth(ende - 4, ende - 12, this.z)) * smooth(-45, -32, e) : 0, dx = (this.v[0] - sog) * dt, dz = this.v[2] * dt; this.muster[0] += dx + WAVE.c * dt; this.muster[1] += dz;
     if (!unter && this.u !== null) { const vx = this.v[0] - f.pt[0] - f.pz[0] * this.v[2], vy = this.v[1] - f.pt[1] - f.pz[1] * this.v[2]; this.u = clamp(this.u + (vx * f.up[0] + vy * f.up[1]) / Math.max(f.lu, 0.0015) * dt, 3, W.P.nu - 5); }
     this.x += dx; this.z += dz;
     // Gerafftes Vorankommen am Riff. Der Abstand zur Bruchlinie ändert sich dabei nicht
-    const mehr = (L.vorankommen(this.x, this.z, e) - 1) * dz; if (mehr && !unter) { const s0 = W.sRoh(this.z); this.z = clamp(this.z + mehr, W.ende - 72, 30); this.x -= L.jeS * (W.sRoh(this.z) - s0); }
+    const mehr = (L.vorankommen(this.x, this.z, e) - 1) * dz; if (mehr && !unter) { const s0 = W.sRoh(this.z); this.z = clamp(this.z + mehr, ende - 72, oben + 2); this.x -= L.jeS * (W.sRoh(this.z) - s0); }
     if (unter) { this.u = null; this.flaeche(true); return; }
     this.flaeche(false); const q = this.f; if (this.u !== null && Math.abs(this.x) < 13 * W.L) this.x = q.x;                          // nah am Kamm gibt die Fläche den Ort vor
     const vn = dot(this.v, q.n) - dot(q.pt, q.n); this.v = add(this.v, q.n, -vn);

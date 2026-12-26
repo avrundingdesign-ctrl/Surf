@@ -11,12 +11,19 @@ export class Ablauf {
   // Ins Line-up legen, die erste Welle ist unterwegs
   start({ seed = 1, warte = 14 } = {}) {
     this.lineup.reset({ seed, warte }); this.modus = 'paddeln'; this.popT = 0; this.wellen = 0; this.meldung = null; this.muster = [0, 0]; this.sprung = 0;
-    this.paddler.setzen(-3, this.eStart, Math.PI); this.paddler.versatz = 0;
+    const { z, e } = this.lineup.platz(this.surfer.T); this.paddler.setzen(z, e, Math.PI); this.paddler.versatz = 0;
   }
   // Gleich stehend auf der Welle, wie früher
   stehend({ seed = 1 } = {}) { this.start({ seed, warte: 0 }); this.surfer.reset(); this.modus = 'ride'; this.wellen = 1; }
   get eStart() { return this.lineup.eStart(this.surfer.T); }
+  // Wo man gerade am besten wartet: { z, e }
+  get platz() { const p = this.paddler; return this.lineup.platz(this.surfer.T, p.x, p.z); }
   get wer() { return this.modus === 'ride' ? this.surfer : this.paddler; }
+
+  // Aus der Linken wird die Rechte und zurück, zum Beispiel beim Aufstehen (nur Wellen mit Gipfel, gipfel.js). Gerechnet wird danach wieder eine Linke: z ist überall sein Gegenteil,
+  // Welt-z = seite · z, und im Raum bewegt sich nichts. Auch das Muster steht dann gespiegelt da: Platz im Muster = seite · (z + muster[1]). Links und rechts der Tasten tauschen, das macht die Eingabe
+  get seite() { return this.wave.seite ?? 1; }
+  wende() { if (!this.wave.wende) return false; this.muster = [this.muster[0], -this.muster[1]]; this.wave.muster = this.muster; this.wave.wende(); this.paddler.wende(); this.surfer.wende(); return true; }
 
   // paddeln: Eingabe im Wasser, fahren: Eingabe im Stehen (beides Funktionen, gefragt wird nur die passende)
   step(dt, paddeln, fahren) {

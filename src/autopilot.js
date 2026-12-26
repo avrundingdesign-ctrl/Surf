@@ -64,21 +64,21 @@ export class PaddelPilot {
     const o = { a: false, d: false, sitz: false, tauch: false, auf: false }, L = p.lineup, W = p.wave, e = p.e, c = WAVE.c; this.t += dt; this.taste = Math.max(0, this.taste - dt);
     if (p.zustand === 'unten') { if (this.startet) { this.startet = false; this.fehl++; } return o; }             // beim nächsten Mal weiter draußen warten
     // Kommt Schaum oder eine steile Wand? Kurz vorher runter, dahinter wieder hoch
-    const g = W.L, n = L.kommt(p.x), x = p.x > -9 * g ? p.x : 99, s = p.f.s, da = (x - (s > 1 ? 8.5 : 2.2) * g) / (c + 1), dann = p.z < W.ende - 15 ? -99 : s + da * WAVE.peel, gefahr = dann > -7 && x < 40;
+    const g = W.L, n = L.kommt(p.x), x = p.x > -9 * g ? p.x : 99, s = p.f.s, da = (x - (s > 1 ? 8.5 : 2.2) * g) / (c + 1), dann = W.gipfel ? Math.min(s + da * WAVE.peel, W.kappe(p.z)) : p.z < W.ende - 15 ? -99 : s + da * WAVE.peel, gefahr = dann > -7 && x < 40;
     if (this.unten) { if (p.x < -3.5 * g || p.x > 40) this.unten = false; }
     else if (this.tauchen && gefahr && da < this.vorlauf * (p.rolle ? 1.35 : 1) && x > -2 && !p.gleitet && !p.sperre && !this.startet) this.unten = true;
     if (this.unten) { o.tauch = true; return o; }
     // Bricht gleich eine Kabbelwelle über einem? Kurz drunter durch
     if (this.kabbel > 0) { this.kabbel -= dt; o.tauch = true; return o; } if (this.tauchen && !p.sperre && !this.startet && p.tief === 0 && p.wave.wind.H > 0.3 && p.kabbel(0.35)) { this.kabbel = 0.75; o.tauch = true; return o; }
-    const T = p.T, eStart = L.eStart(T) - Math.min(this.fehl, 4) * 3 * W.Z, oben = p.z > -14, bereit = oben && Math.abs(e - eStart) < 7;
+    const T = p.T, platz = L.platz(T, p.x, p.z), eStart = platz.e - Math.min(this.fehl, 4) * 3 * W.Z, oben = p.z > platz.z - 11, bereit = oben && Math.abs(e - eStart) < 7 && (!W.gipfel || Math.abs(p.z - platz.z) < 9);
     // Die Welle passt: umdrehen, anpaddeln, aufstehen
     if (this.startet && (p.x < -4 * g || (p.x > 40 && this.t > 25))) this.startet = false;
     if (!this.startet && bereit && n && n.dist > 14 && n.dist < 60 * W.Z) { const sDa = L.sVon(n.welle, p.z) + (n.dist - 5) / (c - 1.5) * WAVE.peel; if (sDa < -5 * W.Z && sDa > (-T.start - 7) * W.Z) { this.startet = true; this.t = 0; } }
     let ziel;                                                                 // Blickrichtung, 0 = zum Strand
     if (this.startet) { ziel = -this.winkel; if (p.gleitT > this.auf) { o.auf = true; return o; } if (p.x > 32 * W.Z && Math.abs(dreh(ziel - p.psi)) < 0.12) return o; }
     else {
-      const eZiel = oben ? eStart : (this.weg === 'aussen' ? -33 : 16) * g, k = (W.sRoh(p.z + 1) - W.sRoh(p.z - 1)) / 2 * L.jeS, dz = oben ? clamp(-3 - p.z, -4, 4) * 0.12 : 1, de = clamp((eZiel - e) * 0.12, -2.2, 2.2);
-      if (oben && Math.abs(e - eStart) < 3) { ziel = Math.PI; if (Math.abs(dreh(ziel - p.psi)) < 0.3) return o; } else ziel = Math.atan2(dz, de - k * dz);
+      const eZiel = oben ? eStart : (this.weg === 'aussen' ? -33 : 16) * g, k = (W.sRoh(p.z + 1) - W.sRoh(p.z - 1)) / 2 * L.jeS, dz = oben ? clamp(platz.z - p.z, -4, 4) * 0.12 : 1, de = clamp((eZiel - e) * 0.12, -2.2, 2.2);
+      if (oben && Math.abs(e - eStart) < 3 && (!W.gipfel || Math.abs(p.z - platz.z) < 6)) { ziel = Math.PI; if (Math.abs(dreh(ziel - p.psi)) < 0.3) return o; } else ziel = Math.atan2(dz, de - k * dz);
     }
     const f = dreh(ziel - p.psi);                                             // positiv: nach rechts
     if (Math.abs(f) > 0.9 || (p.sitz > 0.1 && Math.abs(f) > 0.2)) { o.sitz = true; o.a = f < 0; o.d = f > 0; return o; }

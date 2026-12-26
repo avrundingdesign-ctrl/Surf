@@ -78,6 +78,12 @@ export class Surfer {
     this.leg = 0.45; this.crouch = 1; this.hf = (f.y + 0.3) / (this.wave.crestY(f.s, f.mx) + 0.3); this.dir = this.h[2] < 0.25 ? 1 : -1; this.w = len(add(this.v, f.up, -f.q * TUNE.flow));
   }
 
+  // Die Welle hat die Seite gewechselt (Ablauf.wende): derselbe Platz, dieselbe Bewegung, nur gespiegelt gerechnet
+  wende() {
+    const um = (a) => [a[0], a[1], -a[2]]; this.z = -this.z; for (const k of ['p', 'v', 'h', 'nb']) this[k] = um(this[k]); for (const k of ['lean', 'steer', 'side', 'slip', 'spin', 'yawV']) this[k] = -this[k];
+    this.f = this.wave.frame(this.u, this.z); this.right = cross(this.h, this.nb); this.dir = this.h[2] < 0.25 ? 1 : -1;
+  }
+
   step(dt, input) {
     if (this.status !== 'ride') return;
     this.time += dt; this.pumpAge += dt; this.cutbackAge += dt;

@@ -13,6 +13,7 @@ import { alsText, brauche } from './laden.js';
 import { t, zahl as komma } from './sprache.js';
 import { TYPES, TYPE, WAVE, buildProfile, clamp, fallTime, leseFormen, lerp, massstab, smooth, tempoZu } from './profile.js';
 import { grosserTyp, grossesTempo, vorbereiten } from './nazare.js';
+import { GipfelWave } from './gipfel.js';
 
 // So weit weicht das Spiel von den gerechneten Wellenformen ab, damit die Tube fahrbar ist. Von uns gesetzt, nicht gemessen:
 // die Lippe fliegt 1,8-mal so weit, bleibt beim Einschlag um ein Viertel der Wandhöhe höher, die Tube bleibt 1,9-mal so lange
@@ -27,9 +28,9 @@ const VOR = 40, STEP = 0.5;                                  // so weit reicht d
 export const SPOTS = {
   // Beachbreak. Der Sand liegt wie im September 2020 (Messflug 8. bis 23.9.2020), Sandbänke wandern. Licht wie Anfang Oktober um 17.30 Uhr.
   // bilder: Pflanzen und Häuser für kueste.js, blocks: Wohnblocks mit mehr als drei Stockwerken und flachem Dach. rinne: hinaus geht es durch die Rinne neben der Bank, einen Kanal gibt es nicht.
-  // closeout: Anteile von uns gesetzt, siehe closeoutFuer. bank: weiter hinaus und länger als gemessen, siehe verlege
+  // closeout: Anteile von uns gesetzt, siehe closeoutFuer. bank: weiter hinaus und länger als gemessen, siehe verlege. gipfel: jede Welle ist anders und bricht nach beiden Seiten (gipfel.js)
   hossegor: {
-    name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.36, frueh: 0.45 }, bank: { frei: 100, lang: 70, tempo: [4.5, 6.5], hoch: 0.85 },
+    name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.36, frueh: 0.45 }, bank: { frei: 100, lang: 70, tempo: [4.5, 6.5], hoch: 1, gipfel: true },
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 270: 'West', 285: 'Westnordwest', 300: 'Nordwest' }, stand: { '-0.9': 'Ebbe', 0: 'mittel', 0.9: 'Flut' } },
     fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: wie die Welle bricht. Angepasst: Die Bank liegt weiter draußen, die Wellen sind länger, dazu die Form der Lippe und die Closeouts. Geschätzt: Pflanzen, Fassaden, Farben.',
   },
@@ -120,7 +121,8 @@ export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = nu
 // closeout: macht der Spot manchmal zu, kommt hinten noch eine Sektion dazu, die auf einmal bricht
 export const typenFuer = (swell, formen, passung = PASSUNG, wind = null, plus = 0, closeout = null) => {
   const typ = (t) => { const T = sektionstyp(t, plus), F = mitForm(T, t, swell, formen, passung, wind); return wind && F === T ? wind.formen(T) : F; }, letzte = swell.teile.at(-1);
-  return [...swell.teile.map(typ), { ...sektionstyp({ art: 'weich', H: letzte.H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }, ...(closeout ? [typ({ ...letzte, art: 'zu' })] : [])];
+  const alle = [...swell.teile.map(typ), { ...sektionstyp({ art: 'weich', H: letzte.H * 0.8, iribarren: 0.5 }, plus), k: 1.9 }, ...(closeout || swell.gipfel ? [typ({ ...letzte, art: 'zu' })] : [])];
+  return swell.gipfel && !alle.some((T) => T.id === 'steil') ? [...alle, typ({ ...letzte, art: 'steil' })] : alle;                  // jede Bahn braucht steile Wände (gipfel.js)
 };
 
 // Kleine Wellen laufen langsamer: gleiches Verhältnis von Tempo zu Wandhöhe wie in der Übungswelle (Froude)
@@ -131,7 +133,7 @@ export function wellentempo(swell, typen = typenFuer(swell)) {
 // Längenmaßstab für buildProfile, gilt nach wellentempo
 export const masse = (swell, plus) => { const gross = !!swell?.teile[0].gross; return { L: plus || gross ? massstab() : 1, gross: gross ? massstab() : 1 }; };
 // Tabelle und Welle für einen Swell. Stellt dabei das Wellentempo des Spiels um
-export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus, opt.closeout); WAVE.c = wellentempo(swell, typen); return Object.assign(new SpotWave(buildProfile({ ...opt, typen, ...masse(swell, opt.plus) }), swell, opt.closeout), { rinne: !!opt.rinne }); }
+export function baueSpot(swell, opt = {}) { const typen = typenFuer(swell, opt.formen, opt.passung, null, opt.plus, opt.closeout); WAVE.c = wellentempo(swell, typen); return Object.assign(new (swell.gipfel ? GipfelWave : SpotWave)(buildProfile({ ...opt, typen, ...masse(swell, opt.plus) }), swell, opt.closeout), { rinne: !!opt.rinne }); }
 
 // Die Bank liegt weiter draußen (Wunsch des Nutzers, 25.12.2026: „Closeouts geschehen meistens auf dem Meer“, man soll nicht am Ende jeder Welle auf dem Strand landen).
 // Angepasst: Im September 2020 brachen die meisten Linken 10 bis 60 m vor dem Sand und waren 25 bis 50 m lang. Hier endet jede mindestens `frei` Meter davor, ist lang + die halbe
@@ -141,7 +143,7 @@ export function verlege(daten, { bank } = {}) {
   if (!bank) return daten;
   return { ...daten, swells: daten.swells.map((s) => {
     const laenge = 2 * Math.round((bank.lang + s.laenge / 2) / 2), dehn = laenge / s.laenge, dauer = laenge / clamp(s.laenge / s.dauer, ...bank.tempo), quer = dauer / s.dauer, [e, n] = s.ort.at(-1), sand = s.strand.at(-1), raus = Math.max(0, bank.frei - sand), H = bank.hoch * Math.max(...s.teile.map((t) => t.H));
-    return { ...s, laenge, dehn, gemessen: s.ort, dauer, k: s.k.map((k) => (k * quer) / dehn), ort: s.ort.map(([x, y]) => [e + (x - e) * quer - raus, n + (y - n) * dehn]), strand: s.strand.map((d) => sand + (d - sand) * quer + raus), teile: s.teile.map((t) => ({ ...t, von: t.von * dehn, bis: t.bis * dehn, H: Math.max(t.H, H) })) };
+    return { ...s, gipfel: bank.gipfel, laenge, dehn, gemessen: s.ort, dauer, k: s.k.map((k) => (k * quer) / dehn), ort: s.ort.map(([x, y]) => [e + (x - e) * quer - raus, n + (y - n) * dehn]), strand: s.strand.map((d) => sand + (d - sand) * quer + raus), teile: s.teile.map((t) => ({ ...t, von: t.von * dehn, bis: t.bis * dehn, H: Math.max(t.H, H) })) };
   }) };
 }
 

@@ -101,6 +101,8 @@ export class Wave {
 
   // Im Kanal ist das Wasser tief: dort steilt die Welle höchstens bis KANAL auf und bricht nie. Der Shader rechnet dasselbe (sec in water.js)
   sAt(z) { const s = this.sVon(z, this.zu); const m = this.mz, r = z - this.anfang; if (r > 0) return Math.min(s, lerp(60 * m, KANAL * m, smooth(0, this.kanalBreit, r)) - Math.max(0, r - 0.6 * this.kanalBreit) * 0.9 / m); return z < this.ende ? Math.min(s, lerp(60 * m, KANAL * m, smooth(0, this.kanalBreit, this.ende - z))) : s; }
+  // Hier hört das Riff auf und der Kanal beginnt. Am Beachbreak ist das der Rand der Bank, einzelne Wellen enden dort früher (gipfel.js)
+  get bankEnde() { return this.ende; }
   // anfang: Eine einzelne Spitze bricht nach beiden Seiten. Ab hier läuft sie auch auf der Seite hinter dem Start als Schulter aus. Ohne Angabe ist dort alles schon gebrochen
   anfang = Infinity;
   // Die Bruchlinie des Riffs. Sie ist für alle Wellen gleich, auch wenn die gerade zumacht: daran misst der Paddler, wo er ist
@@ -154,6 +156,9 @@ export class Wave {
     const an = (t, k, l) => { const o = ((t * ns + j + l) * nu + i + k) * 4; return A[o + 2] - A[o]; }, typ = (t) => lerp(lerp(an(t, 0, 0), an(t, 1, 0), a), lerp(an(t, 0, 1), an(t, 1, 1), a), b);
     return mx.m < 0.001 ? typ(mx.a) : mx.m > 0.999 ? typ(mx.b) : lerp(typ(mx.a), typ(mx.b), mx.m);
   }
+
+  // s, mit dem man an dieser Stelle in der Tabelle nachschlägt
+  tab(s) { return s; }
 
   // Dicke des Wassers senkrecht zur Oberfläche, m (Tabelle B)
   dicke(u, s, mx) {
