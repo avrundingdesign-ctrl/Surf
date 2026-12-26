@@ -6,6 +6,7 @@
 //   uebergang Stellen, an denen zwei Sektionen ineinander übergehen
 //   linse     Wasser auf der Linse: sturz, duck, kabbel. Je ein Bild unter Wasser, dann so viele Sekunden nach dem Auftauchen, wie im Namen steht.
 //             Ansichten wählen aus, dazu "aus" für dieselben Bilder ohne Wasser und "folge" für zwölf Bilder im Abstand von 0,1 s, beginnend beim Auftauchen. GROSS=1 davor: volle Größe
+//   tauchen   Duckdive mit Meeresboden, sechs Bilder kurz nacheinander. Statt Ansichten der Ort am Riff: z,e (vorgegeben -60,18). SAAT, ZAHL, SCHRITT und GROSS davor ändern Set, Zahl und Abstand der Bilder und ihre Größe
 //   schaum    das Weißwasser aus der Nähe, je drei Bilder im Abstand von 1/30 s und immer derselbe Moment: d1, d2, d4, d8, d12 (so viele Meter davor), tief (Auge knapp über dem Wasser),
 //             tube (aus der Tube nach hinten), schulter (Blick zurück beim Fahren), liegen (die Walze rollt auf einen zu)
 //   kueste    Blick zum Land am echten Spot, z. B. bilder.mjs kueste bild "spot=pipeline": strand, entlang, nah, totale, augen, lineup. Mit "folge" als Ansicht sechs Bilder kurz nacheinander beim Vorbeifahren
@@ -56,6 +57,11 @@ await chrome(async ({ ev, bild, seite, cmd }) => {
     if (an.includes('sturz')) { await ev(`window.WW=null;S.restart("ride",3);S.run(4,P);${sturz};S.run(1.2,P,null,WW)`); await foto('sturz_unter'); console.log('   ', await stand()); await zeiten('sturz', auf); }
     if (an.includes('duck')) { await ev(`S.restart('paddeln',2);S.run(1,P,null,W0);L.paddler.setzen(-60,18);window.WW=null`); for (let i = 0; i < 1500 && !(await ev(`M.drunter&&L.paddler.tief>.95`)); i++) await ev(`S.run(1/60-1e-4,P,null,WW)`); await foto('duck_unter'); console.log('   ', await stand()); await zeiten('duck', auf); }
     if (an.includes('kabbel')) { await ev(`S.restart('paddeln',2);window.WW=W0;S.run(3,P,null,W0);L.paddler.nass=1;L.paddler.spritzer=1`); await zeiten('kabbel', 'true'); }
+  }
+  if (art === 'tauchen') {
+    const [zz, e] = (only || '-60,18').split(',').map(Number); for (let i = 0; i < 120 && !(await ev('!!S.riff?.da')); i++) await new Promise((r) => setTimeout(r, 250)); if (!(await ev('!!S.riff?.da'))) console.log('FEHLER: kein Meeresboden');
+    await ev(`window.L=S.lauf;window.W0=()=>({a:false,d:false,sitz:false,tauch:false,auf:false});S.restart('paddeln',+(${JSON.stringify(process.env.SAAT || '2')}));S.run(1,P,null,W0);L.paddler.setzen(${zz},${e})`); for (let i = 0; i < 1500 && !(await ev(`L.paddler.zustand!=='liegen'&&L.paddler.tief>.45`)); i++) await ev(`S.run(1/60-1e-4,P)`);
+    for (let i = 0; i < +(process.env.ZAHL || 6); i++) { await foto('t' + i, +process.env.GROSS || 0.5); console.log('   ', await ev(`(()=>{const p=L.paddler,c=S.camera.position;return JSON.stringify({art:p.zustand,tief:+p.tief.toFixed(2),e:+p.e.toFixed(1),z:+p.z.toFixed(1),auge:+c.y.toFixed(2),wasser:S.riff&&+S.riff.mitte?.toFixed(2),trueb:S.riff&&+S.riff.trueb.toFixed(2),ecken:S.renderer.info.render.triangles,rufe:S.renderer.info.render.calls})})()`)); await ev(`S.run(${+process.env.SCHRITT || 0.35}-1e-4,P)`); }
   }
   if (art === 'schaum') {
     const will = (n) => !only || only.split(',').includes(n), folge = async (n, stell, schritt = `S.run(1/30,P)`) => { for (let i = 0; i < 3; i++) { if (i) await ev(schritt); if (stell) await ev(stell); await foto(`${n}_${i}`); } };

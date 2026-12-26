@@ -34,23 +34,23 @@ export const SPOTS = {
   hossegor: {
     name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.36, frueh: 0.45 }, bank: { frei: 100, lang: 70, tempo: [4.5, 6.5], hoch: 1, gipfel: true },
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 270: 'West', 285: 'Westnordwest', 300: 'Nordwest' }, stand: { '-0.9': 'Ebbe', 0: 'mittel', 0.9: 'Flut' } },
-    fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: Größe, Tempo und Art der Wellen. Angepasst: Die Bank liegt weiter draußen, jede Welle bricht etwas anders und nach beiden Seiten, daneben brechen weitere. Dazu die Form der Lippe und die Closeouts. Geschätzt: Pflanzen, Fassaden, Farben.',
+    fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: Größe, Tempo und Art der Wellen. Angepasst: Die Bank liegt weiter draußen, jede Welle bricht etwas anders und nach beiden Seiten, daneben brechen weitere. Dazu die Form der Lippe und die Closeouts. Geschätzt: Tiefe und Sandrippeln beim Tauchen, Pflanzen, Fassaden, Farben.',
   },
   'saint-leu': {
     name: 'Saint-Leu, La Réunion', datei: 'saint-leu', passung: PASSUNG, vorgabe: { hoehe: 1.8, periode: 16, richtung: 215, stand: 0.1 }, weg: 'vom Riffknick bis in den Pass',
     wort: { hoehe: { 1: 'klein', 1.8: 'mittel', 2.8: 'groß' }, richtung: { 200: 'Süd', 215: 'Südwest', 235: 'West' }, stand: { '-0.3': 'Ebbe', 0.1: 'mittel', 0.5: 'Flut' } },
-    fuss: 'Lücken im Riff, Bäume, Haushöhen und Farben sind geschätzt.',
+    fuss: 'Beim Tauchen: Tiefe aus der Welle gerechnet, Korallen nachgebaut. Lücken im Riff, Bäume, Haushöhen und Farben sind geschätzt.',
   },
   pipeline: {
     name: 'Pipeline, Oʻahu', datei: 'pipeline', passung: PASSUNG, vorgabe: { hoehe: 1.4, periode: 17, richtung: 300, stand: 0 }, weg: 'von der Riffspitze bis in den Kanal', sonne: [22.4, 232.4],
     wort: { hoehe: { 1: 'klein', 1.4: 'mittel', 1.8: 'groß' }, richtung: { 285: 'West', 300: 'Westnordwest', 310: 'Nordwest' }, stand: { '-0.3': 'Ebbe', 0: 'mittel', 0.3: 'Flut' } },
-    fuss: 'Die Rechte, Backdoor, fehlt. Höhlen im Riff sieht der Laser nicht. Bäume, Haushöhen und Farben sind geschätzt.',
+    fuss: 'Die Rechte, Backdoor, fehlt. Höhlen im Riff sieht der Laser nicht. Beim Tauchen: Tiefe gemessen, Platte und Korallen nachgebaut. Bäume, Haushöhen und Farben sind geschätzt.',
   },
   // Die erste Rechte: In nias.json steht seite: -1, Weg und Laufrichtung liegen wie auf der Karte, gerechnet wird sie als Linke. Alles an der Welle ist geschätzt (colab/nias.py). Sonne: Mitte Juni gegen 16.55 Uhr
   nias: {
     name: 'Lagundri Bay, Nias', datei: 'nias', bilder: 'nias', passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 210, stand: -0.2 }, weg: 'vom Riffeck bis in den Kanal der Bucht', sonne: [22.4, 295.2],
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, stand: { '-0.2': 'Ebbe', 0.3: 'Flut' } },
-    fuss: 'Gemessen: Lage, Berge und die Kante der Riffplatte. Geschätzt: der Boden unter Wasser und damit die ganze Welle, dazu Palmen, Fassaden und Farben. Einen Tiefenplan der Bucht haben wir nicht, die Welle ist auf gutes Fahren ausgelegt.',
+    fuss: 'Gemessen: Lage, Berge und die Kante der Riffplatte. Geschätzt: der Boden unter Wasser mit seinen Korallen und damit die ganze Welle, dazu Palmen, Fassaden und Farben. Einen Tiefenplan der Bucht haben wir nicht, die Welle ist auf gutes Fahren ausgelegt.',
   },
   // gross: eigene Küste, Jetski statt Paddeln, Tow-Brett (nazare.js, schlepp.js). Sonne: 15. Februar, gegen 16.30 Uhr
   nazare: {

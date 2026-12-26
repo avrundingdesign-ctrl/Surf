@@ -144,6 +144,7 @@ export class Linse {
     this.glas.frustumCulled = false; this.aussen = new THREE.Scene().add(this.glas);
     this.modell.film = 1; this.zeichne(); this.modell.neu();      // einmal vorab, sonst hakt es beim ersten Auftauchen
   }
+  // klar: Man sieht den Meeresboden. Dann liegt unter Wasser kein Film im Bild, er kommt erst beim Auftauchen
   neu() { this.modell.neu(); }
   get nass() { return this.modell.nass; }
 
@@ -155,7 +156,7 @@ export class Linse {
 
   // Direkt nach dem Bild aufrufen, solange es noch in der Leinwand steht
   zeichne() {
-    const M = this.modell; if (!M.nass) return; const R = this.renderer, gl = R.getContext(), F = this.film.material.uniforms, G = this.glas.material.uniforms, { x: b, y: h } = R.getDrawingBufferSize(this.masse), auto = R.autoClear; if (!b || !h) return;
+    const M = this.modell; if (!M.nass || (this.klar && M.drunter)) return; const R = this.renderer, gl = R.getContext(), F = this.film.material.uniforms, G = this.glas.material.uniforms, { x: b, y: h } = R.getDrawingBufferSize(this.masse), auto = R.autoClear; if (!b || !h) return;
     if (this.bild?.image.width !== b || this.bild.image.height !== h) {      // die Auflösung ändert sich im Spiel
       this.bild?.dispose(); const t = this.bild = new THREE.FramebufferTexture(b, h); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; G.tBild.value = t;
       const hoch = Math.min(360, Math.round(h / 2)); this.hoehen.setSize(Math.round(hoch * b / h), hoch);
