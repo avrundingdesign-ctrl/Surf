@@ -384,7 +384,7 @@ function hudSee(dt) {
     else if (da && zeit < 14 && !strand) tip = 'Umdrehen: <kbd>S</kbd> halten und <kbd>A</kbd> oder <kbd>D</kbd>';
     else if (da && strand && zeit < 3.6) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel: anpaddeln!';
     else if (da && strand) tip = 'Etwas schräg stellen und warten. <kbd>W</kbd> schaut nach hinten';
-    else if (da) tip = 'Warte auf das nächste Set'; else if (wave.rinne && p.z < wave.bankEnde - 8 && e > -20) tip = 'Hier in der Rinne zieht dich die Strömung hinaus'; else if (Math.abs(dz) > 14 && p.w < 0.8) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, dem Pfeil nach';
+    else if (da) tip = 'Warte auf das nächste Set'; else if (wave.gipfel && zeit < 40 && Math.abs(dz) < 45 && Math.abs(de) < 20) tip = 'Die nächste bricht ein Stück daneben, paddel dem Pfeil nach'; else if (wave.rinne && p.z < wave.bankEnde - 8 && e > -20) tip = 'Hier in der Rinne zieht dich die Strömung hinaus'; else if (Math.abs(dz) > 14 && p.w < 0.8) tip = '<kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, dem Pfeil nach';
   }
   zeige(tip, dt);
 }

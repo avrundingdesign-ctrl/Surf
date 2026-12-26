@@ -32,7 +32,7 @@ export const SPOTS = {
   hossegor: {
     name: 'Hossegor, Frankreich', datei: 'hossegor', bilder: 'hossegor', blocks: true, rinne: true, passung: PASSUNG, vorgabe: { hoehe: 2.4, periode: 14, richtung: 270, stand: 0.9 }, weg: 'an der Sandbank entlang', sonne: [22.4, 243], closeout: { zu: 0.7, rinne: 0.5, leicht: 0.6, teil: 0.36, frueh: 0.45 }, bank: { frei: 100, lang: 70, tempo: [4.5, 6.5], hoch: 1, gipfel: true },
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 270: 'West', 285: 'Westnordwest', 300: 'Nordwest' }, stand: { '-0.9': 'Ebbe', 0: 'mittel', 0.9: 'Flut' } },
-    fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: wie die Welle bricht. Angepasst: Die Bank liegt weiter draußen, die Wellen sind länger, dazu die Form der Lippe und die Closeouts. Geschätzt: Pflanzen, Fassaden, Farben.',
+    fuss: 'Gemessen: Meeresboden und Düne, September 2020. Sandbänke wandern, heute liegen sie anders. Gerechnet: Größe, Tempo und Art der Wellen. Angepasst: Die Bank liegt weiter draußen, jede Welle bricht etwas anders und nach beiden Seiten, daneben brechen weitere. Dazu die Form der Lippe und die Closeouts. Geschätzt: Pflanzen, Fassaden, Farben.',
   },
   'saint-leu': {
     name: 'Saint-Leu, La Réunion', datei: 'saint-leu', passung: PASSUNG, vorgabe: { hoehe: 1.8, periode: 16, richtung: 215, stand: 0.1 }, weg: 'vom Riffknick bis in den Pass',
@@ -190,7 +190,8 @@ export function spotMenue({ ort, daten, swell, land }, vor) {
       + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
     vor.before(box); return;
   }
-  box.innerHTML = `<p><b>${t(ort.name)}.</b> ${t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), `<span class="hoch">${spotHoehe(swell)}</span>`)}</p>`
+  const hoch = `<span class="hoch">${spotHoehe(swell)}</span>`, was = swell.gipfel ? t('Jede Welle ist anders, meist {0} m {1}. Die größeren sind bis {2} m hoch.', 5 * Math.round(0.17 * swell.laenge), t(ort.weg), hoch) : t('{0} m {1}, Wellen bis {2} m.', swell.laenge, t(ort.weg), hoch);
+  box.innerHTML = `<p><b>${t(ort.name)}.</b> ${was}</p>`
     + WAHL.map(([k, name, wort]) => `<div><span>${t(name)}</span>${[...new Set(daten.swells.map((s) => s[k]))].sort((a, b) => a - b).map((v) => `<a href="${zu(k, v)}"${v === swell[k] ? ' class="an"' : ''}>${ort.wort[k]?.[v] ? t(ort.wort[k][v]) : wort(v)}</a>`).join('')}</div>`).join('')
     + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
   vor.before(box);
