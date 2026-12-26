@@ -23,9 +23,9 @@ export const geradeaus = (lauf) => { const quer = 90 + Math.atan(UFER) / RAD, m 
 
 // Um so viel wird ein Punkt der Tabelle in x gestreckt. Weit weg von der Welle gar nicht, sonst schrumpfte das Meer. Der Shader rechnet dasselbe
 export const dehne = (x, q) => x * (1 + (q - 1) * (1 - smooth(16, 60, Math.abs(x))));
-// Weißwasser, das schon weit gerollt ist, wird immer niedriger. s zählt weiter, die Tabelle nicht. Der Shader rechnet dasselbe
-export const zerfall = (s) => 1 - 0.6 * smooth(28, 100, s);
-export const DEHNE_GLSL = 'float zerfall(float s){ return 1. - .6 * smoothstep(28., 100., s); }\nfloat dehne(float x, float q){ return x * (1. + (q - 1.) * (1. - smoothstep(16., 60., abs(x)))); }';
+// Was schon weit gerollt ist, wird immer niedriger, auch in den Rinnen, wo nichts gebrochen ist. Am Sand kommt nur noch ein Rest an. Der Shader rechnet dasselbe
+export const zerfall = (s) => 1 - 0.6 * smooth(28, 100, s) - 0.28 * smooth(100, 165, s);
+export const DEHNE_GLSL = 'float zerfall(float s){ return 1. - .6 * smoothstep(28., 100., s) - .28 * smoothstep(100., 165., s); }\nfloat dehne(float x, float q){ return x * (1. + (q - 1.) * (1. - smoothstep(16., 60., abs(x)))); }';
 
 // So verschieden sind die Wellen. laenge: Anteil der Bank, k: Faktor auf das gerechnete Tempo (kleiner = bricht schneller), folge: Gewichte für hohl, steil, weich
 export const WESEN = {
@@ -192,7 +192,7 @@ export class GipfelWave extends Wave {
   sRoh(z) { return this.linie(z) + this.prog; }
   mixAt(z) {
     const g = clamp((Z0 - z) / STEP, 0, N - 1), i = Math.min(Math.floor(g), N - 2), t = g - i, { A, B, M, Q } = this, same = A[i] === A[i + 1] && B[i] === B[i + 1];
-    return { a: A[i], b: B[i], m: same ? lerp(M[i], M[i + 1], t) : t < 1 ? M[i] : M[i + 1], q: lerp(Q[i], Q[i + 1], t) * zerfall(this.sAt(z)) };
+    return { a: A[i], b: B[i], m: same ? lerp(M[i], M[i + 1], t) : t < 1 ? M[i] : M[i + 1], q: lerp(Q[i], Q[i + 1], t) * zerfall(this.sVon(z)) };
   }
   qAt(z) { return this.mixAt(z).q; }
   // Wo die gefahrene Seite gerade s erreicht hat. Nur vom Gipfel bis zu ihrem Ende, dahinter bricht schon der nächste Gipfel

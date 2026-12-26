@@ -73,7 +73,7 @@ ${DEHNE_GLSL}
 void sec(float z, out float s, out ivec2 ty, out float m){
   float g = clamp((SECZ - z) / .5, 0., SECN - 2.); int i = int(g); float t = g - float(i);
   vec4 p = texelFetch(tS, ivec2(i,0), 0), q = texelFetch(tS, ivec2(i+1,0), 0); int a = int(p.y), b = int(q.y);
-  s = min(mix(p.x, q.x, t) + uProg, mix(60., ${KANAL}., mix(fract(p.y), fract(q.y), t) * 2.)); gQ = mix(p.z, q.z, t) * zerfall(s); ty = ivec2(a & 7, a >> 3); m = a == b ? mix(p.w, q.w, t) : p.w;
+  s = mix(p.x, q.x, t) + uProg; gQ = mix(p.z, q.z, t) * zerfall(s); s = min(s, mix(60., ${KANAL}., mix(fract(p.y), fract(q.y), t) * 2.)); ty = ivec2(a & 7, a >> 3); m = a == b ? mix(p.w, q.w, t) : p.w;
 }
 #else
 void sec(float z, out float s, out ivec2 ty, out float m){
