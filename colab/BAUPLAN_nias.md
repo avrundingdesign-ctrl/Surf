@@ -10,7 +10,7 @@ Die erste richtige Rechte. Wunsch des Nutzers: „es braucht auch mal eine gute 
 
 ## Die Welle
 - Weg der Bruchstelle: etwa 20 m vor der gemessenen Riffkante (`WEG` in `nias.py`). Es ist ein Riff, jede Welle bricht an derselben Stelle
-- Drei Größen (Wand bis 1,9 / 2,9 / 3,7 m), je Ebbe und Flut, 100 / 118 / 130 m lang. Nur eine Swellrichtung: Ohne Tiefenplan wäre jede weitere erfunden
+- Drei Größen (Wellen bis 1,9 / 2,9 / 3,7 m, die Wand ist 1,15-mal so hoch), je Ebbe und Flut, 100 / 118 / 130 m lang. Nur eine Swellrichtung: Ohne Tiefenplan wäre jede weitere erfunden
 - Start am Riffeck, lange Wand, Tube, Schulter in den Kanal. Klein bleibt ohne Tube. Bei Ebbe ist sie hohler und schneller als bei Flut
 - Datei `public/nias.json` wie `saint-leu.json`, gerechnet als Linke, `seite: -1` an jedem Swell. `ort` und `lauf` stehen wie auf der Karte
 
