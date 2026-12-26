@@ -52,6 +52,13 @@ export const SPOTS = {
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, stand: { '-0.2': 'Ebbe', 0.3: 'Flut' } },
     fuss: 'Gemessen: Lage, Berge und die Kante der Riffplatte. Geschätzt: der Boden unter Wasser mit seinen Korallen und damit die ganze Welle, dazu Palmen, Fassaden und Farben. Einen Tiefenplan der Bucht haben wir nicht, die Welle ist auf gutes Fahren ausgelegt.',
   },
+  // Drei Wellen an einem Riff, Größe und Wasserstand entscheiden, welche bricht (name je Swell in uluwatu.json, gebaut mit colab/uluwatu.py). Wo sie bricht, steht in Satellitenbildern, Ablauf und Tempo sind aus Videos abgelesen.
+  // closeout: Anteil und Länge stehen je Swell in der Datei (zu, zuLaenge). Sonne: Ende Juni gegen 16.40 Uhr
+  uluwatu: {
+    name: 'Uluwatu, Bali', datei: 'uluwatu', bilder: 'uluwatu', passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 200, stand: 0.7 }, weg: 'am Riff entlang', sonne: [18, 298], closeout: { leicht: 0.5 },
+    wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 200: 'Südsüdwest', 225: 'Südwest' }, stand: { '-0.7': 'Ebbe', 0.7: 'Flut' } },
+    fuss: 'Gemessen: wo die Welle bricht (Satellitenbilder), Lage und Höhe der Klippe. Aus Videos abgelesen: Ablauf, Größe und Tempo. Geschätzt: der Boden unter Wasser und damit die Form der Welle, dazu Fels, Pflanzen und Farben. Angepasst: Tempo und Closeouts, damit man sie fahren kann.',
+  },
   // gross: eigene Küste, Jetski statt Paddeln, Tow-Brett (nazare.js, schlepp.js). Sonne: 15. Februar, gegen 16.30 Uhr
   nazare: {
     name: 'Nazaré, Portugal', datei: 'nazare', gross: true, vorgabe: { wand: 15 }, wort: {}, weg: 'von der Spitze der Sandbank in die Schulter', sonne: [16.4, 236],
@@ -138,6 +145,7 @@ function mitForm(T, t, swell, formen, passung, wind) {
 // der Bruch der nächsten Bank entgegen (schluss in hossegor.json), macht sie öfter zu, als wenn sie in die Rinne ausläuft. Über alle Swells gut jede zweite Welle, auf „leicht“ etwa jede dritte.
 // Der Closeout nimmt das letzte Stück der Linken. Fast jeder zweite kommt früher, dann macht schon ab der Mitte alles auf einmal zu, auf „leicht“ seltener. anteil: feste Vorgabe aus der Adresse
 export function closeoutFuer({ closeout: c }, swell, leicht = false, anteil = null) {
+  if (c && swell.zu !== undefined) return { anteil: anteil ?? swell.zu * (leicht ? c.leicht : 1), laenge: swell.zuLaenge, k: 0.08 };      // Uluwatu: steht je Swell in der Datei
   return c ? { anteil: anteil ?? (swell.schluss === 'rinne' ? c.rinne : c.zu) * (leicht ? c.leicht : 1), laenge: clamp(swell.laenge * c.teil, 12, 40), k: 0.08, frueh: { laenge: clamp(swell.laenge * 0.6, 30, 60), k: 0.05, teil: c.frueh * (leicht ? c.leicht : 1) } } : null;
 }
 
