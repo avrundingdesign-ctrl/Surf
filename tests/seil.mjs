@@ -7,7 +7,7 @@ let bad = 0; const check = (name, ok, info = '') => { console.log(`${ok ? 'ok   
 const daten = vorbereiten(JSON.parse(readFileSync(new URL('../public/nazare.json', import.meta.url)))), DT = 1 / 60;
 const zurAchse = (p, m, a) => p.clone().sub(m).addScaledVector(a, -p.clone().sub(m).dot(a)).length();      // Abstand eines Punkts zur Mittellinie des Griffs
 ZUG.rechte = 0; const FAELLE = daten.swells.flatMap((S) => [[S, 0, 1], [S, 45, 1], [S, 45, -1], [S.rechte, 0, 1], [S.rechte, 45, -1]]);
-for (const [swell, kmh, vorn] of FAELLE) {
+for (const [swell, kmh, vorn] of FAELLE) { if (process.argv[2] && swell.wand !== +process.argv[2]) continue;      // node tests/seil.mjs [12|15|20]
   const w = baueSpot(swell); w.wind.setze({ kmh }); const s = new Surfer(w, TOW), L = new Schlepp(w, s), kamera = new THREE.PerspectiveCamera(65, 1.6, 0.08, 4000), rig = new Rig(kamera, new THREE.Group()), ski = new Jetski({}), { wurzel, auge } = skelett(), k = new Koerper(wurzel, auge), p = new Autopilot({ air: false, cutback: false }); k.setBrett(TOW); w.reset({}); L.start();
   const z = { bilder: 0, flaeche: 0, mitte: 0, finger: [9, 0], ellbogen: [180, 0], schief: 0, ecke: 0, sprung: 0, auf: 0, weg: [], ski: 99, fuss: 0, wo2: '', schritt: 0, heil: true, holen: 0, je: [0, 0], jeN: [0, 0], zwei: 0 }; let alt = null, los = null, cmd = null, zeit = 0, runde = 0;
   for (let i = 0; i < 60 * 70 && runde < 2; i++) {

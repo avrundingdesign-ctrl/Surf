@@ -38,7 +38,7 @@ export class Rig {
       const v = (n, o) => roh[n].clone().sub(o[n]).divideScalar(dt), knick = roh.q.angleTo(a.roh.q) > 0.12;
       if (roh.e.distanceTo(a.roh.e) > 1.2) { a.x = []; a.t = 9; a.v = null; }                                      // in der Wiederholung gesprungen
       else if ((luft !== a.roh.luft || knick) && a.v) { const wie = (n) => a.zeig[n].clone().addScaledVector(a.v[n], dt).sub(roh[n]); a.x = { p: wie('p'), e: wie('e'), q: a.zeig.q.clone().multiply(roh.q.clone().invert()), alt: a.v, vp: null, ve: null }; a.t = 0; }
-      else if (a.t < 1) { if (!a.x.ve) { a.x.vp = a.x.alt.p.clone().sub(v('p', a.roh)); a.x.ve = a.x.alt.e.clone().sub(v('e', a.roh)); a.x.w = clamp(80 / (2 * a.x.ve.length() + 1e-3), 7.5, 11); } a.t += dt; }      // je härter der Aufprall, desto länger federt der Kopf aus
+      else if (a.t < 1) { if (!a.x.ve) { a.x.vp = a.x.alt.p.clone().sub(v('p', a.roh)).clampLength(0, 7); a.x.ve = a.x.alt.e.clone().sub(v('e', a.roh)).clampLength(0, 7); a.x.w = clamp(80 / (2 * a.x.ve.length() + 1e-3), 7.5, 11); } a.t += dt; }      // je härter der Aufprall, desto länger federt der Kopf aus
     }
     const zeig = { p: roh.p.clone(), q: roh.q.clone(), e: roh.e.clone() };
     if (a.t < 1) { const x = a.x, aus = (o, w, r, u) => o.addScaledVector(r, (1 + w * a.t) * Math.exp(-w * a.t)).addScaledVector(u ?? r, u ? a.t * Math.exp(-w * a.t) : 0); aus(zeig.p, 26, x.p, x.vp); aus(zeig.e, x.w ?? 11, x.e, x.ve); zeig.q.premultiply(new THREE.Quaternion().slerp(x.q, (1 + 24 * a.t) * Math.exp(-24 * a.t)));
@@ -145,13 +145,14 @@ export class Rig {
 
     // Körper stellt sich in die Richtung der wirkenden Last
     const load = n.clone().multiplyScalar(Math.max(s.load, 2)).addScaledVector(right, s.side).normalize();
-    { const w = 14, x = this.frei - (s.air ? 1 : 0), u = this.freiV + w * x, k = Math.exp(-w * dt); this.frei += (x + u * dt) * k - x; this.freiV = (this.freiV - w * u * dt) * k; }      // wie sehr er in der Luft ist, 0 bis 1
+    if (this.amSeil) { this.frei = s.air ? 1 : 0; this.freiV = 0; } else { const w = 14, x = this.frei - (s.air ? 1 : 0), u = this.freiV + w * x, k = Math.exp(-w * dt); this.frei += (x + u * dt) * k - x; this.freiV = (this.freiV - w * u * dt) * k; }      // wie sehr er in der Luft ist, 0 bis 1
     load.lerp(new THREE.Vector3(0, 1, 0), lerp(0.35, 0.85, clamp(this.frei))).normalize();
     // Gedämpfte Feder statt einfachem Nachlaufen: gleich träge (0,13 s), aber mit begrenzter Kraft. An der Lippe schwingt der Körper von fast waagrecht nach oben, schneller als 75 rad/s² dreht ihn nichts
-    { const w = 2 / 0.13, n = Math.ceil(dt * 240 - 1e-6), d = dt / Math.max(n, 1); for (let i = 0; i < n; i++) { const a = load.clone().sub(this.body).multiplyScalar(w * w).addScaledVector(this.bodyV, -2 * w).clampLength(0, 75); this.bodyV.addScaledVector(a, d); this.body.addScaledVector(this.bodyV, d).normalize(); this.bodyV.addScaledVector(this.body, -this.bodyV.dot(this.body)); } }
+    if (this.amSeil) { this.body.lerp(load, 1 - Math.exp(-dt / 0.13)).normalize(); this.bodyV.set(0, 0, 0); } else { const w = 2 / 0.13, n = Math.ceil(dt * 240 - 1e-6), d = dt / Math.max(n, 1); for (let i = 0; i < n; i++) { const a = load.clone().sub(this.body).multiplyScalar(w * w).addScaledVector(this.bodyV, -2 * w).clampLength(0, 75); this.bodyV.addScaledVector(a, d); this.body.addScaledVector(this.bodyV, d).normalize(); this.bodyV.addScaledVector(this.body, -this.bodyV.dot(this.body)); } }
     // Die Beine kommen erst nach dem Glätten dazu: body läuft schon weich, zweimal geglättet gäbe es beim Abheben einen neuen Ruck
     const eye = p.clone().addScaledVector(h, -0.30); if (WS) eye.addScaledVector(n, (this.hub - hub) * 0.55);
-    this.weich(dt, s.air, eye, oz); eye.addScaledVector(this.body, s.leg);
+    if (this.amSeil) this.sanft = null; else this.weich(dt, s.air, eye, oz);      // am Seil bleibt es, wie es abgenommen ist
+    eye.addScaledVector(this.body, s.leg);
 
     // Blick
     // In der Luft folgt der Blick dem Board und sucht die Landung

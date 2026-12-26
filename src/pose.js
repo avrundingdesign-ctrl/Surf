@@ -120,7 +120,7 @@ export class Koerper {
     // Mit dem Rücken zur Welle in der Tube („Pig Dog“): Das hintere Knie fällt nach innen, die hintere Hand hält die Kante vor den Zehen, die vordere streift durch die Wand hinter der Schulter
     if (rw && tb > 0.001) {
       const z = B.fuss[1] + 0.22, x = B.breit(z), fern = e.auge.clone().add(v(-0.14, -0.24, 0.05)).distanceTo(v(-x, B.hoch(x, z), z)), greif = { w: 0, p: v(-x - 0.035, B.hoch(x * 0.96, z) + 0.035, z), o: v(), f: v(0.55, -1, -0.25), m: v(1, 0.15, -0.1), ell: v(-0.8, -0.3, 0.7), faust: lerp(0.06, 0.6, smooth(0.72, 0.58, fern)) };      // zu hoch in den Knien reicht der Arm nicht bis zur Kante, dann bleibt die Hand offen
-      h.arm[0] = Koerper.mische(h.arm[0], greif, smooth(0, 1, tb)); h.arm[1] = Koerper.mische(h.arm[1], { w: 1, p: v(), o: v(0.36, -0.06, -0.40), f: v(0.45, 0.05, -1), m: v(0.75, -0.65, 0.2), ell: v(0.35, -1, 0.5), faust: 0.05 }, tb);
+      h.arm[0] = Koerper.mische(h.arm[0], greif, smooth(0, 1, tb)); h.arm[1] = Koerper.mische(h.arm[1], { w: 1, p: v(), o: v(0.36, -0.20, -0.38), f: v(0.45, -0.10, -1), m: v(0.75, -0.65, 0.2), ell: v(0.35, -1, 0.5), faust: 0.05 }, tb);
       const k = (52 + 26 * tb) * RAD; h.bein[0].knie.lerp(v(-Math.cos(k), -0.15, -Math.sin(k)), tb);
     }
     // Am Seil (Nazaré): Becken halb, Brust fast ganz zum Jetski gedreht, der Rücken lehnt sich gegen den Zug, beide Fäuste am Griff
@@ -329,7 +329,7 @@ export class Koerper {
       } else this.mix = 1;
       this.art = e.art; }
     this.sprung = e.sprung > 0; if (e.raum) (this.raum ??= new THREE.Matrix4()).copy(e.raum);
-    { const war = this.mix < 1; if (war) this.mix = Math.min(1, this.mix + dt / this.dauer); this.fertig = war && this.mix >= 1 && this.nass; }
+    { const war = this.mix < 1; if (war) this.mix = Math.min(1, this.mix + dt / this.dauer); this.fertig = war && this.mix >= 1; }
     this.jetzt = h; if (e.griff) { this.zu = 1; this.offen = 1; } else { this.zu = Math.max(0, this.zu - dt / 0.09); this.offen = Math.max(0, this.offen - dt / 0.8); }      // losgelassen: Die Finger springen auf und bleiben einen Moment gespreizt
 
     // Rumpf ans Auge hängen, dann so weit absenken, dass beide Füße erreichbar sind. Im Wasser stehen sie nirgends, da bleibt der Kopf am Auge
@@ -430,7 +430,7 @@ export class Koerper {
       const g = this.gelenk(u.p, z, m.arm, pol), handD = hd.d.clone(), flach = von(m.f, m.m, v(-x * 0.6, 0, -1), v(0, -1, 0)); u.d.copy(von(l.p0.clone().sub(u.p0), m.ell, g.mitte.clone().sub(u.p), g.n)); this.ort(l); l.d.copy(von(hd.p0.clone().sub(l.p0), m.ell, g.ende.clone().sub(g.mitte), g.n)); this.ort(hd); if (handD.dot(flach) < 0) flach.set(-flach.x, -flach.y, -flach.z, -flach.w); const dh = weg(handD, flach, st), dr = dh.clone().multiply(handD.clone().invert()); hd.d.copy(dh);
       for (const k of this.folge) if (new RegExp(`^(index|middle|ring|pinky|thumb)_.*_${s}$`).test(k.o.name)) { k.d.premultiply(dr); this.ort(k); }
     }
-    if (!seil) for (const i of [0, 1]) {
+    for (const i of [0, 1]) {
       const s = S[i], m = this.mass[i], u = B['upperarm_' + s], l = B['lowerarm_' + s], hd = B['hand_' + s], ziel = this.fuehren(i, hd.p.clone().sub(u.p), e, dt).add(u.p);
       const st = this.pol?.[i], pol = st ? this.ellbogen(i, l.p.clone().sub(u.p), u.p, ziel, m.arm, st) : l.p.clone().sub(u.p), g = this.gelenk(u.p, ziel, m.arm, pol), stell = (k, von0, nach0) => k.d.premultiply(new Q4().setFromUnitVectors(von0.normalize(), nach0.normalize())); stell(u, l.p.clone().sub(u.p), g.mitte.clone().sub(u.p)); const alt = hd.p.clone().sub(l.p); this.ort(l); stell(l, alt, g.ende.clone().sub(g.mitte)); this.ort(hd);
       for (const k of this.folge) if (new RegExp(`^(index|middle|ring|pinky|thumb)_.*_${s}$`).test(k.o.name)) this.ort(k);
