@@ -7,7 +7,7 @@ const daten = vorbereiten(JSON.parse(readFileSync(new URL('../public/nazare.json
 const zurAchse = (p, m, a) => p.clone().sub(m).addScaledVector(a, -p.clone().sub(m).dot(a)).length();      // Abstand eines Punkts zur Mittellinie des Griffs
 for (const swell of daten.swells) for (const kmh of [0, 45]) {
   const w = baueSpot(swell); w.wind.setze({ kmh }); const s = new Surfer(w, TOW), L = new Schlepp(w, s), kamera = new THREE.PerspectiveCamera(65, 1.6, 0.08, 4000), rig = new Rig(kamera, new THREE.Group()), ski = new Jetski({}), { wurzel, auge } = skelett(), k = new Koerper(wurzel, auge), p = new Autopilot({ air: false, cutback: false }); k.setBrett(TOW); w.reset({}); L.start();
-  const z = { bilder: 0, flaeche: 0, mitte: 0, finger: [9, 0], ellbogen: [180, 0], schief: 0, ecke: 0, sprung: 0, auf: 0, weg: [], heil: true, holen: 0, je: [0, 0], jeN: [0, 0], zwei: 0 }; let alt = null, los = null, cmd = null, zeit = 0, runde = 0;
+  const z = { bilder: 0, flaeche: 0, mitte: 0, finger: [9, 0], ellbogen: [180, 0], schief: 0, ecke: 0, sprung: 0, auf: 0, weg: [], ski: 99, fuss: 0, wo2: '', schritt: 0, heil: true, holen: 0, je: [0, 0], jeN: [0, 0], zwei: 0 }; let alt = null, los = null, cmd = null, zeit = 0, runde = 0;
   for (let i = 0; i < 60 * 70 && runde < 2; i++) {
     const vor = L.modus, geholt = L.geholt; if (L.modus === 'ride') cmd = p.read(s, DT); for (let j = 0; j < 4; j++) L.step(DT / 4, null, () => L.vorschlag() ?? cmd ?? { steer: 0, back: false, crouch: false }); if (vor === 'szene' && L.modus === 'ziehen') runde++; if (vor === 'ride' && s.time > 3 && L.modus === 'ride') L.fertig('Probe', true); zeit += DT;
     rig.maus = L.modus === 'ziehen' && L.t > 3 && L.t < 6 ? { an: true, x: 1.4 * Math.sin(L.t * 2.1), y: -0.6 + 0.5 * Math.sin(L.t * 3.3) } : null; const oz = Math.round(s.z / 64) * 64; rig.griff = null; rig.amSeil = L.modus === 'ziehen' ? L.blick : null; rig.update(DT, s, cmd ?? { steer: 0, back: false, crouch: false }, oz, w.time, null, L.muster);
@@ -26,13 +26,16 @@ for (const swell of daten.swells) for (const kmh of [0, 45]) {
       const e = [0, 1].map((q) => { const o = (26 + 1 + q * 2) * 6 * 3, p = V(0, 0, 0); for (let c = 0; c < 6; c++) p.add(V(ski.sp[o + c * 3], ski.sp[o + c * 3 + 1], ski.sp[o + c * 3 + 2])); return p.multiplyScalar(1 / 6); }); z.ecke = Math.max(z.ecke, Math.abs(e[0].distanceTo(e[1]) - GRIFF.lang + 0.026), ...e.map((x) => zurAchse(x, g.position, a)));
       const imBrett = g.position.clone().sub(rig.kopf); if (!schnitt && imBrett.distanceTo(alt) > z.sprung) { z.sprung = imBrett.distanceTo(alt); z.wo = `${L.modus} ${L.t.toFixed(2)} s`; } alt = imBrett;
     } else if (L.modus === 'ride' && s.time < 0.6) {
-      los ??= { t: 0, p: null }; los.t += DT; const abst = g.position.clone().sub(f[0].p.clone().add(f[1].p).multiplyScalar(0.5)).length(); z.weg.push([los.t, abst]); if (los.t > 0.11 && los.t < 0.14) z.auf = Math.max(z.auf, k.zu); alt = null;
+      los ??= { t: 0, p: null }; los.t += DT; const abst = g.position.clone().sub(f[0].p.clone().add(f[1].p).multiplyScalar(0.5)).length(); z.weg.push([los.t, abst]); z.ski = Math.min(z.ski, g.position.distanceTo(ski.oese));
+      const roh = (n) => V(0, 0, 0).setFromMatrixPosition(k.b[n].o.matrixWorld), jetzt = Object.fromEntries(['hand_l', 'hand_r', 'foot_l', 'foot_r', 'pelvis', 'calf_l', 'calf_r'].map((n) => [n, roh(n)])); for (const [q, n] of [[0, 'foot_l'], [1, 'foot_r']]) { const w = jetzt[n].distanceTo(k.jetzt.bein[q].p); if (w > z.fuss) { z.fuss = w; z.wo2 = `${n} nach ${los.t.toFixed(2)} s`; } }
+      if (los.p) for (const n in jetzt) { const w = jetzt[n].distanceTo(los.p[n]); if (w > z.schritt) { z.schritt = w; z.wo3 = `${n} nach ${los.t.toFixed(2)} s`; } } los.p = jetzt; if (los.t > 0.11 && los.t < 0.14) z.auf = Math.max(z.auf, k.zu); alt = null;
     } else alt = null;
   }
   const n = `${swell.wand} m, Wind ${kmh}`, bei = (t) => z.weg.find((x) => x[0] >= t)?.[1] ?? 0;
   check(`${n}: Der Griff sitzt in beiden Fäusten`, z.flaeche < 0.02 && z.schief < 4 && z.zwei < 0.01 && z.bilder > 600, `Handfläche höchstens ${cm(z.flaeche)} cm, schief ${z.schief.toFixed(1)}°, ${z.bilder} Bilder, davon ${z.holen} beim Abholen`);
   check(`${n}: Finger geschlossen, Arme leicht gebeugt`, z.finger[0] > GRIFF.dick + 0.006 && z.finger[1] < 0.05 && z.ellbogen[0] > 95 && z.ellbogen[1] < 172, `Fingerglieder ${cm(z.finger[0])} bis ${cm(z.finger[1])} cm um die Mitte, Ellbogen ${z.ellbogen.map((x) => x.toFixed(0)).join(' bis ')}°, im Mittel links ${(z.je[0] / z.jeN[0]).toFixed(0)}°, rechts ${(z.je[1] / z.jeN[1]).toFixed(0)}°`);
   check(`${n}: Das Dreieck hängt an beiden Enden, nichts springt`, z.ecke < 0.005 && z.sprung < 0.02 && z.heil, `${cm(z.ecke)} cm, größter Schritt vor dem Auge ${cm(z.sprung)} cm: ${z.wo}`);
-  check(`${n}: Loslassen: Hände auf, Griff fliegt nach vorn weg`, z.auf < 0.01 && bei(0.03) < 0.05 && bei(0.3) > 1, `nach 0,03 s ${cm(bei(0.03))} cm, nach 0,3 s ${bei(0.3).toFixed(1)} m`);
+  check(`${n}: Loslassen: Hände auf, Griff fliegt nach vorn weg`, z.auf < 0.01 && bei(0.03) < 0.05 && bei(0.3) > 1, `nach 0,03 s ${cm(bei(0.03))} cm, nach 0,3 s ${bei(0.3).toFixed(1)} m, dem Schlitten bis auf ${z.ski.toFixed(1)} m nah`);
+  check(`${n}: Danach stehen die Füße weiter auf dem Brett, nichts springt`, z.fuss < 0.03 && z.schritt < 0.18, `${cm(z.fuss)} cm daneben: ${z.wo2}, größter Schritt ${cm(z.schritt)} cm: ${z.wo3}`);
 }
 void LEINE; console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);

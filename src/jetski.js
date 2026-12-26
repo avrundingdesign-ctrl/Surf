@@ -46,7 +46,7 @@ export const LEINE = {
   oese: [0, 0.27, 2.80],     // hinten am Schlitten, im Raum des Jetskis
   dreieck: 0.42,             // so weit vor dem Griff laufen die beiden Enden zusammen, m
   dick: 0.0042,              // Halbmesser, m. Weit weg nie schmaler als gut ein Bildpunkt
-  halt: 0.05,                // so lange gehen die Finger auf, bevor der Griff davonfliegt, s
+  halt: 0.05, ruck: 6.5,     // so lange gehen die Finger auf, bevor der Griff davonfliegt, s, und so schnell zieht ihn das gespannte Seil weg, m/s [geschätzt]
 };
 // Griff mit dem Dreieck davor: Rohr mit Schaumstoff, an jedem Ende eine Kappe
 function griffNetz() {
@@ -84,13 +84,13 @@ export class Jetski {
       if (!this.war) { this.leine.visible = g.visible = false; return; }
       const L = this.lose ??= { p: this.hand.clone(), v: V(...v), q: g.quaternion.clone(), oz: this.war.oz, t: 0, um: V(0.3, 0.4, -1).normalize() }, d = a.clone().sub(L.p); L.t += dt; L.p.z += L.oz - oz; L.oz = oz; d.copy(a).sub(L.p); const l = d.length();
       // Erst gehen die Finger auf, dann zieht das gespannte Seil den Griff mit einem Ruck nach vorn weg. Danach schleift er hinterher
-      if (faeuste && L.t < LEINE.halt) { L.p.copy(faeuste[0].p).add(faeuste[1].p).multiplyScalar(0.5); if (dt > 0) L.v.fromArray(v).addScaledVector(d, 7.5 / l).y += 0.9; }
-      else { L.v.y -= 9.81 * dt; if (l > this.war.lang) { L.p.addScaledVector(d, (l - this.war.lang) / l); L.v.lerp(V(...(this.skiV ?? [0, 0, 0])), 1 - Math.exp(-dt / 0.12)); } L.p.addScaledVector(L.v, dt); L.q.premultiply(new THREE.Quaternion().setFromAxisAngle(L.um, dt * 7 * Math.exp(-L.t / 0.8))); }
+      if (faeuste && L.t < LEINE.halt) { L.p.copy(faeuste[0].p).add(faeuste[1].p).multiplyScalar(0.5); if (dt > 0) L.v.fromArray(v).addScaledVector(d, LEINE.ruck / l).y += 1.1; }
+      else { L.v.y -= 9.81 * dt; if (this.skiV) { const b = 1 - Math.exp(-dt / 0.55); L.v.x += (this.skiV[0] - L.v.x) * b; L.v.z += (this.skiV[2] - L.v.z) * b; } if (l > this.war.lang) { L.p.addScaledVector(d, (l - this.war.lang) / l); L.v.lerp(V(...(this.skiV ?? [0, 0, 0])), 1 - Math.exp(-dt / 0.12)); } L.p.addScaledVector(L.v, dt); L.q.premultiply(new THREE.Quaternion().setFromAxisAngle(L.um, dt * 7 * Math.exp(-L.t / 0.8))); }
       L.p.y = Math.max(L.p.y, this.unten - 0.5 - 0.35 * L.t); g.position.copy(L.p); g.quaternion.copy(L.q);
     }
     this.leine.visible = g.visible = haelt || this.lose.t < 2.6; if (!this.leine.visible) { this.war = null; return; }
     // Knoten, an dem das Dreieck zusammenläuft, dann straff zum Schlitten. Hat das Seil Luft, hängt es durch
-    const m = g.position, z = a.clone().sub(m), weit = z.length(); z.normalize(); const kn = m.clone().addScaledVector(z, LEINE.dreieck), quer = up.clone().applyQuaternion(g.quaternion), ende = [-1, 1].map((s) => m.clone().addScaledVector(quer, s * (GRIFF.lang / 2 - 0.013))), d = a.clone().sub(kn), luft = Math.max(0, this.war.lang - weit), hang = haelt ? 0.012 + 0.006 * Math.sin(t * 31) : Math.min(1.2, 0.02 + Math.sqrt(0.375 * weit * luft)), fein = 0.9 * Math.tan(kamera.fov / 114.6) / hoehe;
+    const m = g.position, z = a.clone().sub(m), weit = z.length(); z.normalize(); const kn = m.clone().addScaledVector(z, LEINE.dreieck), quer = up.clone().applyQuaternion(g.quaternion), ende = [-1, 1].map((s) => m.clone().addScaledVector(quer, s * (GRIFF.lang / 2 - 0.013))), d = a.clone().sub(kn), luft = Math.max(0, this.war.lang - weit), hang = haelt ? 0.012 + 0.006 * Math.sin(t * 31) : Math.min(1.2, 0.02 + Math.sqrt(0.375 * weit * luft), 0.02 + 4.9 * this.lose.t ** 2), fein = 0.9 * Math.tan(kamera.fov / 114.6) / hoehe;
     let i = 0; const ring = (p, r) => { const dick = Math.max(LEINE.dick, fein * p.distanceTo(kamera.position)); for (let k = 0; k < SEITEN; k++) { const w = k / SEITEN * 6.2832, c = Math.cos(w), s = Math.sin(w); for (const [q, x, y] of [[0, r.a.x, r.b.x], [1, r.a.y, r.b.y], [2, r.a.z, r.b.z]]) { const e = x * c + y * s; this.sn[i * 3 + q] = e; this.sp[i * 3 + q] = (q ? q > 1 ? p.z : p.y : p.x) + e * dick; } i++; } }, rahmen = (d) => { const a = V(d.z, 0, -d.x).normalize(); return { a, b: d.clone().cross(a).normalize() }; };
     { const R = rahmen(d); for (let k = 0; k <= SEIL; k++) { const f = (k / SEIL) ** 1.5, p = kn.clone().addScaledVector(d, f); p.y -= hang * 4 * f * (1 - f); ring(p, R); } } for (const e of ende) { const R = rahmen(kn.clone().sub(e)); ring(e, R); ring(kn, R); }
     this.seil.attributes.position.needsUpdate = this.seil.attributes.normal.needsUpdate = true;

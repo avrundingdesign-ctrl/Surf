@@ -72,7 +72,7 @@ export class SpotWave extends Wave {
 
   reset({ swell = this.swell, seed = 1, eigen = this.eigen ?? null } = {}) {
     this.bahnen = null; this.zu = false; this.eigen = eigen;
-    this.seite = swell.seite ?? 1;                            // +1 die Linke, -1 die Rechte. Gerechnet wird beides als Linke, Welt-z = seite · z. Steht dadurch auch in jeder Aufnahme
+    if (swell.teile[0].gross) this.seite = swell.seite ?? 1;   // Nazaré: +1 die Linke, -1 die Rechte. Gerechnet wird beides als Linke, Welt-z = seite · z. Steht dadurch auch in jeder Aufnahme
     this.swell = swell; this.netz = 2 * (swell.dehn ?? 1); this.ende = -swell.laenge; this.anfang = swell.teile[0].gross ? 22 * this.mz : Infinity;
     this.time = 0; this.prog = 0; this.S = []; this.K = []; this.A = []; this.B = []; this.M = []; this.at = 0; this.only = null; this.seed = seed;
     const n = swell.teile.length;
@@ -85,7 +85,7 @@ export class SpotWave extends Wave {
   // Nazaré: dieselbe Größe als Linke oder als Rechte. Form, Tempo und Sektionen wechseln auf einmal, Zeit und Wind laufen weiter. Das Bild zieht main.js nach.
   // Die Tabellen bleiben liegen, neu gerechnet wird nur, wenn der Wind sich geändert hat (rund 0,1 s auf dem M4)
   nimm(swell) {
-    const w = this.wind, wert = `${w.ablandig.toFixed(2)} ${w.auflandig.toFixed(2)}`, alle = TAFELN.get(this) ?? TAFELN.set(this, new Map()).get(this); let g = alle.get(swell);
+    const w = this.wind, wert = `${w.ablandig.toFixed(2)} ${w.auflandig.toFixed(2)}`, alle = TAFELN.get(this) ?? TAFELN.set(this, new Map([[this.swell, { wert: '0.00 0.00', c: WAVE.c, P: this.P }]])).get(this); let g = alle.get(swell);
     if (g?.wert !== wert) { const typen = typenFuer(swell, null, null, w); WAVE.c = wellentempo(swell, typen); alle.set(swell, g = { wert, c: WAVE.c, P: buildProfile({ typen, ...masse(swell) }) }); }
     WAVE.c = g.c; this.form(g.P); if (this.swell === swell) return; const { time } = this; this.reset({ swell }); this.time = time;
   }
@@ -187,7 +187,7 @@ async function ladeGross(ort, opt) {
 
 // Richtung zur Sonne im Bezugssystem der Welle (x zum Strand, gefahren wird nach -z), aus ihrem Stand am Himmel und der Laufrichtung der Welle
 export function sonneZurWelle([hoehe, richtung], swell) {
-  const R = Math.PI / 180, l = swell.lauf.reduce((a, b) => a + b, 0) / swell.lauf.length, w = (richtung - l) * R, h = Math.cos(hoehe * R); return [h * Math.cos(w), Math.sin(hoehe * R), (swell.seite ?? 1) * h * Math.sin(w)];
+  const R = Math.PI / 180, l = swell.lauf.reduce((a, b) => a + b, 0) / swell.lauf.length, w = (richtung - l) * R, h = Math.cos(hoehe * R); return [h * Math.cos(w), Math.sin(hoehe * R), h * Math.sin(w)];
 }
 
 // So hoch wird die Welle, für die Anzeige. plus: Riesenswell

@@ -187,6 +187,14 @@ export class Koerper {
     const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)); return { mitte: a.clone().addScaledVector(d, x).addScaledVector(n, y), ende: a.clone().addScaledVector(d, L), n };
   }
 
+  knieZu(b, huefte) { const hin = b.p.clone().sub(huefte).normalize(), knie = b.knie.clone().normalize(), seit = Math.hypot(knie.x, knie.y); knie.applyQuaternion(new Q4().setFromUnitVectors(v(0, -1, 0), hin)).y += seit * smooth(0.2, 0.95, Math.hypot(hin.x, hin.z)); return knie; }
+  // Bein vom Hüftgelenk zum Fuß auf dem Brett. knie: dahin zeigt die Kniescheibe
+  beinAuf(i, b, knie) {
+    const B = this.b, s = S[i], t = B['thigh_' + s], c = B['calf_' + s], f = B['foot_' + s], ba = B['ball_' + s], g = this.gelenk(t.p, b.p, this.mass[i].bein, knie), zv = v(0, 0, 1);
+    const r1 = c.p0.clone().sub(t.p0), r2 = f.p0.clone().sub(c.p0); t.d.copy(von(r1, zv, g.mitte.clone().sub(t.p), g.n)); t.q.copy(t.d).multiply(t.q0); this.ort(c); c.d.copy(von(r2, zv, g.ende.clone().sub(g.mitte), g.n)); c.q.copy(c.d).multiply(c.q0); this.ort(f);
+    f.d.copy(b.q); f.q.copy(f.d).multiply(f.q0); this.ort(ba); ba.d.copy(f.d); ba.q.copy(ba.d).multiply(ba.q0);
+  }
+
   update(dt, e) {
     const B = this.b; this.t += dt; this.lean += (clamp(e.lean ?? 0, -1, 1) - this.lean) * (1 - Math.exp(-dt / 0.12)); if (e.lage) this.setBrett(e.lage);
     const see = e.art === 'wasser', w1 = 1 - Math.exp(-dt / 0.13); this.luft += ((e.air ? 1 : 0) - this.luft) * w1; this.roehre += ((e.inTube ? 1 : 0) - this.roehre) * w1; this.wirr += ((e.zustand === 'unten' ? 1 : 0) - this.wirr) * w1;
@@ -215,12 +223,10 @@ export class Koerper {
     this.rumpf(h, becken); const k0 = B.pelvis;
 
     for (const i of [0, 1]) {
-      const s = S[i], m = this.mass[i], b = h.bein[i], t = B['thigh_' + s], c = B['calf_' + s], f = B['foot_' + s], ba = B['ball_' + s]; this.ort(t);
+      const b = h.bein[i], t = B['thigh_' + S[i]]; this.ort(t);
       // Die Kniescheibe dreht mit dem Bein mit. Liegt es fast waagrecht (harter Turn, der Körper neben dem Brett), fallen die Knie zur Nase statt nach unten
-      const hin = b.p.clone().sub(t.p).normalize(), knie = b.knie.clone().normalize(); if (!see) { const seit = Math.hypot(knie.x, knie.y); knie.applyQuaternion(new Q4().setFromUnitVectors(v(0, -1, 0), hin)).y += seit * smooth(0.2, 0.95, Math.hypot(hin.x, hin.z)); }
-      const g = this.gelenk(t.p, b.p, m.bein, knie), zv = v(0, 0, 1);
-      const r1 = c.p0.clone().sub(t.p0), r2 = f.p0.clone().sub(c.p0); t.d.copy(von(r1, zv, g.mitte.clone().sub(t.p), g.n)); t.q.copy(t.d).multiply(t.q0); this.ort(c); c.d.copy(von(r2, zv, g.ende.clone().sub(g.mitte), g.n)); c.q.copy(c.d).multiply(c.q0); this.ort(f);
-      f.d.copy(b.q); f.q.copy(f.d).multiply(f.q0); this.ort(ba); ba.d.copy(f.d); ba.q.copy(ba.d).multiply(ba.q0);
+      const knie = see ? b.knie.clone().normalize() : this.knieZu(b, t.p);
+      this.beinAuf(i, b, knie);
     }
     // Arme: Die Hand läuft ihrem Ziel mit etwas Trägheit nach, sonst springt sie bei schnellen Armzügen
     const mitte = B.upperarm_l, kl = [B.clavicle_l, B.clavicle_r]; for (const i of [0, 1]) { kl[i].d.copy(B.spine_03.d); this.ort(kl[i]); const o = B['upperarm_' + S[i]]; this.ort(o); }
@@ -269,6 +275,9 @@ export class Koerper {
     for (const k of this.folge) { const n = k.o.name; neu[n] = weg(this.alt[n], lok[n], seil && /_0[123]_[lr]$/.test(n) && !/spine|neck/.test(n) ? schnell : q); if (n === 'Root') continue; k.d.copy(k.eltern ? k.eltern.d.clone().multiply(neu[n]) : neu[n]); if (n !== 'pelvis') this.ort(k); }
     // Becken so, dass der Kopf wieder am Auge sitzt, in der Mitte des Sprungs etwas höher: die Beine schwingen darunter durch
     const ziel = e.auge.clone().sub(this.auge0.clone().applyQuaternion(B.head.d)), weg0 = ziel.sub(B.head.p).addScaledVector(rest, -q); if (!see && !seil) weg0.y += 0.05 * Math.sin(Math.PI * q); B.pelvis.p.add(weg0); for (const k of this.folge) if (k.o.name !== 'Root' && k.o.name !== 'pelvis') this.ort(k);
+    // Vom Seil aufs freie Fahren drehen sich nur Hüfte und Oberkörper, die Füße bleiben auf dem Brett
+    if (seil) for (let n = 0; n < 6; n++) { let gut = true; for (const i of [0, 1]) { const t = B['thigh_' + S[i]], m = this.mass[i].bein, d = this.jetzt.bein[i].p.clone().sub(t.p), l = d.length(), max = (m[0] + m[1]) * 0.985; if (l <= max) continue; gut = false; B.pelvis.p.addScaledVector(d, (l - max) / l * 0.8); for (const k of this.folge) if (k.o.name !== 'Root' && k.o.name !== 'pelvis') this.ort(k); } if (gut) break; }
+    if (seil) for (const i of [0, 1]) { const b = this.jetzt.bein[i]; this.beinAuf(i, b, this.knieZu(b, B['thigh_' + S[i]].p)); }
     // Pop-up: Die Hände drücken neben der Brust vom Brett ab
     const st = see || seil ? 0 : smooth(0, 0.15, this.mix) * (1 - smooth(0.30, 0.85, this.mix)); if (st > 0) for (const i of [0, 1]) {
       const s = S[i], m = this.mass[i], u = B['upperarm_' + s], l = B['lowerarm_' + s], hd = B['hand_' + s], x = (i ? 1 : -1) * 0.19, z = hd.p.clone().lerp(v(x, this.brett.hoch(x, -0.2) + 0.05, -0.2), st), li = hd.p.clone().sub(u.p).normalize(), pol = l.p.clone().sub(u.p); pol.addScaledVector(li, -pol.dot(li)).lerp(v(x, 0.1, 0.2), st * 0.5);

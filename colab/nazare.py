@@ -5,7 +5,7 @@
 #
 # Anders als am Riff gibt es hier keine Kante. Der Swell kreuzt sich mit dem Teil, den der Canyon umlenkt, dadurch stehen mehrere Spitzen
 # nebeneinander. Jede Spitze bricht zuerst in ihrer Mitte, von dort läuft der Bruch nach beiden Seiten. Die Linke läuft nach Norden, vom Felsen weg,
-# die Rechte nach Süden, auf die Landspitze mit dem Leuchtturm zu. Auch sie steht als Linke in der Datei (seite: -1), das Spiel spiegelt das Bild.
+# die Rechte nach Süden, auf die Landspitze mit dem Leuchtturm zu. Auch sie steht als Linke in der Datei (unter rechte, mit seite: -1), das Spiel spiegelt das Bild.
 #
 # Gerechnet: Bruchstelle, Ankunft, Höhe, Laufrichtung. Gesetzt sind die Glättung (mit der Wurzel der Größe gestreckt) und die Grenzen, bis wohin man fährt.
 import json, math, os, sys
@@ -105,14 +105,14 @@ def zeige(d, r, q, wand, n, l, o, **mehr):
 
 
 def schreibe_spiel(l):
-    o = []
+    o, rechte = [], []
     for n, nord, wand in WAHL:
         d = saintleu.laden(os.path.join(DATEN, 'swell', n + '.npz')); r = ablesen(d, l); q = min(linke(r), key=lambda q: abs(q['spitze'][1] - nord)); assert abs(q['spitze'][1] - nord) < 30, (n, q['spitze'])
         zeige(d, r, q, wand, n, l, o)
     for n, nord, wand in WAHL_RECHTS:
         d = saintleu.laden(os.path.join(DATEN, 'swell', n + '.npz')); r = andersherum(ablesen(d, l)); q = min(linke(r, KLEIN_RECHTS), key=lambda q: abs(q['start'][1] - nord)); assert abs(q['start'][1] - nord) < 15, (n, q['start'])
-        s, e = q['i']; nah = zum_fels(r['ort'][s:e + 1]); k = np.nonzero(nah < FREI)[0]; q['i'] = (s, s + int(k[0]) if len(k) else e); zeige(d, r, q, wand, n, l, o, seite=-1)
-    json.dump(dict(quelle=saintleu.SPOT['quelle'], netz=NETZ, swells=o), open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'public', 'nazare.json'), 'w', encoding='utf8', newline='\n'), ensure_ascii=False, separators=(',', ':'))
+        s, e = q['i']; nah = zum_fels(r['ort'][s:e + 1]); k = np.nonzero(nah < FREI)[0]; q['i'] = (s, s + int(k[0]) if len(k) else e); zeige(d, r, q, wand, n, l, rechte, seite=-1)
+    json.dump(dict(quelle=saintleu.SPOT['quelle'], netz=NETZ, swells=o, rechte=rechte), open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'public', 'nazare.json'), 'w', encoding='utf8', newline='\n'), ensure_ascii=False, separators=(',', ':'))
 
 
 if __name__ == '__main__':

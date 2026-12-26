@@ -30,7 +30,7 @@ export const ANTEIL = 0.3;       // mit serie und zwei wird daraus gut jede drit
 export class Schlepp {
   constructor(wave, surfer) {
     this.wave = wave; this.surfer = surfer; this.ski = { p: [0, 0, 0], v: [0, 0, 0], h: [1, 0, 0], n: [0, 1, 0], gas: 1, da: true };
-    this.rechte = ZUG.rechte; this.zufall = Math.random; this.folge = [0, 0]; this.neueSeite = null; this.paddler = null; this.lineup = { nachbarn: (x) => this.nachbarn(x) }; this.start();
+    this.rechte = ZUG.rechte; this.zufall = Math.random; this.folge = [0, 0]; this.neueWelle = null; this.paddler = null; this.lineup = { nachbarn: (x) => this.nachbarn(x) }; this.start();
   }
   setBoard(b) { this.surfer.setBoard(b); }
   get wer() { return this.surfer; }
@@ -48,7 +48,7 @@ export class Schlepp {
   waehleSeite() {
     const S = this.wave.swell, L = S.linke ?? S, [links, rechts] = this.folge; if (!L.rechte || !(this.rechte > 0)) return;
     const r = !this.nurLinks && (this.rechte >= 1 || links >= ZUG.serie || (rechts < ZUG.zwei && this.zufall() < this.rechte)); this.folge = r ? [0, rechts + 1] : [links + 1, 0];
-    if ((r ? L.rechte : L) !== S) { this.wave.nimm(r ? L.rechte : L); this.neueSeite?.(); }
+    if ((r ? L.rechte : L) !== S) { this.wave.nimm(r ? L.rechte : L); this.neueWelle?.(); }
   }
 
   ansSeil() {
