@@ -27,6 +27,7 @@ export const dehne = (x, q) => x * (1 + (q - 1) * (1 - smooth(16, 60, Math.abs(x
 export const zerfall = (s) => 1 - 0.6 * smooth(28, 100, s) - 0.28 * smooth(100, 165, s);
 export const DEHNE_GLSL = 'float zerfall(float s){ return 1. - .6 * smoothstep(28., 100., s) - .28 * smoothstep(100., 165., s); }\nfloat dehne(float x, float q){ return x * (1. + (q - 1.) * (1. - smoothstep(16., 60., abs(x)))); }';
 
+// In eine Tube kommt man erst ab etwa 2,7 m Wand. Tube-Wellen sind darum nie kleiner, soweit 1,15 reicht.
 // So verschieden sind die Wellen. laenge: Anteil der Bank, k: Faktor auf das gerechnete Tempo (kleiner = bricht schneller), folge: Gewichte für hohl, steil, weich
 export const WESEN = {
   tube:    { laenge: [0.72, 0.95], k: [0.92, 1.06], folge: [0.62, 0.30, 0.08], q: 1.03 },
@@ -92,7 +93,7 @@ export class GipfelWave extends Wave {
     const mitte = eigen.g + 9 * (2 * rs() - 1), gross = 0.95 + 0.05 * rs(), g = halb(clamp(mitte + 11 * (2 * r() - 1), -24, 24)), hohl = S.teile.reduce((a, t) => a + (t.art === 'hohl' ? 1 : 0), 0) / S.teile.length;
     // Welche Art Welle? Nie dieselbe zweimal hintereinander. Ein hohler Swell bringt mehr Tubes, ein weicher mehr weiche Wände
     const gew = { tube: 0.5 + hohl, wand: 1, weich: 1.3 - 0.8 * hohl, kurz: 0.75, lang: 0.9, schnell: 0.7 }; if (nach) gew[nach] = 0; let w = r() * Object.values(gew).reduce((a, b) => a + b); const wesen = Object.keys(gew).find((k) => (w -= gew[k]) < 0) ?? 'wand', X = WESEN[wesen];
-    const q = vier(clamp((breit ? 1.07 + 0.08 * r() : 0.82 + 0.18 * r()) * gross * X.q, wesen === 'tube' ? clamp(1.8 / H, 0.8, 0.95) : 0.8, 1.15)), kf = in2(r, X.k), typ = r() < X.folge[0] ? 'hohl' : 'steil';
+    const q = vier(clamp((breit ? 1.07 + 0.08 * r() : 0.82 + 0.18 * r()) * gross * X.q, wesen === 'tube' ? clamp(2.36 / H, 0.8, 1.15) : 0.8, 1.15)), kf = in2(r, X.k), typ = r() < X.folge[0] ? 'hohl' : 'steil';
     const seiten = [1, -1].map((sg) => {
       const D = halb(clamp((sg > 0 ? eigen.l : eigen.r) * in2(r, X.laenge), 46, (sg > 0 ? eigen.l + g : eigen.r - g))), ende = sg > 0 ? zu : C ? (r() < C.anteil * 0.8 ? (r() < (C.frueh?.teil ?? 0) ? 2 : true) : false) : false;
       return this.seitenplan(r, { D, kf: kf * (0.95 + 0.1 * r()), X, q, H, typ, zu: ende, C });
@@ -120,9 +121,10 @@ export class GipfelWave extends Wave {
   seitenplan(r, { D, kf, X, q, H, typ, zu, C }) {
     const teile = [], k = (id) => vier(this.kM * kf * KF[id] * (0.95 + 0.1 * r())), hq = q * H; let d = 0, vor = null, tubes = 0;
     // Das Closeout am Ende. Früh heißt: schon ab der Mitte macht alles zu, aber nie gleich nach dem Start
-    let zuL = 0; if (zu && C) zuL = halb(zu === 2 ? clamp(D * (0.45 + 0.2 * r()), 16, D - 30) : clamp(C.laenge * (0.65 + 0.6 * r()), 13, D * 0.42));
+    let zuL = 0; if (zu && C) zuL = halb(zu === 2 ? clamp(D * (0.45 + 0.2 * r()), 16, D - 30) : clamp(C.laenge * (0.5 + 0.5 * r()), 13, D * 0.32));
     const frei = D - zuL, put = (id, l, kk = k(id), extra = {}) => { teile.push({ t: this.art(id, hq), l: halb(l), k: kk, ...extra }); d += halb(l); vor = id; if (id === 'hohl') tubes++; };
     put(typ, Math.min(frei, 13 + 9 * r()), Math.max(0.98, k(typ)));                                  // am Gipfel steil genug zum Aufstehen, aber nie so schnell, dass man nicht wegkommt
+    if (X === WESEN.tube && frei - d > 24) { const l = 24 + 9 * r(), rest = frei - d - l; put('hohl', rest < 13 ? frei - d : l); }      // wer Tube verspricht, hält eine bereit, lang genug und nicht direkt am Gipfel
     while (frei - d > 0.01) {
       const rest = frei - d; if (rest < 13) { teile.at(-1).l += rest; d += rest; break; } if (rest < 26) { put(zuL ? vor : 'weich', rest); break; }
       let w = r(); const [a, b] = X.folge, id0 = w < a ? 'hohl' : w < a + b ? 'steil' : 'weich', id = id0 === vor && r() < 0.75 ? (vor === 'steil' ? (r() < a / (a + X.folge[2]) ? 'hohl' : 'weich') : 'steil') : id0; let l = in2(r, LANG[id]); if (rest - l < 13) l = rest > 34 ? rest - 14 : rest;

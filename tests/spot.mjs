@@ -10,7 +10,7 @@ const ERWARTET = {
   'saint-leu': { hoehen: [1, 1.8, 2.8], richtungen: [200, 215, 235], stellen: [-10, -120, -250], berge: [2700, 3075], ziel: 'in den Pass', klein: (s) => 150, bis: 'zur Nordecke' },
   pipeline: { hoehen: [1, 1.4, 1.8], richtungen: [285, 300, 310], stellen: [-10, -35, -60], berge: [1100, 1230], ziel: 'in den Kanal', klein: (s) => 0.9 * s.laenge, bis: 'kurz vor den Kanal' },
   // Beachbreak: 36 der 54 gerechneten Swells haben eine Linke, die man fahren kann. Sie sind kurz, und die Bruchstelle wechselt mit dem Swell die Sandbank
-  hossegor: { hoehen: [1, 1.6, 2.4], richtungen: [270, 285, 300], stellen: [-10, -35, -60], berge: [700, 900], ziel: 'in die Rinne', klein: (s) => 0.9 * s.laenge, bis: 'kurz vor die Rinne', strand: true },
+  hossegor: { hoehen: [1, 1.6, 2.4], richtungen: [270, 285, 300], stellen: [-10, -35, -60], berge: [700, 900], gipfel: true, ziel: 'in die Rinne', klein: (s) => 0.9 * s.laenge, bis: 'kurz vor die Rinne', strand: true },
 };
 const ARG = process.argv.slice(2), ORT = ARG.find((a) => a in SPOTS) ?? 'saint-leu', NR = ARG.find((a) => /^\d+$/.test(a)), S = SPOTS[ORT], W = ERWARTET[ORT];
 
@@ -30,8 +30,9 @@ function fahrt(w, pilot) {
 if (NR) {                                                     // Kindprozess: ein Swell
   const sw = D.swells[+NR], w = baueSpot(sw, { formen: process.env.FORM === 'hand' ? null : formen, passung: S.passung });
   // Läuft der Bruch im Spiel so schnell durch wie gerechnet?
-  const z0 = W.strand ? -8 : -20, z1 = w.ende + 5; let t0 = 0; while (w.zBreak > z0) w.step(DT); t0 = w.time; while (w.zBreak > z1 && w.time < 200) w.step(DT); const dauer = w.time - t0;
+  const z0 = W.strand ? -8 : -20, z1 = w.ende + 5; let t0 = 0; while (w.zBreak > z0) w.step(DT); t0 = w.time; while (w.zBreak > z1 && w.time < 200) w.step(DT); let dauer = w.time - t0;
   let soll = 0; for (let z = z0; z > z1; z -= 0.5) { const g = -z / w.netz, i = Math.min(Math.floor(g), sw.k.length - 2); soll += 0.5 * (sw.k[i] + (sw.k[i + 1] - sw.k[i]) * (g - i)) / WAVE.peel; }
+  if (W.gipfel) { soll = w.kM; dauer = 0; for (let n = 0; n < 40; n++) { const b = w.ansicht(w.neueBahn({ n, set: n >> 2 }), 1); dauer += (w.roh(b.g, b) - w.roh(b.ende, b)) / (b.g - b.ende) / 40; } }      // jede Welle hat ihr eigenes Tempo, das Mittel über 40 muss stimmen
   console.log(JSON.stringify({ dauer, soll, linie: fahrt(w, LINIE), hoch: fahrt(w, { ...LINIE, lo: 0.45 }), tube: fahrt(w, { air: false, cutback: false, lo: 0.45 }), alles: fahrt(w, {}) })); process.exit();
 }
 
@@ -57,7 +58,7 @@ check('In kleinen Wellen keine Tube', (ORT === 'saint-leu' ? [g[0]] : D.swells).
 check('Übungswelle bleibt, wie sie war', TYPES.length === 4 && TYPES.map((t) => t.H).join() === '2.45,3,3.4,2.9' && WAVE.peel === 5.2, 'Sektionstypen unverändert');
 
 // Wellenformen vom echten Riff: wie viel Platz ist unter der Lippe, von 2 m vor bis 3 m nach dem Einschlag?
-const platz = (w, k) => { const o = [0, 0], mx = { a: k, b: k, m: 0 }, P = w.P; let eng = 9; for (let s = -2; s <= 3; s += 0.5) { let best = 0; for (let u = P.uTrough - 20; u < P.uCrest; u += 2) { w.profile(u, s, mx, o); const [x, y] = o; w.profile(u + 1, s, mx, o); if (o[0] >= x) continue; const r = w.ceiling(x, s, mx); if (r < 9) best = Math.max(best, r - y); } eng = Math.min(eng, best); } return eng; };
+const platz = (w, k) => { const o = [0, 0], mx = { a: k, b: k, m: 0, q: 1 }, P = w.P; let eng = 9; for (let s = -2; s <= 3; s += 0.5) { let best = 0; for (let u = P.uTrough - 20; u < P.uCrest; u += 2) { w.profile(u, s, mx, o); const [x, y] = o; w.profile(u + 1, s, mx, o); if (o[0] >= x) continue; const r = w.ceiling(x, s, mx); if (r < 9) best = Math.max(best, r - y); } eng = Math.min(eng, best); } return eng; };
 const hohl = (W.strand ? D.swells : r.concat(g)).flatMap((s) => { const w = baueSpot(s, { formen, passung: S.passung }); return w.P.typen.map((t, k) => (t.id === 'hohl' ? [t.sim?.name, platz(w, k)] : null)).filter(Boolean); });
 check('Jede hohle Sektion hat eine am Riff gerechnete Form', hohl.length > 3 && hohl.every(([n]) => n), [...new Set(hohl.map(([n]) => n))].join(', '));
 // Hossegor: Vorn auf der Bank wirft die kleine Welle eine Lippe, die in der Rechnung gleich nach dem Einschlag schließt. Da passt niemand hinein, und das bleibt so
@@ -78,7 +79,7 @@ const eins = (i) => new Promise((ok, no) => execFile(process.execPath, [fileURLT
 await Promise.all(Array.from({ length: Math.max(1, Math.min(6, availableParallelism() >> 1)) }, async () => { while (offen.length) { const i = offen.shift(); erg.push({ i, s: D.swells[i], ...(await eins(i)) }); } })); erg.sort((a, b) => a.i - b.i);
 for (const e of erg) console.log(`       ${name(e.s).padEnd(20)} ${['linie', 'hoch', 'tube', 'alles'].map((k) => `${k} ${Math.round(e[k].weit * 100)} %`).join(', ')}, Tube ${Math.max(e.tube.tube, e.alles.tube).toFixed(1)} s, Cutbacks ${e.alles.cut}`);
 const alle = erg.flatMap((e) => [e.linie, e.hoch, e.tube, e.alles]), durch = (e) => Math.max(e.linie.weit, e.hoch.weit) >= 1;
-check('Der Bruch läuft so schnell wie gerechnet', erg.every((e) => Math.abs(e.dauer / e.soll - 1) < 0.05), `größte Abweichung ${(100 * Math.max(...erg.map((e) => Math.abs(e.dauer / e.soll - 1)))).toFixed(1)} %`);
+const lauf = erg.reduce((a, e) => a + e.dauer / e.soll, 0) / erg.length; check(W.gipfel ? 'Der Bruch läuft im Mittel so schnell wie gerechnet, jede Welle etwas anders' : 'Der Bruch läuft so schnell wie gerechnet', erg.every((e) => Math.abs(e.dauer / e.soll - 1) < (W.gipfel ? 0.3 : 0.05)) && Math.abs(lauf - 1) < 0.08, `im Mittel ${(100 * (lauf - 1)).toFixed(1)} %, größte Abweichung ${(100 * Math.max(...erg.map((e) => Math.abs(e.dauer / e.soll - 1)))).toFixed(1)} %`);
 // Wo eine Fahrt ab 1,8 m vorher endet, muss die Rechnung dort eine Sektion haben, die zumacht. Kleine Wellen sind an der schnellen Nordecke (160 bis 210 m) oft zu langsam
 const zuDa = (e) => { const z = Math.max(e.linie.weit, e.hoch.weit) * e.s.laenge; return e.s.teile.some((t) => t.art === 'zu' && z > t.von && z < t.bis + 30); }, gross = erg.filter((e) => e.s.hoehe > 1), klein = erg.filter((e) => e.s.hoehe === 1);
 check(`Mittlere und große Swells gehen bis ${W.ziel}`, gross.every((e) => durch(e) || zuDa(e)) && gross.filter(durch).length >= (W.strand ? gross.length : 34), `${gross.filter(durch).length} von ${gross.length}, sonst macht dort eine Sektion zu`);

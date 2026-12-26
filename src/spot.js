@@ -103,8 +103,10 @@ export class SpotWave extends Wave {
 
 // Die am echten Querschnitt gerechnete Form, die zur Sektion passt: möglichst nah am Ort und ähnlich groß.
 // Weiche Sektionen behalten die von Hand gebaute Form, dort wirft die Welle keine Lippe
+// Hossegor, wo jede Welle ihre eigene Bahn hat: Die am kleinen Swell gerechneten Formen schließen kurz nach dem Einschlag, da kommt kaum jemand hinein. Hohle Stücke nehmen dort die
+// Form vom großen Swell, auf ihre Höhe gebracht [angepasst]
 function mitForm(T, t, swell, formen, passung, wind) {
-  if (!formen?.length || t.art === 'weich') return T;
+  if (!formen?.length || t.art === 'weich') return T; if (swell.gipfel) formen = formen.filter((f) => (t.art === 'hohl' ? !f.name.endsWith('klein') : f.name !== 'anfang_klein'));
   const wo = swell.gemessen ?? swell.ort, o = wo[Math.min(Math.round((t.von + t.bis) / 20 / (swell.dehn ?? 1)), wo.length - 1)], fern = (f) => Math.hypot(f.ort[0] - o[0], f.ort[1] - o[1]) / 100 + 2 * Math.abs(Math.log(T.H / f.H)), f = formen.reduce((a, b) => (fern(b) < fern(a) ? b : a));
   const q = T.H / f.H, mitWind = (p) => (wind ? wind.passen(p) : p), P = mitWind({ ...passung, ...(T.H < 2.3 ? KLEIN : {}) }), e = f.s.at(-1) * Math.sqrt(q) * P.dehn, n = { ...T, sim: f, ...P, hollow: 0, bore: [e - 1.8, e + 4.5] }; n.jetV = Math.max(0.5, (f.wurf * q * mitWind(passung).weit - 0.55 * (T.H / 3)) / fallTime(T)); return n;
 }
