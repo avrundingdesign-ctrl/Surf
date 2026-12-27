@@ -36,6 +36,9 @@ export class Lineup {
     const z = rng(seed * 13 + 3); this.davor = [1, 2].map((i) => ({ t0: this.bezug.t0 - i * this.periode * (0.94 + 0.12 * z()), off: 0, nr: 0, von: 0, zu: false, offen: w.wechselt, ...(w.gipfel ? { bahn: w.neueBahn({ n: 900 + i, set: 0 }) } : {}) }));
   }
 
+  // Was schon durch ist, muss am Paddler auch wirklich vorbei sein. Bei kurzer Periode stand der Kamm sonst genau über ihm, und man sah zu Beginn Wasser statt Himmel. Ab 45 m ist jeder Rücken flach (siehe wechsel), vorher deckt er das feine Wasser um das Brett zu
+  raeume(x) { const fehlt = 45 * this.wave.L + x + Math.max(...this.davor.map((w) => this.hinter(w))); if (fehlt > 0) for (const w of this.davor) w.t0 -= fehlt / WAVE.c; }
+
   // Sets von 3 bis 5 Wellen. In jedem bricht eine weiter draußen. zu: Diese Welle endet im Closeout. Das steht fest, sobald sie im Plan ist, also bevor man sie sieht.
   // offen: Diese Welle hat keine Tube (Uluwatu). Eigener Zufall, damit der Fahrplan derselbe bleibt wie ohne Closeouts. bahn: Am Beachbreak ist jede Welle anders (gipfel.js), auch das steht hier schon fest
   planen() {

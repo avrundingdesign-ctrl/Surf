@@ -11,7 +11,7 @@ export class Ablauf {
   // Ins Line-up legen, die erste Welle ist unterwegs
   start({ seed = 1, warte = 14 } = {}) {
     this.lineup.reset({ seed, warte }); this.modus = 'paddeln'; this.popT = 0; this.wellen = 0; this.meldung = null; this.muster = [0, 0]; this.sprung = 0;
-    const { z, e } = this.lineup.platz(this.surfer.T); this.paddler.setzen(z, e, Math.PI); this.paddler.versatz = 0;
+    const { z, e } = this.lineup.platz(this.surfer.T); this.paddler.setzen(z, e, Math.PI); this.paddler.versatz = 0; this.lineup.raeume(this.paddler.x);
   }
   // Gleich stehend auf der Welle, wie früher
   stehend({ seed = 1 } = {}) { this.start({ seed, warte: 0 }); this.surfer.reset(); this.modus = 'ride'; this.wellen = 1; this.herum = false; }

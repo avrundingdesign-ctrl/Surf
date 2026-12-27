@@ -26,6 +26,7 @@ function tempo(brett, takt, beide = true) {
   return { v, dreh: p.psi - Math.PI };
 }
 if (an('grund')) {
+  { const nah = [1, 2, 3, 4, 5, 6].flatMap((seed) => { const A = neu('shortboard', { seed }); return A.lineup.nachbarn(A.paddler.x).map((n) => Math.abs(n.x - A.paddler.x)); }); check('Zu Beginn steht keine fremde Welle über einem', Math.min(...nah) > 44, `nächster Kamm ${Math.min(...nah).toFixed(0)} m weg`); }
 const v = IDS.map((b) => tempo(b, 0.42).v), hastig = tempo('shortboard', 0.14).v, einarm = tempo('shortboard', 0.42, false);
 check('Im Takt gepaddelt: so schnell wie in echt', v.every((x) => x > 1.5 && x < 2.6), zeig(v, 2) + ' m/s'); check('Das Longboard paddelt am schnellsten von den echten Brettern', IDS.every((b, i) => i === LONG || BOARDS[b].trial || v[LONG] > v[i]), zeig(v, 2));
 check('Hektisches Paddeln bringt weniger', hastig < v[0] - 0.3, hastig.toFixed(2) + ' m/s'); check('Nur A dreht nach links', einarm.dreh < -1, (einarm.dreh * 57.3).toFixed(0) + ' Grad');

@@ -19,7 +19,7 @@ export const TAUCH = {
 };
 const HOLD = 6.5, feder = (o, k, ziel, w, z, dt, kraft = 0, max = 1e9) => { const V = k + 'V'; o[V] += (clamp(w * w * (ziel - o[k]) - 2 * z * w * o[V], -max, max) + kraft) * dt; o[k] += o[V] * dt; };
 // bug, heck: wie tief sie sind, 0 = Oberfläche, 1 = unten, negativ = in der Luft. roll: nach rechts, um: Turtle Roll, gier: dreht sich unter ihm, laengs, quer: Versatz, m. leib…: der Körper, er kommt träge nach
-const LAGE = ['bug', 'heck', 'roll', 'um', 'gier', 'laengs', 'quer', 'leibN', 'leibR', 'leibL', 'leibQ', 'blick', 'dreh', 'huefte', 'fuss', 'bein', 'griff', 'unten', 'kante'], SEITEN = ['roll', 'gier', 'quer', 'leibR', 'leibQ', 'dreh', 'kante'];
+const LAGE = ['bug', 'heck', 'roll', 'um', 'gier', 'laengs', 'quer', 'leibN', 'leibR', 'leibL', 'leibQ', 'blick', 'dreh', 'huefte', 'fuss', 'bein', 'griff', 'unten', 'kante', 'halt'], SEITEN = ['roll', 'gier', 'quer', 'leibR', 'leibQ', 'dreh', 'kante'];
 
 export class Tauchgang {
   constructor() { this.saat = 0; this.s = 1; this.brett(1.83, 1); this.neu(); }
@@ -34,7 +34,8 @@ export class Tauchgang {
   get mitte() { return (this.bug + this.heck) / 2; }
   get nick() { return Math.asin(clamp((this.heck - this.bug) * TAUCH.tief / (2 * TAUCH.spanne * this.lang), -0.9, 0.9)); }      // Nase hoch ist positiv
   // Höhe der Mitte, wenn die Oberfläche bei y liegt
-  hoehe(y) { const m = this.mitte; return m > 0 ? lerp(y, Math.min(y, -this.T), m) : y - m * TAUCH.tief; }
+  // halt: Solange er unten bleibt, zählt kaum noch, wie hoch die Welle über ihm steht. Sonst höbe ihn eine große Walze bis an die Luft, sobald sie das Brett ein wenig anhebt
+  hoehe(y) { const m = this.mitte; return m > 0 ? lerp(y, Math.min(y, -this.T), m) - 0.85 * this.halt * Math.max(0, y) * (1 - m) : y - m * TAUCH.tief; }
   // Eine Kabbelwelle rollt darüber
   stoss(k) { this.puls = Math.max(this.puls, k); }
 
@@ -57,9 +58,10 @@ export class Tauchgang {
     // Unten hält er nur mit den Armen dagegen, darum ist dort alles weicher als beim Drücken
     const fest = ab ? 1 - smooth(0.42, 0.75, u) : hoch ? 0.45 : 0, traegt = (x) => !ab && art !== 'wirbel' && (this.raus || !art) && x > 0, weich = art ? lerp(HOLD, 12, fest) * zaeh : 9, daempf = art ? lerp(0.5, 0.95, fest) : 0.26, wie = (x) => (traegt(x) ? [15, 0.6] : [weich, daempf]);      // an der Oberfläche trägt das Wasser: Unter sie drückt es ihn kaum noch
     const spitze = (a, b) => { const x = a + (a - b) * 0.14 - A.tiefst / A.tief + 0.05; return x > 0 ? -700 * x : 0; };      // kurz vor der größten Tiefe geht es nicht weiter
+    const bleibt = ab && !rolle ? 200 * smooth(0.8, 1.1, u) * Math.max(0, 0.62 - this.mitte) : 0;      // je höher es ihn reißt, desto fester drückt er dagegen: Der Kopf bleibt auch unter einer großen Walze unter Wasser
     const zBug = ab ? 1 + (rolle ? 0.2 : 0.24) * p : hoch ? (this.raus ? 0 : -0.32 * smooth(0.15, 0.7, this.tiefste)) : art ? 1 : 0, zHeck = ab ? (u < A.heck && !rolle ? -0.12 : 1) : hoch ? +(this.seit < A.hoch && this.tiefste > 0.5) * this.heck : art ? 1 : 0, kippt = 0.26 * Math.abs(Math.sin(this.roll)), vB = this.bugV, vH = this.heckV;      // auf der Kante liegt eine Seite tiefer, dafür bleibt die Mitte etwas höher
-    feder(this, 'bug', zBug - kippt * drin, ...wie(this.bug), dt, H * (-0.27 * g * hub(0) + 0.20 * wb * this.welle(0, t, 5.1, 8.7) + 0.030 * ruhig * this.welle(4, t, 1.9, 3.1)) + spitze(this.bug, this.heck), 46);
-    feder(this, 'heck', zHeck - kippt * drin, ...wie(this.heck), dt, H * (-0.24 * g * hub(1) + wh * (0.07 * this.welle(0, t - 0.25, 5.1, 8.7) + 0.15 * this.welle(10, t, 4.6, 7.7)) + 0.030 * ruhig * this.welle(4, t - 0.7, 1.9, 3.1)) + spitze(this.heck, this.bug), 46);
+    feder(this, 'bug', zBug - kippt * drin, ...wie(this.bug), dt, H * (-0.27 * g * hub(0) + 0.20 * wb * this.welle(0, t, 5.1, 8.7) + 0.030 * ruhig * this.welle(4, t, 1.9, 3.1)) + spitze(this.bug, this.heck) + bleibt, 46);
+    feder(this, 'heck', zHeck - kippt * drin, ...wie(this.heck), dt, H * (-0.24 * g * hub(1) + wh * (0.07 * this.welle(0, t - 0.25, 5.1, 8.7) + 0.15 * this.welle(10, t, 4.6, 7.7)) + 0.030 * ruhig * this.welle(4, t - 0.7, 1.9, 3.1)) + spitze(this.heck, this.bug) + bleibt, 46);
     if (!ab && vB > 0.4 && this.bug >= 0 && this.bug - vB * dt < 0) { this.klatsch = clamp(vB * A.tief / 1.6, 0, 1); this.platsch++; } feder(this, 'T', rolle && art !== 'wirbel' ? A.rolle : A.tief, 7, 1, dt);
 
     feder(this, 'kante', this.lenk, 7, 0.9, dt); feder(this, 'um', rolle && ab && u > 0.10 ? Math.PI : 0, 7.5, 0.85, dt);
@@ -75,7 +77,7 @@ export class Tauchgang {
     // Der Kopf: Er folgt der Nase hinunter, schaut unten nach vorn und beim Auftauchen hinauf ins Licht
     const blick = ab ? (u < 0.04 ? 0 : lerp(-0.02, -0.40, p) * (rolle ? 0.5 : 1)) : hoch && this.mitte * this.T > this.arm - 0.06 ? 0.42 * smooth(0.3, 0.9, this.tiefste) : 0; feder(this, 'blick', blick, ab ? 9 : 7.5, 0.9, dt, 0, 40); feder(this, 'dreh', 0.20 * this.kante + 0.5 * this.gier, 6, 0.9, dt);
     feder(this, 'huefte', ab && u > 0.03 ? p : 0, 10, 0.85, dt); feder(this, 'fuss', ab && u > 0.07 && u < 0.72 ? 1 : 0, 12, 1, dt); feder(this, 'bein', ab ? (u > 0.09 ? lerp(0.45, 1.25, p) : 0.5) + 0.40 * wh * this.welle(9, t, 4.3, 7.1) + 0.08 * ruhig * this.welle(9, t, 1.4, 2.5) : hoch ? 0.25 : art ? 0.5 : 0, 9, 0.75, dt);
-    feder(this, 'griff', art || this.seit < 0.16 ? 1 : 0, art ? 15 : 8, 1, dt); feder(this, 'unten', hoch ? smooth(0.05, 0.55, tief) : art ? 1 : 0, 13, 1, dt);
+    feder(this, 'halt', ab ? smooth(0.5, 0.85, u) : 0, 12, 1, dt); feder(this, 'griff', art || this.seit < 0.16 ? 1 : 0, art ? 15 : 8, 1, dt); feder(this, 'unten', hoch ? smooth(0.05, 0.55, tief) : art ? 1 : 0, 13, 1, dt);
 
     // So zieht das Wasser am Kopf vorbei, für die Luftblasen: nach vorn, nach oben, nach rechts, m/s
     const m = (k) => (W[0][k] + W[1][k]) / 2; this.strom = [1.5 * g * m('schub') + 0.45 * wm * this.welle(3, t, 5.1, 8.3), 1.2 * g * m('hub') - 0.55 * wm * this.welle(0, t, 5.6, 9.1), 1.0 * g * m('quer') + S * (0.6 * wm * this.welle(7, t, 4.4, 7.1) + 0.05 * this.welle(8, t, 1.1, 2.1))];

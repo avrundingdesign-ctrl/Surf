@@ -113,6 +113,12 @@ void punkt(int i, float z, out vec4 a, out vec4 b, out float s){
   gRand *= gq; s = s0; float x = dehne(a.x, gq); a = vec4(x, a.y * gq, x + (a.z - a.x) * gq, a.w); b.z *= gq;
   #endif
 }
+// Übernimmt die nächste Welle, liegt der Rücken der letzten noch bis zu 12 cm hoch über dem Paddler (wechsel in lineup.js), dazu kommt der Seegang: Er deckte Brett und Augen zu. Um ihn herum sinkt er darum weich unter das Wasser
+#if defined(NACHBAR) && !defined(GROSS)
+float senke(float x, float z){ return .42 * uSee * (1. - smoothstep(8., 32., distance(vec2(x + uVor, z), uBoard.xz))); }
+#else
+#define senke(x, z) 0.
+#endif
 // Aus dem Punkt der Tabelle wird die Wasseroberfläche: Seegang und Brodeln dazu
 vec3 heben(vec4 a, vec4 b, float z, float s){
   vec3 p = vec3(a.xy, z); vec2 n = normalize(b.xy + 1e-5); float w = ruecken(a.x, b.y), d = 0.;
@@ -126,7 +132,7 @@ vec3 heben(vec4 a, vec4 b, float z, float s){
     vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9 * uMass.y, uSeite * (z + uOz) * .75) / uMass.x; float r = distance(vec2(a.x + uVor, z), uBoard.xz);
     d += b.w * uMass.x * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42 + (uMass.x > 1. ? (noise3(q * 7.1 + 2.) - .5) * .20 : 0.)) * (1. - .8 * tief) * (1. - uSee * max(1. - smoothstep(1., 3.5, r), smoothstep(8., 18., -a.x)));      // direkt am Brett ruhig: die Physik kennt das Brodeln nicht, es schwappte sonst darüber. Hinter der Welle beruhigt es sich
   }
-  p.xy += n * d; p.x += uVor; p.y += gRand; return p;
+  p.xy += n * d; p.y += gRand - senke(p.x, z); p.x += uVor; return p;
 }
 vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){ punkt(i, z, a, b, s); return heben(a, b, z, s); }`;
 
@@ -187,7 +193,7 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
         vec3 u0 = surf(max(i-1,0), z, t1, t2, s2), u1 = surf(min(i+1,n-1), z, t1, t2, s2);
         vec3 z0 = surf(i, z-e, t1, t2, s2), z1 = surf(i, z+e, t1, t2, s2);
         vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0));
-        vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uVor + uXt, uSeite * (z + uOz), a.x + uVor + uXt); vW = ruecken(a.x, b.y); vH = a.y; vF = form(a.x + uVor, z); vWs = windform(a, b, z, s); vU = position.x;
+        vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uVor + uXt, uSeite * (z + uOz), a.x + uVor + uXt); vW = ruecken(a.x, b.y); vH = a.y - senke(a.x, z); vF = form(a.x + uVor, z); vWs = windform(a, b, z, s); vU = position.x;
         vK = smoothstep(uCrest.x - 34., uCrest.x + 4., position.x) * (1. - smoothstep(uCrest.z, uCrest.z + 26., position.x));      // nur die Kante
         #ifdef WEITAB
         if (i == n - 1) { p.x -= 40000.; vP.x -= 40000.; vM.xz -= 40000.; }                     // die letzte Spalte liegt hinter dem Horizont
