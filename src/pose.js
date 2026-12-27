@@ -28,6 +28,26 @@ export function andersherum(e) {
   if (e.raum) e.raum = e.raum.clone().scale(new V3(-1, 1, 1));
   e.lean *= -1; e.ruecken = true; if (e.armT) { e.armT = [e.armT[1], e.armT[0]]; e.halt = [e.halt[1], e.halt[0]]; e.dreh *= -1; e.psi *= -1; } return e;
 }
+// Aus den eigenen Augen mit dem Rücken zur Welle: Der Kopf schaut über die vordere Schulter, am Modell läge sie damit genau vor der Kamera und in der Hocke auf Augenhöhe.
+// Darum hängt der Körper dort nicht am Auge, sondern an der Schulter. Sie bleibt neben dem Blick, wo sie mit dem Bauch zur Welle auch liegt (dort gemessen, hier gespiegelt).
+// Die vordere Hand geht zu vier Fünfteln mit dem Blick, der Rest kommt aus der Haltung. Von außen ändert sich nichts
+export class Schulterblick {
+  schulter = v(-0.18, -0.21, -0.03); hand = v(-0.30, -0.26, 0.41); ell = v(-0.75, -0.65, -0.1);      // rechts, hoch, nach vorn von der Kamera aus, in Metern
+  v = v(); k = 0; basis = null; kopf = v();
+  neu() { this.v.set(0, 0, 0); this.k = 0; this.basis = null; }
+  // e: die Eingabe nach andersherum(), an: gilt es gerade?
+  halte(koerper, e, rig, dt, an) {
+    const frei = rig.back < 0.02 && Math.abs(rig.schau[0]) + Math.abs(rig.schau[1]) < 0.05, f = v(Math.sin(rig.yaw) * Math.cos(rig.pitch), Math.sin(rig.pitch), -Math.cos(rig.yaw) * Math.cos(rig.pitch)), r = f.clone().cross(rig.cam.up).normalize(), b = new THREE.Matrix4().makeBasis(r, r.clone().cross(f), f);
+    if (!an) this.v.multiplyScalar(Math.exp(-dt / 0.12));
+    else if (frei && this.basis && dt > 0) this.v.addScaledVector(this.ort(koerper, 'upperarm_r').sub(this.schulter).negate(), 1 - Math.exp(-dt * 12)).clampLength(0, 0.36);      // wer hinschaut, bewegt nur den Kopf
+    this.basis = b; this.kopf.copy(rig.kopf); this.leib = rig.leib.clone(); this.k = clamp(this.k + (an ? dt : -dt) / 0.35); if (this.k <= 0 && this.v.lengthSq() < 1e-8) return;
+    const inBrett = rig.leib.clone().setPosition(0, 0, 0).transpose(), zu = (x) => { x.applyMatrix4(b).applyMatrix4(inBrett); x.x *= -1; return x; };      // vom Blick in den Raum des Bretts, dort steht er gespiegelt
+    if (this.k > 0) e.hand = { k: smooth(0, 1, this.k), p: zu(this.hand.clone()).add(e.auge), f: zu(v(0.25, -0.15, 1)), m: zu(v(0.25, -1, 0)), ell: zu(this.ell.clone()) };
+    e.auge.add(zu(this.v.clone()));
+  }
+  // Wo lag ein Gelenk zuletzt vor der Kamera?
+  ort(koerper, n) { const p = koerper.b[n].p.clone(); p.x *= -1; return p.applyMatrix4(this.leib).sub(this.kopf).applyMatrix4(this.basis.clone().transpose()); }
+}
 // Überblenden zwischen zwei Drehungen auf dem einmal gewählten Weg. slerp nimmt immer den kürzeren, bei fast 180° wechselt der von Bild zu Bild
 const weg = (a, b, k) => { const d = clamp(a.dot(b), -0.9999, 0.9999), t = Math.acos(d), s = Math.sin(t), p = s < 1e-3 ? 1 - k : Math.sin((1 - k) * t) / s, q = s < 1e-3 ? k : Math.sin(k * t) / s; return new Q4(a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q, a.w * p + b.w * q).normalize(); };
 const gleich = (h, ref) => { for (const n of Object.keys(h)) { const x = h[n], y = ref?.[n]; if (!x || !y || typeof x !== 'object') continue; if (x.isQuaternion) { if (x.dot(y) < 0) x.set(-x.x, -x.y, -x.z, -x.w); } else if (!x.isVector3) gleich(x, y); } };
@@ -116,6 +136,8 @@ export class Koerper {
       const ri = ([a, b, c]) => vor.clone().multiplyScalar(a).addScaledVector(nase, b).addScaledVector(hoch, c).normalize(), [l1, l2] = this.mass[0].arm;
       for (const i of [0, 1]) { const A = i ? T.vorn : T.hinten, ober = ri(A.ober), unter = ri(A.unter), innen = nase.clone().multiplyScalar(i ? -1 : 1), m = e.welt.clone().multiplyScalar(-1).addScaledVector(innen, 0.55).addScaledVector(vor, -0.15), zu = (x) => x.applyQuaternion(zur);
         h.arm[i] = { w: 1, p: v(), o: zu(sch[i].clone().addScaledVector(ober, l1).addScaledVector(unter, l2).sub(zw)), f: zu(unter.clone().addScaledVector(m, 0.18)), m: zu(m), ell: zu(ober), faust: T.finger }; } }
+    // Aus den eigenen Augen führt der Blick die vordere Hand, siehe Schulterblick
+    if (e.hand) { const H = e.hand, a = h.arm[1], q = H.k * 0.8; a.p.copy(H.p); a.w = 1 - q; for (const n of ['f', 'm', 'ell']) a[n].normalize().lerp(H[n].normalize(), q); }
     // Am Seil (Nazaré): Becken halb, Brust fast ganz zum Jetski gedreht, der Rücken lehnt sich gegen den Zug, beide Fäuste am Griff
     if (e.griff) {
       const G = e.griff, w = Math.atan2(G.zug.x, -G.zug.z) / RAD, quer = G.zug.clone().cross(G.hoch).normalize(), m = e.auge.clone().addScaledVector(G.hoch, -GRIFF.tief).addScaledVector(G.zug, GRIFF.vor + 0.006 * Math.sin(e.t * 11.3) + 0.005 * Math.sin(e.t * 17.9 + 1));
@@ -226,14 +248,14 @@ export class Koerper {
   schwingen(dt, e, neu) {
     const R = new THREE.Matrix3().setFromMatrix4(e.raum ?? new THREE.Matrix4()), Z = R.clone().transpose(), B = this.b, L = this.mass[0].arm, weit = (w) => Math.sqrt(L[0] ** 2 + L[1] ** 2 - 2 * L[0] * L[1] * Math.cos(w)), kurz = weit(ARM.knick), lang = weit(ARM.streck), erst = !this.arme; this.arme ??= [0, 1].map(() => ({ x: v(), v: v(), z: v(), zv: v(), s: null, sv: null, pol: null, dreh: 0 })); 
     for (const i of [0, 1]) {
-      const a = this.arme[i], sch = B['upperarm_' + S[i]].p, hin = neu[i].clone(); for (let k = 0; k < 4; k++) { const r = this.vorbei(sch, hin); if (!r) break; hin.add(r); }      // das Ziel selbst liegt nie im Körper, der Weg dorthin auch nicht
+      const a = this.arme[i], sch = B['upperarm_' + S[i]].p, hin = neu[i].clone(), durch = i === 1 && this.blickarm; for (let k = 0; k < 4 && !durch; k++) { const r = this.vorbei(sch, hin); if (!r) break; hin.add(r); }      // das Ziel selbst liegt nie im Körper, der Weg dorthin auch nicht
       const ziel = hin.sub(sch).applyMatrix3(R), ort = sch.clone().applyMatrix4(e.raum ?? new THREE.Matrix4()); let stoss = v();
       if (erst) { a.x.copy(this.haende[i]).sub(sch).applyMatrix3(R); a.z.copy(ziel); }
       if (this.fertig && this.hand?.[i]) { a.x.copy(this.hand[i].r); a.v.copy(this.hand[i].rv); a.pol = this.pol[i].pol.clone(); a.dreh = this.pol[i].dreh; }      // Ende des Aufstehens: Ort und Tempo übernehmen
       if (dt > 0) {
         if (a.s && ort.distanceTo(a.s) < 1.2) { const sv = ort.clone().sub(a.s).divideScalar(dt); if (a.sv) stoss = sv.clone().sub(a.sv).divideScalar(dt).clampLength(0, 60).multiplyScalar(-ARM.masse); a.sv = sv; } else a.sv = null; a.s = ort;
         // Der eigene Körper ist weich: Kommt die Hand ihm nahe, drückt er sie weg
-        const druck = this.vorbei(sch, a.x.clone().applyMatrix3(Z).add(sch))?.applyMatrix3(R).multiplyScalar(500).clampLength(0, 45), raus = druck?.clone().normalize();
+        const druck = durch ? undefined : this.vorbei(sch, a.x.clone().applyMatrix3(Z).add(sch))?.applyMatrix3(R).multiplyScalar(500).clampLength(0, 45), raus = druck?.clone().normalize();
         const n = Math.max(1, Math.ceil(dt / ARM.takt - 1e-6)), d = dt / n, zv = ziel.clone().sub(a.z).divideScalar(dt).clampLength(0, 5), w = ARM.w[i] * (e.ruecken ? 1 + 0.5 * clamp(e.sprung ?? 0) : 1), z0 = a.z.clone();      // beim Kopfsprung wirft er die Arme nach vorn, mit dem Rücken zur Welle haben sie den weiteren Weg
         for (let k = 1; k <= n; k++) { const t = z0.clone().lerp(ziel, k / n), vt = a.zv.clone().lerp(zv, k / n), f = t.sub(a.x).multiplyScalar(w * w).addScaledVector(a.v, -2 * ARM.d * w).addScaledVector(vt, 2 * ARM.d * w * ARM.mit).clampLength(0, ARM.kraft).add(stoss); if (druck) { const q = f.dot(raus); if (q < 0) f.addScaledVector(raus, -q); f.add(druck); } { const l = a.x.length(), s = smooth(lang * 0.84, lang, l), r = a.x.clone().divideScalar(l); if (s > 0) f.addScaledVector(r, -s * (Math.max(0, f.dot(r)) + 28 * Math.max(0, a.v.dot(r)))); }      // kurz vor der vollen Streckung bremst der Arm
           a.v.addScaledVector(f.clampLength(0, 58), d); a.x.addScaledVector(a.v, d);
@@ -247,12 +269,12 @@ export class Koerper {
   ellbogen(i, soll, schulter, ziel, arm, a = this.arme[i]) {
     const dt = this.dauerBild, zu = ziel.clone().sub(schulter).normalize(), t = soll.clone(), sicher = smooth(0.05, 0.25, t.clone().addScaledVector(zu, -t.dot(zu)).length());
     // Läge er dort im Körper, nimmt er die nächste freie Stelle auf dem Kreis um diese Linie, bei zwei gleich nahen die äußere
-    t.addScaledVector(zu, -t.dot(zu)); if (t.lengthSq() < 1e-6) t.set(zu.y, -zu.x, 0.01).addScaledVector(zu, -0.01 * zu.z); t.normalize(); const steckt = (pol) => this.ausKoerper(this.gelenk(schulter, ziel, arm, pol).mitte, 0.055)?.length() ?? 0;
+    t.addScaledVector(zu, -t.dot(zu)); if (t.lengthSq() < 1e-6) t.set(zu.y, -zu.x, 0.01).addScaledVector(zu, -0.01 * zu.z); t.normalize(); const durch = i === 1 && this.blickarm, steckt = (pol) => durch ? 0 : this.ausKoerper(this.gelenk(schulter, ziel, arm, pol).mitte, 0.055)?.length() ?? 0;
     { let best = steckt(t); if (best > 0) { const s = Math.sign(t.clone().cross(this.b['upperarm_' + S[i]].p.clone().sub(this.b['upperarm_' + S[1 - i]].p)).dot(zu)) || 1, t0 = t.clone(); for (let k = 2; k < 24 && best > 0; k++) { const p = t0.clone().applyAxisAngle(zu, s * (k & 1 ? -1 : 1) * (k >> 1) * 0.24), q = steckt(p); if (q < best - 1e-4) { best = q; t.copy(p); } } } }
     if (!a.pol) { a.pol = t.clone().applyMatrix3(this.zurWelt); a.dreh = 0; return t; }
     const n = a.pol.clone().applyMatrix3(this.zumBrett); n.addScaledVector(zu, -n.dot(zu)); if (n.lengthSq() < 1e-4) n.copy(t); n.normalize();
     // Gezählt wird der Winkel von außen (0) nach beiden Seiten. So schwenkt der Ellbogen immer außen herum und nie durch den Bauch
-    const aussen = this.b['upperarm_' + S[i]].p.clone().sub(this.b['upperarm_' + S[1 - i]].p).normalize(), wi = (x, y) => Math.atan2(x.clone().cross(y).dot(zu), x.dot(y)); aussen.addScaledVector(zu, -aussen.dot(zu)); const klar = aussen.length() > 0.3; aussen.normalize();
+    const aussen = this.b['upperarm_' + S[i]].p.clone().sub(this.b['upperarm_' + S[1 - i]].p).normalize(), wi = (x, y) => Math.atan2(x.clone().cross(y).dot(zu), x.dot(y)); aussen.addScaledVector(zu, -aussen.dot(zu)); const klar = aussen.length() > 0.3 && !durch; aussen.normalize();
     if (dt > 0) { const fehl = (klar ? wi(aussen, t) - wi(aussen, n) : wi(n, t)) * sicher, eng = steckt(n) > 0, w = eng ? 16 : 11, max = eng ? 15 : 9, o = { w: -fehl, wV: a.dreh }; nach(o, 'w', 0, w, dt); a.dreh = clamp(o.wV, -max, max); n.applyAxisAngle(zu, clamp(o.w + fehl, -max * dt, max * dt)); }
     a.pol.copy(n).applyMatrix3(this.zurWelt); return n;
   }
@@ -298,7 +320,8 @@ export class Koerper {
 
   update(dt, e) {
     const B = this.b; this.t += dt; nach(this, 'lean', clamp(e.lean ?? 0, -1, 1), 17, dt); nach(this, 'huefte', clamp(e.lean ?? 0, -1, 1), 9, dt); nach(this, 'tief', clamp(e.crouch ?? 0), 6, dt); nach(this, 'hoch', clamp(e.hoch ?? 0, -6, 6), 12, dt); if (e.lage) this.setBrett(e.lage);
-    this.zurWelt = new THREE.Matrix3().setFromMatrix4(e.raum ?? new THREE.Matrix4()); this.zumBrett = this.zurWelt.clone().transpose(); this.dauerBild = dt;
+    this.zurWelt = new THREE.Matrix3().setFromMatrix4(e.raum ?? new THREE.Matrix4()); this.zumBrett = this.zurWelt.clone().transpose(); this.dauerBild = dt; this.blickarm = e.hand?.k > 0.5;      // führt der Blick den Arm, sind Rumpf und Beine nicht zu sehen: Er muss nichts umgehen, und das Becken darf nah an den hinteren Fuß
+   
     const see = e.art === 'wasser', w1 = 1 - Math.exp(-dt / 0.13); nach(this, 'luft', e.air ? 1 : 0, 11, dt); nach(this, 'roehre', e.inTube ? 1 : 0, 8, dt); this.wirr += ((e.zustand === 'unten' ? 1 : 0) - this.wirr) * w1;
     let h;
     if (see) {
@@ -327,11 +350,11 @@ export class Koerper {
 
     // Rumpf ans Auge hängen, dann so weit absenken, dass beide Füße erreichbar sind. Im Wasser stehen sie nirgends, da bleibt der Kopf am Auge
     const becken = e.auge.clone().sub(this.rumpf(h, v(0, 0, 0))), nachgedreht = new Q4(); this.zieh = 0;
-    const mal = see ? 0 : e.ruecken ? 14 : 6; for (let k = 0; k < mal; k++) { this.rumpf(h, becken); let gut = true; for (const i of [0, 1]) { const t = B[`thigh_${S[i]}`]; this.ort(t); const d = h.bein[i].p.clone().sub(t.p), l = d.length(), max = (this.mass[i].bein[0] + this.mass[i].bein[1]) * 0.985; if (l > max) { becken.addScaledVector(d, (l - max) / l * 0.75); this.zieh += l - max; gut = false; } } if (e.ruecken && !see) { this.rumpf(h, becken); if (this.platz(h.bein[0], becken)) gut = false; } if (gut) break; }
+    const mal = see ? 0 : e.ruecken ? 14 : 6; for (let k = 0; k < mal; k++) { this.rumpf(h, becken); let gut = true; for (const i of [0, 1]) { const t = B[`thigh_${S[i]}`]; this.ort(t); const d = h.bein[i].p.clone().sub(t.p), l = d.length(), max = (this.mass[i].bein[0] + this.mass[i].bein[1]) * 0.985; if (l > max) { becken.addScaledVector(d, (l - max) / l * 0.75); this.zieh += l - max; gut = false; } } if (e.ruecken && !see && !this.blickarm) { this.rumpf(h, becken); if (this.platz(h.bein[0], becken)) gut = false; } if (gut) break; }
     // Auch der Oberkörper hat Masse: Tief in der Hocke und bei harten Landungen spränge er sonst in einem Bild um bis zu 35 Grad. Danach passt sich das Becken noch einmal an Auge und Füße an
     if (!see && !e.griff && e.raum) {
       const soll = h.brust.clone(); [h.becken, h.brust].forEach((q, i) => this.traege(i, q, e.raum, dt)); nachgedreht.premultiply(h.brust.clone().multiply(soll.invert())); becken.copy(e.auge).sub(this.rumpf(h, v(0, 0, 0))); this.zieh = 0;
-      for (let k = 0; k < 8; k++) { this.rumpf(h, becken); let gut = true; for (const i of [0, 1]) { const t = B[`thigh_${S[i]}`]; this.ort(t); const d = h.bein[i].p.clone().sub(t.p), l = d.length(), max = (this.mass[i].bein[0] + this.mass[i].bein[1]) * 0.985; if (l > max) { becken.addScaledVector(d, (l - max) / l * 0.75); this.zieh += l - max; gut = false; } } if (e.ruecken) { this.rumpf(h, becken); if (this.platz(h.bein[0], becken)) gut = false; } if (gut) break; }
+      for (let k = 0; k < 8; k++) { this.rumpf(h, becken); let gut = true; for (const i of [0, 1]) { const t = B[`thigh_${S[i]}`]; this.ort(t); const d = h.bein[i].p.clone().sub(t.p), l = d.length(), max = (this.mass[i].bein[0] + this.mass[i].bein[1]) * 0.985; if (l > max) { becken.addScaledVector(d, (l - max) / l * 0.75); this.zieh += l - max; gut = false; } } if (e.ruecken && !this.blickarm) { this.rumpf(h, becken); if (this.platz(h.bein[0], becken)) gut = false; } if (gut) break; }
     } else this.masse = null;
     this.rumpf(h, becken); const k0 = B.pelvis;
 

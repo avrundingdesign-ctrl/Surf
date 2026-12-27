@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { SKY_GLSL } from './sky.js';
 import { clamp } from './profile.js';
-import { Koerper, andersherum, eingabe } from './pose.js';
+import { Schulterblick, Koerper, andersherum, eingabe } from './pose.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // Muster aus der Ruhelage (vR): Es klebt am Stoff, egal wie sich der Körper bewegt, und braucht keine Bilddatei
@@ -50,9 +50,9 @@ const ART = {
 };
 // Der Hals endet in der Ich-Perspektive unter dem Kragen in einem Deckel. Er bekommt matten dunklen Stoff, sonst sieht man beim Blick über die Schulter einen Hautstumpf
 const DECKEL = `outgoingLight = mix(outgoingLight, vec3(.008, .021, .031) * (.5 + 1.1 * max(dot(inverseTransformDirection(nonPerturbedNormal, viewMatrix), uSun), 0.) + .35 * inverseTransformDirection(nonPerturbedNormal, viewMatrix).y), step(1.22, vR.y) * step(abs(vR.x), .16));`;
-// In der Ich-Perspektive sind beim Fahren keine Arme im Bild (siehe armeSichtbar), mit dem Rücken zur Welle gar nichts vom Körper (rumpfSichtbar).
+// Aus den eigenen Augen ist mit dem Rücken zur Welle beim Fahren nur der Arm im Bild (rumpfSichtbar), mit ?arme=aus auf beiden Seiten kein Arm (armeSichtbar).
 // Beides blendet mit einem festen Punktmuster aus, der Schatten bleibt. Arme sind am ruhenden Modell alles, was über der Hüfte weit außen liegt
-const ARME = { value: 1 }, RUMPF = { value: 1 }, OHNE_ARME = `{ float da = vR.y > .85 && abs(vR.x) > (vR.y > 1.15 ? .19 : .24) ? min(uArme, uRumpf) : uRumpf; if (da < 1. && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) >= da) discard; }`;
+const ARME = { value: 1 }, RUMPF = { value: 1 }, OHNE_ARME = `{ float da = vR.y > .85 && abs(vR.x) > (vR.y > 1.15 ? .19 : .24) ? uArme : uRumpf; if (da < 1. && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) >= da) discard; }`;
 // Dasselbe Teil noch einmal, aber nur dort, wo Wasser davor liegt: Je länger der Weg durchs Wasser, desto grüner und blasser
 function tauche(m, spiegel) {
   const c = m.clone(), alt = m.onBeforeCompile, key = m.customProgramCacheKey(); Object.assign(c, { transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, side: THREE.FrontSide, alphaToCoverage: false });
@@ -81,7 +81,7 @@ export async function ladeFigur(shared, datei) {
   const figur = new THREE.Group(), netze = {}; figur.add(g.scene);
   g.scene.traverse((o) => { if (o.isSkinnedMesh) netze[o.name] = o; });
   for (const [n, o] of Object.entries(netze)) { o.material = stoff(o.material, n === 'kopf' ? n : o.material.name || n, shared, !!o.geometry.attributes.color); o.frustumCulled = false; o.renderOrder = -3; }      // vor dem Wasser zeichnen: verdecktes Wasser kostet dann nichts
-  const a = netze.augen.geometry; a.computeBoundingBox(); const koerper = new Koerper(g.scene, a.boundingBox.getCenter(new THREE.Vector3())); let brett = null;
+  const a = netze.augen.geometry; a.computeBoundingBox(); const koerper = new Koerper(g.scene, a.boundingBox.getCenter(new THREE.Vector3())), schulterblick = new Schulterblick(); let brett = null;
   for (const o of Object.values(netze)) { o.castShadow = o.receiveShadow = true; } figur.matrixAutoUpdate = false;
   // Durchscheinende Doppel für alles unter Wasser, nur beim Paddeln, Sitzen und Tauchen
   const spiegel = { value: new THREE.Vector4(0, 1, 0, 0) }, unter = []; let ub = [];
@@ -93,26 +93,24 @@ export async function ladeFigur(shared, datei) {
     seite(bild, vorn) { this.vorn = vorn; for (const [m, k] of falten) m.normalScale.setScalar(k * bild); for (const d of ub) if (d.name === 'schlaufen') d.scale.x = vorn; },
     koerper, an: true, eigen: false, vorn: 1,      // vorn: 1 = Bauch zur Welle (Goofy auf der Linken), -1 = Rücken zur Welle: dieselbe Figur, quer zum Brett gespiegelt. Den Umlaufsinn dreht Three.js selbst mit
     zeigen(an) { if (an && !this.an) koerper.neu(); this.an = an; },      // Körper ausgestellt: Brett und Wasser bleiben, wie sie sind
-    neu: () => { koerper.neu(); ARME.value = RUMPF.value = -1; },
-    arme: null,      // 'an': Arme auch beim Fahren zeigen (?arme=an)
-    // Echte Aufnahmen mit einer Kamera im Mund zeigen beim Fahren nur ab und zu eine Hand. Zu sehen sind die Arme, wenn sie etwas tun oder man hinschaut:
-    // im Wasser, beim Aufstehen und Durchtauchen, in der Tube, am Seil, beim Sturz, mit S über die Schulter und mit der Maus
-    armeSichtbar(see, s, rig) { return s.inTube || this.beschaeftigt(see, s, rig); },
-    // Mit dem Rücken zur Welle liegen Schulter, Shirt und vorderes Knie genau zwischen Auge und Wand. Bei jedem Turn schoben sie sich von links ins Bild und wieder hinaus,
-    // und in der Tube hing der Arm quer davor. Darum bleibt dort beim Fahren der ganze Körper weg, auch in der Tube
+    neu: () => { koerper.neu(); schulterblick.neu(); ARME.value = RUMPF.value = -1; },
+    arme: null,      // 'aus': beim Fahren keine Arme aus den eigenen Augen (?arme=aus)
+    armeSichtbar(see, s, rig) { return this.arme !== 'aus' || (s.inTube && this.vorn > 0) || this.beschaeftigt(see, s, rig); },
+    // Mit dem Rücken zur Welle liegen Shirt, Hose und vorderes Knie genau zwischen Auge und Wand und schoben sich bei jedem Turn von links ins Bild und wieder hinaus.
+    // Darum ist dort beim Fahren nur der Arm zu sehen, der Rest erst, wenn man etwas tut oder hinschaut: im Wasser, beim Aufstehen und Durchtauchen, am Seil, beim Sturz, mit S über die Schulter und mit der Maus
     rumpfSichtbar(see, s, rig) { return this.vorn > 0 || this.beschaeftigt(see, s, rig); },
-    beschaeftigt(see, s, rig) { return !this.eigen || this.arme === 'an' || see || koerper.mix < 1 || !!rig.griff || s.tief > 0 || s.status === 'wipeout' || rig.back > 0.05 || Math.abs(rig.schau[0]) + Math.abs(rig.schau[1]) > 0.05; },
+    beschaeftigt(see, s, rig) { return !this.eigen || see || koerper.mix < 1 || !!rig.griff || s.tief > 0 || s.status === 'wipeout' || rig.back > 0.05 || Math.abs(rig.schau[0]) + Math.abs(rig.schau[1]) > 0.05; },
     unterBrett: (g) => { ub.forEach((d) => { d.removeFromParent(); d.material.dispose(); }); ub = [...g.children].filter((o) => !o.userData.unter).map((o) => { o.renderOrder = -2; const d = doppel(o, 1.4); d.userData.unter = true; return d; }); },
     setBrett: (b) => { brett = b; koerper.setBrett(b); },
     update(dt, see, s, p, rig, t) {
-      const e = this.vorn < 0 ? andersherum(eingabe(rig, see, s, p, t)) : eingabe(rig, see, s, p, t); figur.visible = this.an && !(see && p.rolle && p.tief > 0.25);      // Turtle Roll: Das Brett liegt über einem, zu sehen ist nur Wasser
+      const e = this.vorn < 0 ? andersherum(eingabe(rig, see, s, p, t)) : eingabe(rig, see, s, p, t); schulterblick.halte(koerper, e, rig, dt, this.eigen && this.vorn < 0 && !see && !rig.griff && s.tief <= 0 && s.status !== 'wipeout' && koerper.mix >= 1); figur.visible = this.an && !(see && p.rolle && p.tief > 0.25);      // Turtle Roll: Das Brett liegt über einem, zu sehen ist nur Wasser
       const nass = see && rig.unter < 0.5; for (const d of unter) d.visible = nass; for (const d of ub) d.visible = nass; spiegel.value.copy(rig.spiegel);
       if (dt > 0 && this.an) koerper.update(dt, e); figur.matrix.copy(rig.leib); if (this.vorn < 0) figur.matrix.scale(UM); figur.matrixWorldNeedsUpdate = true;
       // Beide blenden in 0,2 s
       for (const [u, da] of [[ARME, this.armeSichtbar(see, s, rig)], [RUMPF, this.rumpfSichtbar(see, s, rig)]]) u.value = u.value < 0 || !this.eigen ? +da : clamp(u.value + (da ? dt : -dt) / 0.2);
       // Im harten Turn an der Lippe liegt man so weit draußen, dass der Blick am eigenen Rumpf entlanggeht und das Shirt das Bild füllt (sonst liegt die Brust mindestens 80 Grad daneben).
       // Für diese paar Bilder bleibt der Körper weg. Wer mit S über die Schulter oder mit der Maus an sich hinunterschaut, soll sich sehen
-      if (!see && this.eigen && !rig.griff && rig.back < 0.02 && Math.abs(rig.schau[0]) + Math.abs(rig.schau[1]) < 0.05) { rig.cam.getWorldDirection(blick); brust.copy(koerper.b.spine_03.p).applyMatrix4(figur.matrix).sub(rig.kopf).normalize(); if (brust.dot(blick) > 0.2) figur.visible = false; }
+      if (!see && this.eigen && this.vorn > 0 && !rig.griff && rig.back < 0.02 && Math.abs(rig.schau[0]) + Math.abs(rig.schau[1]) < 0.05) { rig.cam.getWorldDirection(blick); brust.copy(koerper.b.spine_03.p).applyMatrix4(figur.matrix).sub(rig.kopf).normalize(); if (brust.dot(blick) > 0.2) figur.visible = false; }
     },
     // beide Fäuste im Raum des Bildes, für den Griff am Seil. Nach update() rufen
     faeuste: () => koerper.faeuste().map((f) => ({ p: f.p.applyMatrix4(figur.matrix), achse: f.achse.transformDirection(figur.matrix), flaeche: f.flaeche.applyMatrix4(figur.matrix) })),
