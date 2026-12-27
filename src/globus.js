@@ -171,7 +171,7 @@ export class Globus {
   wach() { this.faul = 0; if (!this.lauf && this.fertig && !this.ab) { this.letztes = 0; this.lauf = requestAnimationFrame(this.schritt); } }
   // Ein Bild. Dreht sich nichts, reichen den Swell-Linien 30 Bilder je Sekunde, und bei „weniger Bewegung" steht das Bild ganz
   schritt(jetzt, sofort) {
-    if (!this.fertig || this.ab) return; if (!sofort) this.lauf = requestAnimationFrame(this.schritt); const dt = Math.min(0.1, this.letztes ? (jetzt - this.letztes) / 1000 : 1 / 60), regt = this.fl || this.dreher.bewegt || this.da < 1 || this.nah > 0;
+    if (!this.fertig || this.ab) return; if (!sofort) this.lauf = requestAnimationFrame(this.schritt); const dt = this.letztes ? klemm((jetzt - this.letztes) / 1000, 0, 0.1) : 1 / 60, regt = this.fl || this.dreher.bewegt || this.da < 1 || this.nah > 0;
     if (!regt && !sofort && this.letztes && jetzt - this.letztes < 31) return; if (!sofort) this.pruefe(dt, regt); this.letztes = jetzt;
     this.T += dt; this.da = this.still ? 1 : Math.min(1, this.da + dt / 0.9); this.dreher.step(dt); if (this.nah > 0) this.nah = this.nah < 0.002 ? 0 : this.nah * Math.exp(-dt / 0.42);
     // Bei der Übungswelle läuft der Swell zu dem Spot, der gerade vorn liegt
