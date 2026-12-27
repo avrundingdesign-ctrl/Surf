@@ -123,7 +123,7 @@ export class Globus {
   // el: hier hinein kommt die Zeichenfläche. wahl: { id, nah } wie ersteWahl in welt.js. still: „weniger Bewegung" im System
   constructor(el, { wahl, still = false, beiMarke = () => {}, beiZeig = () => {}, beiGriff = () => {}, name = (id) => ORTE[id].name }) {
     this.el = el; this.still = still; this.T = 0; this.letztes = 0; this.bilder = 0; this.lauf = 0; this.fl = null; this.da = 0; this.faul = 0; this.tun = { beiMarke, beiZeig, beiGriff };
-    this.canvas = document.createElement('canvas'); this.canvas.className = 'erde'; el.prepend(this.canvas);
+    this.canvas = document.createElement('canvas'); this.canvas.className = 'erde'; this.canvas.setAttribute('aria-hidden', 'true'); this.grob = 1; this.uhr = { n: 0, s: 0, vor: 0 }; el.prepend(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, depth: false, stencil: false, alpha: false, powerPreference: 'high-performance' }); this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     const v = () => ({ value: new THREE.Vector3() }), paar = (f) => ({ value: [f(), f()] });
     this.u = { uAuge: v(), uRechts: v(), uOben: v(), uVorn: v(), uSonne: v(), uOrt: v(), uMitte: { value: new THREE.Vector2() }, uGross: { value: new THREE.Vector2() }, uBrenn: { value: 1 }, uT: { value: 0 }, uDunst: { value: 0 }, uStufe: { value: 0 }, uDa: { value: 0 }, uVon: paar(() => new THREE.Vector3(1, 0, 0)), uNach: paar(() => new THREE.Vector3(0, 0, 1)), uSwell: paar(() => new THREE.Vector4(0, 1, 0, 0)), tErde: { value: null }, tKueste: { value: null }, tRausch: { value: rauschen() } };
@@ -147,11 +147,17 @@ export class Globus {
     c.addEventListener('pointermove', (e) => { if (!this.dreher.haelt) return; const k = 57.3 / this.radius, dt = (e.timeStamp - t) / 1000, dx = e.clientX - x, dy = e.clientY - y; if (!dx && !dy) return; weit += Math.abs(dx) + Math.abs(dy); this.dreher.zieh(dy * k, -dx * k / Math.max(0.35, Math.cos(this.dreher.b / 57.3)), dt); x = e.clientX; y = e.clientY; t = e.timeStamp; this.wach(); }, o);
     const los = (e) => { if (!this.dreher.haelt) return; this.dreher.los(this.still ? 1 : (e.timeStamp - t) / 1000); c.classList.remove('greift'); this.wach(); }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(n, los, o);
     this.beob = new ResizeObserver(() => { this.passe(); this.wach(); this.schritt(performance.now(), true); }); this.beob.observe(this.el);
-    c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }, o); c.addEventListener('webglcontextrestored', () => this.wach(), o);
+    c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }, o); c.addEventListener('webglcontextrestored', () => { this.fertig = false; this.lade().catch(() => {}); }, o);      // die Bilder liegen nur auf der Grafikkarte
   }
   passe() {
-    const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, schmal = w < 760, dicht = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.2e6 / (w * h))); this.w = w; this.h = h; this.dicht = dicht;
+    const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight, schmal = w < 760, dicht = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.2e6 / (w * h))) * this.grob; this.w = w; this.h = h; this.dicht = dicht;
     this.renderer.setPixelRatio(dicht); this.renderer.setSize(w, h, false); this.radius = schmal ? 0.62 * w : Math.min(0.57 * h, 0.40 * w); this.mitte = schmal ? [0.62 * w, 0.30 * h] : [Math.max(0.685 * w, w - 1.06 * this.radius), 0.585 * h]; this.brenn = this.radius * Math.sqrt((1 + FERN) ** 2 - 1);
+  }
+
+  // Schafft die Grafikkarte beim Drehen keine 50 Bilder, wird gröber gezeichnet. Bringt das nichts (der Browser zeigt selbst nur 30), geht es zurück zur vollen Feinheit
+  pruefe(dt, regt) {
+    const u = this.uhr; if (!regt || u.fest || dt > 0.09) { u.n = u.s = 0; return; } u.s += dt; if (++u.n < 40) return; const m = u.s / u.n; u.n = u.s = 0; if (m < 0.02) return;
+    if (u.vor && m > u.vor * 0.88) { this.grob = Math.min(1, this.grob / 0.72); u.fest = true; } else { u.vor = m; if (this.grob * 0.72 < 0.5) u.fest = true; else this.grob *= 0.72; } this.passe();
   }
 
   // Dreht zum Spot und schickt seinen Swell los. ohne Ort (Übungswelle) bleibt die Erde, wo sie ist
@@ -166,7 +172,7 @@ export class Globus {
   // Ein Bild. Dreht sich nichts, reichen den Swell-Linien 30 Bilder je Sekunde, und bei „weniger Bewegung" steht das Bild ganz
   schritt(jetzt, sofort) {
     if (!this.fertig || this.ab) return; if (!sofort) this.lauf = requestAnimationFrame(this.schritt); const dt = Math.min(0.1, this.letztes ? (jetzt - this.letztes) / 1000 : 1 / 60), regt = this.fl || this.dreher.bewegt || this.da < 1 || this.nah > 0;
-    if (!regt && !sofort && this.letztes && jetzt - this.letztes < 31) return; this.letztes = jetzt;
+    if (!regt && !sofort && this.letztes && jetzt - this.letztes < 31) return; if (!sofort) this.pruefe(dt, regt); this.letztes = jetzt;
     this.T += dt; this.da = this.still ? 1 : Math.min(1, this.da + dt / 0.9); this.dreher.step(dt); if (this.nah > 0) this.nah = this.nah < 0.002 ? 0 : this.nah * Math.exp(-dt / 0.42);
     // Bei der Übungswelle läuft der Swell zu dem Spot, der gerade vorn liegt
     if (this.gewaehlt === 'uebung' && !this.fl && (this.T > this.sucht || !this.sucht)) { this.sucht = this.T + 0.5; const v = punkt(this.dreher.b, this.dreher.l), n = this.orte.map((o) => { const [b, l] = blick(o.id); return { id: o.id, x: skalar(v, punkt(b, l)) }; }).sort((a, b) => b.x - a.x)[0]; if (n.x > 0.55) this.laufe(n.id); else this.swells[0].soll = 0; }

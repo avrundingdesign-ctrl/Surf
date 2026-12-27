@@ -17,7 +17,7 @@ export const ORTE = {
   uluwatu: { name: 'Uluwatu', land: 'Bali, Indonesien', breite: -8.815, laenge: 115.09, richtung: 200, weite: 44, satz: 'Lange, offene Linke unter der Klippe, bis 320 Meter.', dateien: ['.json', '-land.bin', '-formen.bin', '-boden.webp', '-baeume.webp', '-haeuser.webp', '-fels.bin', '-fels.webp', '-flach.webp'] },
 };
 // Die Übungswelle liegt nirgends, sie steht einzeln unter der Liste
-export const UEBUNG = { name: 'Übungswelle', land: 'für den Anfang', satz: 'Eine Linke ohne Ort. Gut, um die Tasten zu lernen.', dateien: [] };
+export const UEBUNG = { name: 'Übungswelle', land: 'für den Anfang', satz: 'Ein erfundenes Riff. Gut, um die Tasten zu lernen.', dateien: [] };
 export const IDS = Object.keys(ORTE), ALLE = [...IDS, 'uebung'], ort = (id) => ORTE[id] ?? UEBUNG;
 
 // --- Welche Seite kommt: Karte oder Spiel ---
@@ -28,8 +28,9 @@ export const zurKarte = (suche) => { const q = new URLSearchParams(suche); retur
 export function ersteWahl(suche, lager) {
   const w = new URLSearchParams(suche).get('welt'), alt = lager.getItem('szurf.ort'); return ALLE.includes(w) ? { id: w, nah: !!ORTE[w] } : { id: ALLE.includes(alt) ? alt : 'uebung', nah: false };
 }
-// Die Adresse des Spots. lang bleibt, wenn es dastand
-export function adresse(id, suche) { const q = new URLSearchParams({ spot: id }), l = new URLSearchParams(suche).get('lang'); if (l) q.set('lang', l); return '?' + q; }
+// Die Adresse des Spots. Sprache, Fenster und Auflösung bleiben, wenn sie dastanden (so macht es auch „Weltkarte" im Menü am Spot), alles andere fällt weg
+const BLEIBT = ['lang', 'fenster', 'skala'];
+export function adresse(id, suche, neu = {}) { const alt = new URLSearchParams(suche), q = new URLSearchParams(neu.welt ? { welt: id } : { spot: id }); for (const k of BLEIBT) { const v = neu[k] ?? alt.get(k); if (v !== null) q.set(k, v); } return '?' + q; }
 // Beste Welle auf der gewählten Stufe, wie Rekorde.lies in wertung.js (das würde hier die halbe Physik mitbringen)
 export function besteWelle(id, lager) { try { const x = JSON.parse(lager.getItem('szurf.rekorde'))[`${id}|${lager.getItem('szurf.stufe') || 'mittel'}`].welle; return Number.isFinite(x) && x > 0 ? x : null; } catch { return null; } }
 

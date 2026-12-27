@@ -1,6 +1,6 @@
 // Die Wellenauswahl auf der Startseite: links die Liste, rechts die Erde (globus.js). Bringt ihr Element #welt und ihr CSS selbst mit, index.html weiß nichts davon.
 // Die Liste geht auch ohne Erde: Kommt globus.js nicht oder streikt die Grafik, bleibt der Hintergrund einfach dunkel.
-import { ALLE, ORTE, besteWelle, ersteWahl, ort } from './welt.js';
+import { ALLE, ORTE, adresse, besteWelle, ersteWahl, ort } from './welt.js';
 import { SPRACHE, t, zahl } from './sprache.js';
 
 const CSS = `
@@ -13,20 +13,20 @@ const CSS = `
   #welt .marken .an i { background:var(--coral); transform:scale(1.45) } #welt .marken .an span { font-size:18px; top:-12px; left:16px }
   /* Überschrift und Hauptknopf stehen genau da, wo sie auch im Menü am Spot stehen (index.html): dort kommt darüber noch „Weltkarte" und darunter die Zeile mit Ton und Sprache */
   #welt { --oben:calc(5vh + 47px); --fuss:3.5vh; --zeile:50px } #welt .spalte { position:absolute; left:6vw; top:var(--oben); bottom:calc(var(--fuss) + var(--zeile)); width:min(34em,88vw); display:flex; flex-direction:column; align-items:flex-start; pointer-events:none } #welt .spalte > * { pointer-events:auto }
-  #welt .titel { flex:none; flex-wrap:nowrap; margin:0; transition:opacity .3s } #welt .titel h1 { margin-bottom:0; white-space:nowrap } #welt .marke { display:flex; align-items:center; gap:8px; color:inherit; text-decoration:none; font-weight:600; font-size:18px; padding:4px 0; border-radius:6px; transition:opacity .3s } #welt .marke:hover span { text-decoration:underline; text-underline-offset:4px }
+  #welt .titel { flex:none; display:flex; flex-wrap:nowrap; align-items:flex-end; gap:0 22px; margin:0;  transition:opacity .3s } #welt .titel h1 { margin-bottom:0; white-space:nowrap } #welt .marke { display:flex; align-items:center; gap:8px; color:inherit; text-decoration:none; font-weight:600; font-size:18px; padding:4px 0; border-radius:6px; transition:opacity .3s } #welt .logo { height:58px } #welt .marke:hover span { text-decoration:underline; text-underline-offset:4px }
   #welt .liste { display:flex; flex-direction:column; align-items:flex-start; margin:clamp(10px,3.4vh,44px) 0 0 -10px; transition:opacity .35s }
   #welt .liste button { display:grid; grid-template:auto 0fr / auto 1fr; gap:0 12px; align-items:baseline; text-align:left; font:inherit; color:inherit; background:none; border:0; border-radius:8px; padding:clamp(2px,.55vh,6px) 10px; cursor:pointer; opacity:.74; transition:opacity .2s, grid-template-rows .28s }
   #welt .liste button:is(:hover,[aria-checked=true]) { opacity:1 } #welt .liste button[aria-checked=true] { grid-template-rows:auto 1fr }
   #welt .liste b { font-weight:600; font-size:clamp(21px,3.8vh,42px); line-height:1.22; letter-spacing:-.015em } #welt .liste small { font-size:clamp(14px,1.8vh,18px); opacity:.8 } #welt .liste [data-id=uebung] { margin-top:clamp(8px,1.8vh,20px) }
-  #welt .mehr { grid-column:1/-1; min-height:0; overflow:hidden; visibility:hidden; transition:visibility .28s } #welt [aria-checked=true] .mehr { visibility:visible } #welt .mehr span { display:block; max-width:28em; text-wrap:balance; padding:1px 0 5px; font-size:clamp(15px,1.95vh,19px); line-height:1.4 } #welt .mehr em { font-style:normal; font-weight:600; color:#ffd9a0 }
+  #welt .mehr { grid-column:1/-1; align-self:stretch; min-height:0; overflow:hidden; visibility:hidden; transition:visibility .28s } #welt [aria-checked=true] .mehr { visibility:visible } #welt .mehr span { display:block; max-width:28em; text-wrap:balance; padding:1px 0 5px; font-size:clamp(15px,1.95vh,19px); line-height:1.4 } #welt .mehr em { font-style:normal; font-weight:600; color:#ffd9a0 }
   #welt .hin { flex:none; margin-top:auto; font:600 20px "Segoe UI",sans-serif; color:var(--deep); background:var(--ink); border:0; border-radius:8px; padding:13px 26px; cursor:pointer; transition:opacity .35s } #welt .hin:hover { background:#fff }
   #welt .lauf { position:absolute; left:0; bottom:0; width:min(17em,100%); opacity:0; transition:opacity .4s; pointer-events:none } #welt .lauf div { height:3px; border-radius:2px; background:rgba(244,239,228,.28); overflow:hidden } #welt .lauf i { display:block; height:100%; background:var(--ink); transform-origin:0 50%; transform:scaleX(0); transition:transform .25s } #welt .lauf p { margin:10px 0 0; font-size:15px; font-variant-numeric:tabular-nums }
   #welt .fuss { position:absolute; left:6vw; right:5vw; bottom:var(--fuss); height:34px; display:flex; align-items:center; gap:22px; font-size:15px; pointer-events:none; text-shadow:0 0 8px rgba(4,26,34,.8); transition:opacity .35s } #welt .fuss > * { pointer-events:auto } #welt .fuss a { color:inherit; text-decoration:none; border-radius:6px } #welt .fuss a:hover, #welt .fuss .quelle a { text-decoration:underline; text-underline-offset:4px } #welt .quelle { margin-left:auto; font-size:14px; opacity:.75 }
   #welt :is(button,a):focus-visible { outline:3px solid var(--coral); outline-offset:3px } #welt .liste button:focus-visible { outline-offset:0 }
   #welt .tuch { position:absolute; inset:0; background:var(--deep) center/cover; opacity:0; visibility:hidden; transition:opacity .5s } #welt .tuch.an { opacity:1; visibility:visible } #welt .tuch.wolken { transition:none; animation:treiben 24s linear forwards } @keyframes treiben { to { transform:scale(1.3) } }
   #welt.los :is(.liste,.hin,.fuss,.marke) { opacity:0; pointer-events:none } #welt.los .lauf { opacity:1 } #welt .titel.wechsel { opacity:0 }
-  @media (max-height:860px) { #welt { --oben:calc(4vh + 43px); --fuss:2.5vh; --zeile:46px } } @media (max-height:660px) { #welt { --oben:2vh } #welt .hin { padding:9px 22px } }
-  @media (max-width:760px) { #welt { --oben:3vh } #welt .schatten { background:linear-gradient(0deg,rgba(4,26,34,.92) 30%,rgba(4,26,34,.35) 70%,rgba(4,26,34,.1)) } #welt .liste { margin-top:auto } #welt .hin { margin-top:18px; padding:11px 24px } #welt .fuss small { display:none } #welt .quelle { margin-left:0 } }
+  @media (max-height:860px) { #welt { --oben:calc(4vh + 43px); --fuss:2.5vh; --zeile:46px } } @media (max-height:740px) { #welt .logo { height:42px } } @media (max-height:660px) { #welt { --oben:2vh } #welt .hin { padding:9px 22px } }
+  @media (max-width:760px) { #welt { --oben:3vh } #welt .titel { flex-wrap:wrap } #welt .titel h1 { font-size:min(17vw,11vh) } #welt .marken { bottom:auto; height:36vh } #welt .schatten { background:linear-gradient(0deg,rgba(4,26,34,.92) 30%,rgba(4,26,34,.35) 70%,rgba(4,26,34,.1)) } #welt .liste { margin-top:auto } #welt .hin { margin-top:18px; padding:11px 24px } #welt .fuss small { display:none } #welt .quelle { margin-left:0 } }
   @media (prefers-reduced-motion:reduce) { #welt .liste button, #welt .mehr, #welt .marken i { transition:none } }
 `;
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,7 +60,7 @@ export class WeltMenu {
   zeig(id) { if (this.vor === id || this.unterwegs) return; this.vor = id; this.globus?.zeige(id); }
   waehle(id, leise) {
     if (this.unterwegs) return; this.id = this.vor = id; for (const z of this.zeilen) { const an = z.dataset.id === id; z.setAttribute('aria-checked', an); z.tabIndex = an ? 0 : -1; }
-    this.$('.hin').textContent = t(id === 'uebung' ? 'Zur Übungswelle' : 'Hinfliegen'); this.$('.sprache').href = '?' + new URLSearchParams({ welt: id, lang: SPRACHE === 'de' ? 'en' : 'de' }); if (!leise) this.globus?.waehle(id);
+    this.$('.hin').textContent = t(id === 'uebung' ? 'Zur Übungswelle' : 'Hinfliegen'); this.$('.sprache').href = adresse(id, location.search, { welt: true, lang: SPRACHE === 'de' ? 'en' : 'de' }); if (!leise) this.globus?.waehle(id);
   }
   taste(e) {
     if (e.metaKey || e.ctrlKey || e.altKey || this.unterwegs) return; const r = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.code];
@@ -72,7 +72,7 @@ export class WeltMenu {
   // Der Weg zum Spot. Danach ist die Erde abgebaut, und es steht nur noch ein ruhiges Bild da, das auch weiterläuft, während main.js rechnet
   async flieg() {
     const id = this.id, tuch = this.$('.tuch'), titel = this.$('.titel'), G = this.globus, fliegt = G?.fertig && !this.still && ORTE[id]; this.el.classList.add('los'); titel.classList.add('wechsel');
-    setTimeout(() => { this.$('h1').textContent = id === 'uebung' ? 'Surf It' : t(ort(id).name); titel.classList.remove('wechsel'); }, 320);
+    setTimeout(() => { this.$('h1').textContent = t(ort(id).name); titel.classList.remove('wechsel'); }, 320);
     if (fliegt) { await G.flieg(id); const url = await G.standbild().catch(() => null); if (url) { const b = new Image(); b.src = url; await b.decode().catch(() => {}); tuch.style.backgroundImage = `url(${url})`; tuch.classList.add('wolken'); this.url = url; } }
     tuch.classList.add('an'); await warte(fliegt ? 80 : 520); G?.weg(); this.globus = null;
   }
