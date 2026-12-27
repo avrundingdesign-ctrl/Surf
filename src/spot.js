@@ -55,7 +55,7 @@ export const SPOTS = {
   // Drei Wellen an einem Riff, Größe und Wasserstand entscheiden, welche bricht (name je Swell in uluwatu.json, gebaut mit colab/uluwatu.py). Wo sie bricht, steht in Satellitenbildern, Ablauf und Tempo sind aus Videos abgelesen.
   // closeout: Anteil und Länge stehen je Swell in der Datei (zu, zuLaenge), ebenso, wie viele Wellen eine Tube haben (tube). Sonne: Ende Juni gegen 16.40 Uhr
   uluwatu: {
-    name: 'Uluwatu, Bali', datei: 'uluwatu', bilder: 'nias', wasser: 'flasche', duenung: true, passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 200, stand: 0.7 }, weg: 'am Riff entlang', sonne: [19.3, 298.6], closeout: { leicht: 0.5 },
+    name: 'Uluwatu, Bali', datei: 'uluwatu', bilder: 'uluwatu', wasser: 'flasche', duenung: true, passung: PASSUNG, vorgabe: { hoehe: 1.6, periode: 16, richtung: 200, stand: 0.7 }, weg: 'am Riff entlang', sonne: [19.3, 298.6], closeout: { leicht: 0.5 },
     wort: { hoehe: { 1: 'klein', 1.6: 'mittel', 2.4: 'groß' }, richtung: { 200: 'Südsüdwest', 225: 'Südwest' }, stand: { '-0.7': 'Ebbe', 0.7: 'Flut' } },
     fuss: 'Gemessen: wo die Welle bricht (Satellitenbilder), Lage und Höhe der Klippe. Aus Videos abgelesen: Ablauf, Größe und Tempo. Geschätzt: der Boden unter Wasser und damit die Form der Welle, wie oft sie eine Tube hat, dazu Fels, Pflanzen und Farben. Angepasst: Tempo und Closeouts, damit man sie fahren kann.',
   },

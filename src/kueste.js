@@ -75,19 +75,39 @@ function haeuser(land, sonne, blocks) {
     const o = P.length / 3, u = [0, 1, 2].map((d) => p[1][d] - p[0][d]), v = [0, 1, 2].map((d) => p[3][d] - p[0][d]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
     p.forEach((q, i) => { P.push(...q); U.push(uv[i][0], uv[i][1], w); K.push(...kachel); F.push(...f, sicht); N.push(n[0] / l, n[1] / l, n[2] / l); }); ix.push(o, o + 1, o + 2, o, o + 2, o + 3);
   };
+  // Quader aus sechs Flächen: u, v am Boden (ort rechnet sie um), a bis b in der Höhe
+  const quader = (ort, u0, u1, v0, v1, a, b, farbe, sicht = 1, neig = 0) => {
+    const E = [[u0, v0, a], [u1, v0, a], [u1, v1, a], [u0, v1, a], [u0, v0, b], [u1, v0, b], [u1, v1, b], [u0, v1, b]].map(([u, v, y]) => ort(u, v, y + neig * (u - u1))), m = [0, 1, 2].map((d) => E.reduce((q, p) => q + p[d], 0) / 8);
+    for (let q of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7], [3, 2, 1, 0]]) {
+      const [A, B, , D] = q.map((k) => E[k]), a = B.map((x, d) => x - A[d]), b = D.map((x, d) => x - A[d]), n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; if (n.reduce((t, x, d) => t + x * (A[d] - m[d]), 0) < 0) q = [q[1], q[0], q[3], q[2]];      // Flächen nach außen
+      vier(q.map((k) => E[k]), [[0, 0], [1, 0], [1, 1], [0, 1]], glatt, farbe, sicht);
+    }
+  };
+  const SCHIRME = [[2.3, 2.2, 2.0], [2.2, 1.95, 1.5], [1.7, 0.42, 0.30], [0.55, 1.05, 1.35], [2.0, 1.35, 0.40]];
   const reihe = (r) => [0, 1 - (r + 1) / 8, 0.5, 1 / 8], glatt = [0.02, 1 - 7.45 / 8, 0.01, 0.01];
   for (let i = 0; i < haus.length / 10; i++) {
     const [e, no, z, l, b, w, tr, fi, q, so] = haus.subarray(i * 10, i * 10 + 10), x0 = e / 4, z0 = -no / 4, y0 = z / 10, L = l / 20, B = b / 20, s = Math.sin(w / 1000), c = Math.cos(w / 1000), walm = q & 1, r = (k) => zufall(i * 1.7 + k);
     const ort = (u, v, y) => [x0 + u * s + v * c, y, z0 - u * c + v * s], H = tr / 10, y1 = y0 + H, y2 = y0 + Math.max(fi / 10, H + 0.2), stock = blocks && H > 10.4 ? Math.round(H / 2.9) : H > 7.9 ? 3 : H > 4.4 ? 2 : 1, stil = [0, 1, 2, 3, 0, 2][Math.floor(r(1) * 6)], ton = [0.86, 0.92, 0.98].map((g, d) => g * (0.86 + 0.26 * r(2)) * (1 + (r(3) - 0.5) * [0.14, 0, -0.16][d])), staender = stock > 1 && r(4) < 0.45;
     const ecken = [[L, -B], [L, B], [-L, B], [-L, -B]], innen = [[1, 0], [0, 1], [-1, 0], [0, -1]];      // die vier Wände: Norden zuerst (bei Drehung 0), dann Osten, Süden, Westen
     const vorn = innen.map(([u, v]) => { const n = [u * s + v * c, -u * c + v * s]; return -(n[0] * x0 + n[1] * z0); }), meer = vorn.indexOf(Math.max(...vorn));
+    if (q & 8192) {      // auf Stützen am Hang (Uluwatu). q & 16384: nur eine Terrasse mit Geländer und Schirmen
+      const holz = [0.62, 0.45, 0.27].map((g) => g * (0.8 + 0.4 * r(20))), sicht = Math.max(((q >> (1 + 3 * meer)) & 7) / 7, 0.5), ue = q & 16384 ? 0 : 0.5, zu = (u, v, y) => ort(u, v, y0 + y);
+      quader(zu, -L - ue, L + ue, -B - ue, B + ue, -0.22, 0, holz, sicht); for (let u = 0; u < 4; u++) for (const v of [-1, 0, 1]) { const a = (u / 1.5 - 1) * (L - 0.2), d = v * (B - 0.2); quader(zu, a - 0.11, a + 0.11, d - 0.11, d + 0.11, -11, -0.2, holz, sicht * 0.8); }
+      if (q & 16384) {
+        for (const [a, b, c, d] of [[-L, L, -B, -B], [-L, L, B, B], [-L, -L, -B, B], [L, L, -B, B]]) for (const y of [0.5, 0.95]) quader(zu, a - 0.04, b + 0.04, c - 0.04, d + 0.04, y - 0.05, y + 0.04, holz, sicht);
+        const n = Math.max(2, Math.round(L / 1.5)); for (let k = 0; k <= 2 * n; k++) for (const v of [-B, B]) { const a = (k / n - 1) * L; quader(zu, a - 0.05, a + 0.05, v - 0.05, v + 0.05, 0, 0.95, holz, sicht); }
+        for (let k = 0; k < n; k++) { if (r(30 + k) < 0.2) continue; const a = ((k + 0.5) / n * 2 - 1) * L, d = (r(40 + k) - 0.5) * B * 0.7, R = 1.25, f = SCHIRME[Math.floor(r(50) * 3 + r(60 + k) * 2.4) % 5]; quader(zu, a - 0.04, a + 0.04, d - 0.04, d + 0.04, 0, 2.5, holz, sicht); quader(zu, a - 0.6, a + 0.6, d - 0.4, d + 0.4, 0.66, 0.74, holz, sicht);
+          for (let w = 0; w < 6; w++) { const [p, t] = [w, w + 1].map((x) => zu(a + Math.cos(x * 1.0472) * R, d + Math.sin(x * 1.0472) * R, 2.05)), s0 = zu(a, d, 2.62); vier([t, p, s0, s0], [[0, 0], [1, 0], [1, 1], [0, 1]], glatt, f, 1); } }
+        continue;
+      }
+    }
     for (let k = 0; k < 4; k++) {
       const [A, C] = [ecken[k], ecken[(k + 1) % 4]], lang = Math.hypot(C[0] - A[0], C[1] - A[1]), teile = Math.max(1, Math.round(lang / 11)), anteil = clamp(lang / teile / 12, 0, 1) < 0.62 ? 0.5 : 1, licht = ((q >> (1 + 3 * k)) & 7) / 7, h0 = y0 - 1.2;
       for (let g = 0; g < stock; g++) {
         const R = k === meer ? (staender && !g ? 6 : g === stock - 1 || r(5) < 0.5 ? (stil === 2 ? 5 : 4) : stil === 2 ? 2 : 1) : staender && !g ? 6 : (k + meer) % 2 && r(6 + k) < 0.5 ? 7 : stil, u0 = anteil < 1 && r(7 + k + g) < 0.5 ? 0.5 : 0, ya = y0 + (H * g) / stock, yb = y0 + (H * (g + 1)) / stock;
         for (let t = 0; t < teile; t++) { const m = (f) => [A[0] + (C[0] - A[0]) * f, A[1] + (C[1] - A[1]) * f], a = m(t / teile), d = m((t + 1) / teile); vier([ort(...d, ya), ort(...a, ya), ort(...a, yb), ort(...d, yb)], [[u0, 0], [u0 + anteil, 0], [u0 + anteil, 1], [u0, 1]], reihe(R), ton, licht); }
       }
-      vier([ort(...C, h0), ort(...A, h0), ort(...A, y0), ort(...C, y0)], [[0, 0], [1, 0], [1, 1], [0, 1]], glatt, [0.9, 0.86, 0.8], licht);      // Sockel bis in den Boden
+      if (!(q & 8192)) vier([ort(...C, h0), ort(...A, h0), ort(...A, y0), ort(...C, y0)], [[0, 0], [1, 0], [1, 1], [0, 1]], glatt, [0.9, 0.86, 0.8], licht);      // Sockel bis in den Boden
     }
     // Dach: Überstand 0,7 m, darunter eine Blende
     const ue = 0.7, l1 = L + ue, b1 = B + ue, fall = ((y2 - y1) / B) * ue, ya = y1 - fall, f = walm ? Math.max(0, L - B * 0.95) : l1, D = DACHTEIL[!blocks ? Math.floor(r(8) * 4) : fi - tr < 6 ? 3 : Math.floor(r(8) * 3)], kachel = [...D, 0.25, 0.25], g = (so / 100), hell = [1, 1, 1].map((v) => v * (0.8 + 0.4 * r(9))), schraeg = Math.hypot(b1, y2 - ya) / 4;
@@ -102,13 +122,7 @@ function haeuser(land, sonne, blocks) {
   if (land.kopf.strand?.turm) {      // Rettungsturm: Hütte mit Rundumblick auf Stelzen, Rampe nach hinten. Aussehen geschätzt
     const [e, no] = land.kopf.strand.turm, y0 = bodenhoehe(land, e, no), w = land.kopf.strand.meer * RAD, s = Math.sin(w), c = Math.cos(w), ort = (u, v, y) => [e + u * s + v * c, y0 + y, -(no + u * c - v * s)];      // u zum Meer, v entlang des Strands
     const gelb = [1.45, 0.98, 0.16], weiss = [1.5, 1.48, 1.42], holz = [0.62, 0.50, 0.36], rot = [1.0, 0.10, 0.07], glas = [0.09, 0.12, 0.14];
-    const kasten = (u0, u1, v0, v1, a, b, farbe, sicht = 1, neig = 0) => {
-      const E = [[u0, v0, a], [u1, v0, a], [u1, v1, a], [u0, v1, a], [u0, v0, b], [u1, v0, b], [u1, v1, b], [u0, v1, b]].map(([u, v, y]) => ort(u, v, y + neig * (u - u1))), m = [0, 1, 2].map((d) => E.reduce((q, p) => q + p[d], 0) / 8);
-      for (let q of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7], [3, 2, 1, 0]]) {
-        const [A, B, , D] = q.map((k) => E[k]), a = B.map((x, d) => x - A[d]), b = D.map((x, d) => x - A[d]), n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; if (n.reduce((t, x, d) => t + x * (A[d] - m[d]), 0) < 0) q = [q[1], q[0], q[3], q[2]];      // Flächen nach außen
-        vier(q.map((k) => E[k]), [[0, 0], [1, 0], [1, 1], [0, 1]], glatt, farbe, sicht);
-      }
-    };
+    const kasten = (...a) => quader(ort, ...a);
     for (const u of [-1.35, 1.35]) for (const v of [-1.35, 1.35]) kasten(u - 0.09, u + 0.09, v - 0.09, v + 0.09, -0.8, 1.9, holz);
     kasten(-1.7, 1.9, -1.7, 1.7, 1.9, 2.06, holz); kasten(-1.2, 1.0, -1.2, 1.2, 2.06, 2.95, gelb); kasten(-1.26, 1.06, -1.26, 1.26, 2.5, 2.68, rot);
     for (const u of [-1.12, 0.92]) for (const v of [-1.12, 1.12]) kasten(u - 0.08, u + 0.08, v - 0.08, v + 0.08, 2.95, 4.0, weiss, 0.7); kasten(-1.1, 0.9, -1.1, 1.1, 2.95, 3.95, glas, 0.5); kasten(-1.6, 1.7, -1.6, 1.6, 4.0, 4.16, weiss);
@@ -140,6 +154,27 @@ function ebbe({ kopf, H: roh }, stand) {
   const strand = flute((o) => H[o] > s + 25, (o) => H[o] > s); for (let o = 0; o < n * m; o++) if (H[o] > s - 2 && !strand[o]) H[o] = s - 4;
   const meer = flute((o) => H[o] < s - 15, (o) => H[o] < s + 5); for (let o = 0; o < n * m; o++) offen[o] = meer[o];
   return { H, offen };
+}
+
+// Felsnetz (Uluwatu, colab/fels_uluwatu.py): Gitter aus Punkten, Bildkoordinaten und Dreiecke folgen daraus. Licht und Farbe stehen fertig im Bild, aus der Nähe kommt Körnung dazu
+export function leseFels(buf) {
+  const n = new DataView(buf).getUint32(0, true), k = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), q = new Int16Array(buf, 4 + n), pos = new Float32Array(q.length), uv = new Float32Array((q.length / 3) * 2), ix = []; let o = 0;
+  for (const [a, b, u0, v0, u1, v1] of k.teile) {
+    for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const p = o + i * b + j; pos.set([q[p * 3] * k.mass + k.ab[0], q[p * 3 + 2] * k.mass + k.ab[2], -(q[p * 3 + 1] * k.mass + k.ab[1])], p * 3); uv.set([u0 + ((u1 - u0) * i) / (a - 1), v0 + ((v1 - v0) * j) / (b - 1)], p * 2); if (i < a - 1 && j < b - 1) ix.push(p, p + 1, p + b, p + b, p + 1, p + b + 1); }
+    o += a * b;
+  }
+  return { pos, uv, ix };
+}
+function klippe(shared, name, ENDE) {
+  const m = new THREE.Mesh(new THREE.BufferGeometry()), [tFels, b1] = bild(`${name}-fels.webp`, true, 8), [tStein, b2] = bild('nazare-stein.webp', false, 4); tStein.wrapS = tStein.wrapT = THREE.RepeatWrapping; m.visible = false;
+  m.material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...shared, tFels: { value: tFels }, tStein: { value: tStein } },
+    vertexShader: `varying vec3 vW, vL; varying vec2 vU; ${TIEFE} void main(){ vec4 w = modelMatrix * vec4(position, 1.); vU = uv; vL = position; vW = w.xyz; gl_Position = staffeln(projectionMatrix * viewMatrix * w); }`,
+    fragmentShader: `varying vec3 vW, vL; varying vec2 vU; uniform sampler2D tFels, tStein; ${SKY_GLSL} void main(){ vec3 D = vW - cameraPosition; float dist = length(D), alpha = 1.; vec3 c = texture2D(tFels, vU).rgb * 1.5, n = abs(normalize(cross(dFdx(vL), dFdy(vL)))); float s = smoothstep(.35, .65, n.x / (n.x + n.z + .001));
+      float fein = 2. * mix(texture2D(tStein, vL.xy / 5.).g, texture2D(tStein, vL.zy / 5.).g, s), grob = 2. * mix(texture2D(tStein, vL.xy / 19.).g, texture2D(tStein, vL.zy / 19.).g, s); c *= mix(1., fein, .55 * exp(-dist / 260.)) * mix(1., grob, .45 * exp(-dist / 700.));
+      // Am Fuß läuft die Brandung auf und ab: nasser Fels und Schaum
+      vec2 q = vL.xz; float n1 = texture2D(tFoam, q / 63.).b - .5, n2 = texture2D(tFoam, q / 11. + vL.y / 7.).a - .5, lauf = .55 + n1 * 1.6 + .45 * sin(uT * .47 + n1 * 9. + q.x * .021) + .25 * sin(uT * .93 + q.y * .083), h = vW.y; c *= mix(1., .62, smoothstep(lauf + 1.3, lauf + .2, h + n2));
+      c = mix(c, vec3(.86, .88, .88) * (.55 + .35 * uSun.y / .4), clamp(smoothstep(lauf + .25, lauf - .15, h + n2 * .9) * (.55 + .9 * texture2D(tFoam, q / 5.3 + vec2(uT * .02, vL.y / 4.)).r), 0., 1.) * .9); ${ENDE} }` });
+  m.userData.bereit = Promise.all([b1, b2, hole(`${name}-fels.bin`).then((b) => { if (!b) return; const f = leseFels(b), g = m.geometry; g.setAttribute('position', new THREE.BufferAttribute(f.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(f.uv, 2)); g.setIndex(f.ix); m.visible = true; })]); return m;
 }
 
 export function createKueste(land, shared, ortSpot) {
@@ -195,6 +230,7 @@ export function createKueste(land, shared, ortSpot) {
   }
   const mB = new THREE.Mesh(netz({ position: [g.pos, 3], color: [g.col, 3], ...(see && { offen: [see.offen, 1] }) }, g.idx), boden), mH = new THREE.Mesh(haeuser(land, sonne, ortSpot.blocks), haus), mT = new THREE.Mesh(pflanzen(land, sonne), baum);
   if (see) gruppe.add(createShorebreak({ ...land, offen: see.offen }, shared, { stand, swell: ortSpot.swell })), gruppe.userData.ufer = shared.uUfer.value;
-  for (const [m, r] of [[mT, 0.3], [mH, 0.4], [mB, 0.5]]) { m.frustumCulled = false; m.renderOrder = r; gruppe.add(m); }                                  // Bäume zuerst, dann ist der Boden dahinter schon verdeckt
-  gruppe.userData.dreiecke = gruppe.children.reduce((s, m) => s + m.geometry.index.count / 3, 0); return gruppe;
+  const mF = K.klippe && klippe(shared, ortSpot.datei, ENDE); if (mF) gruppe.userData.bereit = Promise.all([gruppe.userData.bereit, mF.userData.bereit]);
+  for (const [m, r] of [[mT, 0.3], [mH, 0.4], ...(mF ? [[mF, 0.45]] : []), [mB, 0.5]]) { m.frustumCulled = false; m.renderOrder = r; gruppe.add(m); }                                  // Bäume zuerst, dann ist der Boden dahinter schon verdeckt
+  gruppe.userData.dreiecke = gruppe.children.reduce((s, m) => s + (m.geometry.index?.count ?? 0) / 3, 0); return gruppe;
 }
