@@ -22,7 +22,7 @@ MITTE = (1700.0, 1400.0); T0 = time.time(); sag = lambda *a: print(f'[{time.time
 def szene(sonne):
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'METAL' if sys.platform == 'darwin' else 'NONE'; p.get_devices()
     for d in p.devices: d.use = d.type != 'CPU'
-    s.cycles.device = 'GPU' if any(d.type != 'CPU' for d in p.devices) else 'CPU'; s.cycles.use_denoising = False; s.cycles.max_bounces = 3; s.cycles.sample_clamp_indirect = 4; s.render.threads_mode = 'FIXED'; s.render.threads = 4; s.view_settings.view_transform = 'Standard'
+    s.cycles.device = 'GPU' if any(d.type != 'CPU' for d in p.devices) else 'CPU'; s.cycles.use_denoising = False; s.cycles.max_bounces = 3; s.cycles.transparent_max_bounces = 24; s.cycles.sample_clamp_indirect = 4; s.render.threads_mode = 'FIXED'; s.render.threads = 4; s.view_settings.view_transform = 'Standard'
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; t = w.node_tree; t.nodes.clear(); n = t.nodes.new; k, x, r, b, o, a = n('ShaderNodeTexCoord'), n('ShaderNodeSeparateXYZ'), n('ShaderNodeMapRange'), n('ShaderNodeMix'), n('ShaderNodeBackground'), n('ShaderNodeOutputWorld'); b.data_type = 'RGBA'
     r.inputs['From Min'].default_value, r.inputs['From Max'].default_value = -0.1, 0.1; t.links.new(k.outputs['Generated'], x.inputs[0]); t.links.new(x.outputs['Z'], r.inputs['Value']); t.links.new(r.outputs['Result'], b.inputs['Factor']); b.inputs[6].default_value, b.inputs[7].default_value = (*UNTEN, 1), (*HIMMEL, 1); t.links.new(b.outputs[2], o.inputs['Color']); t.links.new(o.outputs[0], a.inputs['Surface'])
     o = bpy.data.objects.new('sonne', bpy.data.lights.new('sonne', 'SUN')); bpy.context.collection.objects.link(o); o.data.energy = math.pi; o.data.color = SONNE; o.data.angle = math.radians(0.6); h, a = np.radians(sonne); o.rotation_euler = Vector((math.sin(a) * math.cos(h), math.cos(a) * math.cos(h), math.sin(h))).to_track_quat('Z', 'Y').to_euler(); return s
@@ -58,10 +58,10 @@ def pflanzen():
     """Büsche und Bäume als einfache Körper: Sie werfen nur Schatten und dunkeln den Boden ab, gezeichnet werden sie im Spiel."""
     w = os.path.join(ZW, 'orte.npz')
     if not os.path.exists(w): sag('noch keine Pflanzen, erst colab/landschaft_uluwatu.py'); return
-    P = np.load(w)['pflanzen']; r = np.random.default_rng(4); st = matt('laub', (.07, .10, .03)); formen = []
+    P = np.load(w)['pflanzen']; r = np.random.default_rng(4); st = matt('laub', (.10, .13, .045)); t = st.node_tree; d, a = t.nodes['Diffuse BSDF'], t.nodes['Material Output']; x, l = t.nodes.new('ShaderNodeMixShader'), t.nodes.new('ShaderNodeBsdfTransparent'); x.inputs[0].default_value = 0.42; t.links.new(l.outputs[0], x.inputs[1]); t.links.new(d.outputs[0], x.inputs[2]); t.links.new(x.outputs[0], a.inputs[0]); formen = []      # locker wie Laub, sonst wird der Fels darunter schwarz
     for k in range(4):
         V, X, o = [], [], 0
-        for _ in range(9): q = r.normal(0, 0.24, 3) * [1, 1, 0.8] + [0, 0, 0.55]; g = r.uniform(0.18, 0.34); u, v = np.meshgrid(np.linspace(0, 2 * np.pi, 8), np.linspace(-1.5, 1.5, 6), indexing='ij'); V.append(np.dstack([np.cos(u) * np.cos(v), np.sin(u) * np.cos(v), np.sin(v)]).reshape(-1, 3) * g + q); X.append(gitter(8, 6, o)); o += 48
+        for _ in range(9): q = r.normal(0, 0.24, 3) * [1, 1, 0.8] + [0, 0, 0.66]; g = r.uniform(0.15, 0.28); u, v = np.meshgrid(np.linspace(0, 2 * np.pi, 8), np.linspace(-1.5, 1.5, 6), indexing='ij'); V.append(np.dstack([np.cos(u) * np.cos(v), np.sin(u) * np.cos(v), np.sin(v)]).reshape(-1, 3) * g + q); X.append(gitter(8, 6, o)); o += 48
         n = netz(f's{k}', np.concatenate(V) + [*MITTE, 0], np.concatenate(X), st); n.hide_render = True; formen.append(n.data)
     for i, (x, y, z, h, b) in enumerate(P): q = bpy.data.objects.new('s', formen[i % 4]); q.location = (x - MITTE[0], y - MITTE[1], z); q.scale = (b, b, h); q.rotation_euler = (0, 0, r.uniform(0, 6.3)); bpy.context.collection.objects.link(q)
     sag(len(P), 'Pflanzen werfen Schatten')
@@ -78,7 +78,7 @@ def ansicht(ordner, nur, proben=40):
 
 def backe(o, F, probe):
     B, H = (int(v) // (2 if probe else 1) for v in F['bild']); s = bpy.context.scene; b = bpy.data.images.new('fels', B, H, float_buffer=True, alpha=False); m = o.data.materials[0]; t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = b; m.node_tree.nodes.active = t
-    s.cycles.samples = 24 if probe else 96; s.render.bake.margin = 5; s.render.bake.margin_type = 'EXTEND'; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'COLOR'}); a = np.zeros(B * H * 4, np.float32); b.pixels.foreach_get(a); sag('Licht gerechnet'); return a.reshape(H, B, 4)[::-1]
+    s.cycles.samples = 24 if probe else 128; s.render.bake.margin = 5; s.render.bake.margin_type = 'EXTEND'; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'COLOR'}); a = np.zeros(B * H * 4, np.float32); b.pixels.foreach_get(a); sag('Licht gerechnet'); return a.reshape(H, B, 4)[::-1]
 
 
 # ---- Pflanzen: trockener Busch der Bukit-Halbinsel, heller und olivgrüner als auf Nias. Arten und Farben nach den Fotos geschätzt ----
@@ -108,14 +108,14 @@ def trockenbusch(rng):
 def gestruepp(rng):
     n = Netz(); b = haufen(rng, 23, (0, 0, 1.0), (1.9, 1.2, 1.6), 0.55, 0.95, 0.55, -0.65); blaetter(n, rng, b, 56, (0.15, 0.062, 5), kern=0.66)
     for _ in range(22): x, y = rng.uniform(-1.6, 1.6), rng.uniform(-0.7, 0.7); z = rng.uniform(1.4, 3.0); n.rohr([Vector((x * 0.7, y, 0)), Vector((x, y, z * 0.6)), Vector((x * 1.15 + rng.uniform(-0.2, 0.2), y, z))], [0.016, 0.011, 0.004], 0, 4)
-    return n.objekt('busch', [stoff('zweig', (0.20, 0.17, 0.13), 0.9), stoff('blatt', (0.118, 0.150, 0.042), 0.5, 0.30, 0.3, 0.28), stoff('kern', (0.052, 0.066, 0.022), 0.9, streu=0.2)])
+    return n.objekt('busch', [stoff('zweig', (0.20, 0.17, 0.13), 0.9), stoff('blatt', (0.112, 0.178, 0.040), 0.5, 0.34, 0.3, 0.28), stoff('kern', (0.055, 0.082, 0.023), 0.9, streu=0.2)])
 
 
 PFLANZEN = {      # Reihenfolge = Spalte in der Tafel und Art in uluwatu-land.bin (colab/landschaft_uluwatu.py)
     'kokos_a': lambda r: palme(r, 14.0, 1.2, 24, 4.4), 'kokos_b': lambda r: palme(r, 10.5, 2.3, 23, 4.2), 'pandanus': pandanus,
     'trockenbaum': lambda r: krone(r, haufen(r, 24, (0, 0, 4.2), (2.7, 2.4, 2.0), 0.62, 0.7, 0.85, -0.8), [(0, 0, 0), (0.15, 0, 1.0), (0.05, 0, 2.0)], 0.17, 15, (0.15, 0.06, 5), (0.190, 0.185, 0.075), 0.3, 0.30),
-    'akazie': lambda r: krone(r, haufen(r, 34, (0, 0, 5.0), (4.3, 3.7, 1.15), 0.92, 0.48, 0.66, -0.6), [(0, 0, 0), (0.2, 0, 1.3), (0, 0.1, 2.4)], 0.22, 22, (0.17, 0.05, 7), (0.128, 0.160, 0.048), 0.34, 0.55),
-    'baum': lambda r: krone(r, haufen(r, 27, (0.2, 0, 4.4), (3.2, 2.8, 2.6), 1.0, 0.68, 0.66, -0.7), [(0, 0, 0), (-0.1, 0, 1.0), (0.1, 0, 2.1)], 0.22, 21, (0.22, 0.09, 6), (0.105, 0.145, 0.040), 0.30, 0.64),
+    'akazie': lambda r: krone(r, haufen(r, 34, (0, 0, 5.0), (4.3, 3.7, 1.15), 0.92, 0.48, 0.66, -0.6), [(0, 0, 0), (0.2, 0, 1.3), (0, 0.1, 2.4)], 0.22, 22, (0.17, 0.05, 7), (0.122, 0.172, 0.046), 0.34, 0.55),
+    'baum': lambda r: krone(r, haufen(r, 27, (0.2, 0, 4.4), (3.2, 2.8, 2.6), 1.0, 0.68, 0.66, -0.7), [(0, 0, 0), (-0.1, 0, 1.0), (0.1, 0, 2.1)], 0.22, 21, (0.22, 0.09, 6), (0.102, 0.165, 0.038), 0.32, 0.64),
     'trockenbusch': trockenbusch, 'gestruepp': gestruepp}
 
 

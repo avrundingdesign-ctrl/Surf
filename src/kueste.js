@@ -172,8 +172,8 @@ function klippe(shared, name, ENDE) {
     fragmentShader: `varying vec3 vW, vL; varying vec2 vU; uniform sampler2D tFels, tStein; ${SKY_GLSL} void main(){ vec3 D = vW - cameraPosition; float dist = length(D), alpha = 1.; vec3 c = texture2D(tFels, vU).rgb * 1.5, n = abs(normalize(cross(dFdx(vL), dFdy(vL)))); float s = smoothstep(.35, .65, n.x / (n.x + n.z + .001));
       float fein = 2. * mix(texture2D(tStein, vL.xy / 5.).g, texture2D(tStein, vL.zy / 5.).g, s), grob = 2. * mix(texture2D(tStein, vL.xy / 19.).g, texture2D(tStein, vL.zy / 19.).g, s); c *= mix(1., fein, .55 * exp(-dist / 260.)) * mix(1., grob, .45 * exp(-dist / 700.));
       // Am Fuß läuft die Brandung auf und ab: nasser Fels und Schaum
-      vec2 q = vL.xz; float n1 = texture2D(tFoam, q / 63.).b - .5, n2 = texture2D(tFoam, q / 11. + vL.y / 7.).a - .5, lauf = .55 + n1 * 1.6 + .45 * sin(uT * .47 + n1 * 9. + q.x * .021) + .25 * sin(uT * .93 + q.y * .083), h = vW.y; c *= mix(1., .62, smoothstep(lauf + 1.3, lauf + .2, h + n2));
-      c = mix(c, vec3(.86, .88, .88) * (.55 + .35 * uSun.y / .4), clamp(smoothstep(lauf + .25, lauf - .15, h + n2 * .9) * (.55 + .9 * texture2D(tFoam, q / 5.3 + vec2(uT * .02, vL.y / 4.)).r), 0., 1.) * .9); ${ENDE} }` });
+      vec2 q = vL.xz; float n1 = texture2D(tFoam, q / 63.).b - .5, n2 = texture2D(tFoam, q / 11. + vL.y / 7.).a - .5, lauf = .30 + n1 * 1.6 + .45 * sin(uT * .47 + n1 * 9. + q.x * .021) + .25 * sin(uT * .93 + q.y * .083), h = vW.y; c *= mix(1., .62, smoothstep(lauf + 1.3, lauf + .2, h + n2));
+      c = mix(c, vec3(.86, .88, .88) * (.55 + .35 * uSun.y / .4), clamp(smoothstep(lauf + .35, lauf - .25, h + n2 * 1.3) * (.18 + 1.1 * texture2D(tFoam, q / 5.3 + vec2(uT * .02, vL.y / 4.)).r), 0., 1.) * .85); ${ENDE} }` });
   m.userData.bereit = Promise.all([b1, b2, hole(`${name}-fels.bin`).then((b) => { if (!b) return; const f = leseFels(b), g = m.geometry; g.setAttribute('position', new THREE.BufferAttribute(f.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(f.uv, 2)); g.setIndex(f.ix); m.visible = true; })]); return m;
 }
 
@@ -230,7 +230,8 @@ export function createKueste(land, shared, ortSpot) {
   }
   const mB = new THREE.Mesh(netz({ position: [g.pos, 3], color: [g.col, 3], ...(see && { offen: [see.offen, 1] }) }, g.idx), boden), mH = new THREE.Mesh(haeuser(land, sonne, ortSpot.blocks), haus), mT = new THREE.Mesh(pflanzen(land, sonne), baum);
   if (see) gruppe.add(createShorebreak({ ...land, offen: see.offen }, shared, { stand, swell: ortSpot.swell })), gruppe.userData.ufer = shared.uUfer.value;
-  const mF = K.klippe && klippe(shared, ortSpot.datei, ENDE); if (mF) gruppe.userData.bereit = Promise.all([gruppe.userData.bereit, mF.userData.bereit]);
+  const mF = K.klippe && klippe(shared, ortSpot.datei, ENDE); if (K.flach) { const [t, b] = bild(`${ortSpot.datei}-flach.webp`, false, 4), { ecke, breite } = K.flach; Object.assign(shared, { tFlach: { value: t }, uFlachM: { value: new THREE.Matrix4() }, uFlach: { value: new THREE.Vector3(...ecke, breite) } }); gruppe.userData.ufer = shared.uFlachM.value; gruppe.userData.bereit = Promise.all([gruppe.userData.bereit, b]); }      // Riffplatte fürs Wasser, siehe water.js
+  if (mF) gruppe.userData.bereit = Promise.all([gruppe.userData.bereit, mF.userData.bereit]);
   for (const [m, r] of [[mT, 0.3], [mH, 0.4], ...(mF ? [[mF, 0.45]] : []), [mB, 0.5]]) { m.frustumCulled = false; m.renderOrder = r; gruppe.add(m); }                                  // Bäume zuerst, dann ist der Boden dahinter schon verdeckt
   gruppe.userData.dreiecke = gruppe.children.reduce((s, m) => s + (m.geometry.index?.count ?? 0) / 3, 0); return gruppe;
 }

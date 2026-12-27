@@ -204,7 +204,7 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
       ${SKY_GLSL}
       uniform float uWeiss, uRand, uRest;
       ${ZONE_GLSL} uniform vec4 uHand[8];                                 // Wo eine Hand durchs Wasser ging: x, z, Alter in s, Stärke
-      uniform float uUnter;
+      uniform float uUnter;${shared.tFlach ? ' uniform sampler2D tFlach; uniform highp mat4 uFlachM; uniform vec3 uFlach;' : ''}
       #ifdef GIPFEL
       #define TRUEB uUnter      // von vorn schaut man auch über Wasser unter die Lippe der anderen Gipfel
       #else
@@ -304,6 +304,7 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
         vec3 body = mix(TIEF, HELL, up * .75 + .25 * big);
         float str = mix(.49, texture2D(tFoam, m * vec2(.035,.33) + .6).a, da);                              // Schlieren im hochgezogenen Wasser
         body += WAND * face * (.25 + .5 * mid + .75 * str) * mix(.45, 1.25, smoothstep(.2, 2.9, hoch)) + glow * .62;
+        ${shared.tFlach ? `{ vec3 q = (uFlachM * vec4(vP, 1.)).xyz; vec2 f = texture2D(tFlach, (vec2(q.x, -q.z) - uFlach.xy) / uFlach.z).rg; body = mix(body, mix(vec3(.014,.066,.056), vec3(.034,.215,.180), smoothstep(.2, .8, f.g)) * (.55 + .45 * up), f.r * (1. - .8 * face) * .9); }` : ''}      // über der Riffplatte türkis, dunkle Flecken sind Riff [geschätzt nach Video und Fotos]
         body = mix(body, BLASEN, clamp(cov * .55, 0., .5) * (1. - vA.x));             // Luftblasen unter der Oberfläche
         vec3 col = mix(body, refl, F);
         vec3 H = normalize(uSun - V); float nh = max(dot(n, H), 0.);
