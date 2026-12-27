@@ -21,22 +21,26 @@
   #weg { position:absolute; left:40px; bottom:36px; display:none; align-items:center; gap:16px; font:600 22px/1 "Bahnschrift","Segoe UI",sans-serif } #weg i { width:0; height:0; border:11px solid transparent; border-top:0; border-bottom:26px solid var(--ink); filter:drop-shadow(0 1px 6px rgba(0,25,35,.6)) }
   #hud.see #weg { display:flex } #hud.see #speed, #hud.see #gain, #hud.see #line { display:none } #tip small { font-size:16px; font-weight:500 }
   kbd { font:600 .82em "Bahnschrift","Segoe UI",sans-serif; display:inline-block; min-width:1.9em; padding:.1em .5em; text-align:center; border:1.5px solid currentColor; border-radius:5px; margin:0 .1em }
-  #menu { display:grid; align-content:safe end; overflow-y:auto; padding:0 0 7vh 6vw; background:linear-gradient(78deg,rgba(4,26,34,.80) 0,rgba(4,26,34,.45) 38%,rgba(4,26,34,0) 66%); transition:opacity .45s; pointer-events:auto; cursor:pointer }
+  /* Menü am Spot: oben links, wo man ist, unten links Bretter und Start, rechts Swell und Wind, ganz unten eine ruhige Zeile. Dazwischen läuft die Welle */
+  #menu { display:flex; flex-direction:column; gap:20px; overflow-y:auto; padding:5vh 5vw 3.5vh 6vw; background:linear-gradient(0deg,rgba(4,26,34,.7) 0,rgba(4,26,34,0) 22vh),linear-gradient(78deg,rgba(4,26,34,.80) 0,rgba(4,26,34,.45) 38%,rgba(4,26,34,0) 66%); transition:opacity .45s; pointer-events:auto }
+  #menu > * { flex:none } #menu > .unten { margin-top:auto } #menu .weltkarte { display:inline-block; margin:0 0 24px; color:inherit; text-decoration:none; font-weight:600; border-radius:6px } #menu .weltkarte::before { content:'‹'; margin-right:.5em } #menu .weltkarte:hover { text-decoration:underline; text-underline-offset:4px }
   #menu.off { opacity:0; pointer-events:none }
   h1 { font:italic 700 clamp(64px,11vw,150px)/.85 Georgia,"Times New Roman",serif; letter-spacing:-.045em; margin:0 0 26px -.04em }
-  #menu p { margin:0 0 22px; max-width:34em; font-size:18px } dl { display:grid; grid-template-columns:max-content 1fr; gap:9px 20px; margin:0 0 30px; max-width:36em } dt { white-space:nowrap } dd { margin:0 }
-  #go { justify-self:start; font:600 20px "Segoe UI",sans-serif; color:var(--deep); background:var(--ink); border:0; border-radius:8px; padding:13px 26px; cursor:pointer } #go:hover { background:#fff } #andere { justify-self:start; margin-top:14px } #go:focus-visible { outline:3px solid var(--coral); outline-offset:3px }
+  #menu h1 { width:fit-content; margin-bottom:.24em } #menu .oben > p { margin:0 0 6px; max-width:min(38em,100%); font-size:18px; text-wrap:balance } #menu .oben > #rekord { font-size:15px; color:#ffd9a0 } #rekord:empty { display:none } #menu dl { margin:22px 0 0; max-width:min(42em,100%) } @media (min-width:1080px) { #menu .oben { max-width:47vw } } dl { display:grid; grid-template-columns:max-content 1fr; gap:9px 20px; margin:0 0 30px; max-width:36em } dt { white-space:nowrap } dd { margin:0 }
+  .start { display:flex; flex-wrap:wrap; align-items:center; gap:12px 24px } #go { font:600 20px "Segoe UI",sans-serif; color:var(--deep); background:var(--ink); border:0; border-radius:8px; padding:13px 26px; cursor:pointer } #go:hover { background:#fff } #go:focus-visible { outline:3px solid var(--coral); outline-offset:3px }
   .knopf, #ein button, #pBrett button { font:inherit; color:inherit; background:none; padding:3px 12px; border:1.5px solid rgba(244,239,228,.45); border-radius:6px; cursor:pointer } .knopf:hover, #ein button:hover, #pBrett button:hover { border-color:var(--ink) } [hidden] { display:none !important }
   .knopf.voll, #pBrett button[aria-pressed=true], #film button[aria-pressed=true] { background:var(--ink); color:var(--deep); border-color:var(--ink) } :is(.knopf, #ein button, #ein input, #pBrett button):focus-visible { outline:3px solid var(--coral); outline-offset:3px }
-  #menu #rekord { font-size:14px; margin:-6px 0 14px; opacity:.85 }
-  #ein { display:flex; flex-wrap:wrap; align-items:center; gap:8px; justify-self:start; margin-top:14px; cursor:default; font-size:15px } #ein label { display:flex; align-items:center; gap:10px; margin-right:6px } #ein input { width:110px; margin:0; accent-color:#7fe3d0; cursor:pointer }
+  #ein { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:15px } #ein label { display:flex; align-items:center; gap:10px; margin-right:6px } #ein input { width:110px; margin:0; accent-color:#7fe3d0; cursor:pointer }
+  /* im Menü eine Zeile Text statt einer Knopfwand, in der Pause bleiben es Knöpfe */
+  .fuss { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px 28px; margin-top:16px; font-size:15px; text-shadow:0 1px 8px rgba(0,25,35,.7) } #menu #ein { gap:6px 20px } #menu #ein label { margin:0 } #menu #ein input { width:90px } #menu #ein button { padding:3px 0; border-color:transparent; border-width:0 } #menu #ein button:hover, #haus a:hover { text-decoration:underline; text-underline-offset:4px } #menu #ein #haltung button { text-shadow:none; padding:2px 10px; border:1.5px solid rgba(244,239,228,.45) } #menu #ein #haltung button:hover { text-decoration:none; border-color:var(--ink) }
+  #haus { display:flex; align-items:center; gap:22px } #haus a { color:inherit; text-decoration:none; border-radius:6px } #marke { display:flex; align-items:center; gap:7px } #marke em { font:italic 700 20px/1 Georgia,"Times New Roman",serif; letter-spacing:-.03em } #haus a:focus-visible, #menu .weltkarte:focus-visible, #spot a:focus-visible, .tafel a:focus-visible { outline:3px solid var(--coral); outline-offset:3px }
   #wipe { background:radial-gradient(circle at 50% 40%,rgba(190,225,225,.85),rgba(20,95,105,.93) 55%,rgba(4,34,44,.98)); opacity:0 }
   /* Punkte nach einer Welle, oben links. Danach steht dort nur noch der Stand der Runde */
   #karte { position:absolute; left:40px; top:34px; max-width:24em; opacity:0; transition:opacity .4s } #karte.on { opacity:1 } #karte p { margin:6px 0 0 } #karte .rekord { color:#ffd9a0; font-weight:600 } #karte .rekord:empty { display:none } #karte .leise { font-size:14px; margin-top:12px }
   .note { font:600 64px/1 "Bahnschrift","Segoe UI",sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.02em } .wort { font-size:22px; font-weight:600; margin-left:12px }
   #stand { position:absolute; left:40px; top:34px; font-weight:600; opacity:0; transition:opacity .4s } #stand.on { opacity:.9 }
   #end { display:grid; place-items:center; overflow-y:auto; padding:16px; opacity:0; visibility:hidden; transition:opacity .25s, visibility .25s; background:rgba(4,26,34,.38) } #end.on { opacity:1; visibility:visible; pointer-events:auto }
-  .tafel { width:min(980px,100%); padding:26px 32px 28px; border-radius:12px; background:rgba(4,26,34,.82) } .tafel h2 { font:italic 700 46px/1 Georgia,"Times New Roman",serif; letter-spacing:-.03em; margin:0 0 18px } .reihe { display:flex; flex-wrap:wrap; gap:8px } .reihe .knopf { padding:7px 15px }
+  a.knopf { text-decoration:none } .tafel { width:min(980px,100%); padding:26px 32px 28px; border-radius:12px; background:rgba(4,26,34,.82) } .tafel h2 { font:italic 700 46px/1 Georgia,"Times New Roman",serif; letter-spacing:-.03em; margin:0 0 18px } .reihe { display:flex; flex-wrap:wrap; gap:8px } .reihe .knopf { padding:7px 15px }
   #end .spalten { display:grid; grid-template-columns:1.1fr 1fr; gap:26px 36px; margin-top:24px } #end section { margin:0 0 20px } #end section:last-child { margin-bottom:0 } #end p { margin:0 0 6px } #end .leise { font-size:14px; opacity:.8 } #end h3 { font:600 16px/1.3 inherit; font-size:16px; margin:0 0 8px } #end #stufen { margin:0 } #end #stufen span { flex-basis:100%; margin:2px 0 0 } #pBrett { display:flex; flex-wrap:wrap; gap:6px } #pEin #ein { margin:0 } #pStufe small { display:block; font-size:14px; color:#ffd9a0 }
   .noten { display:flex; flex-wrap:wrap; gap:4px 16px; margin:0 0 8px; font:600 26px/1.15 "Bahnschrift","Segoe UI",sans-serif; font-variant-numeric:tabular-nums } .noten span { opacity:.55 } .noten .zaehlt { opacity:1; border-bottom:3px solid #7fe3d0 }
   @media (max-width:820px) { #end .spalten { grid-template-columns:1fr } } @media (max-height:760px) { .tafel { padding:16px 26px 18px } .tafel h2 { font-size:34px; margin-bottom:12px } #end .spalten { margin-top:16px; gap:16px 32px } #end section { margin-bottom:14px } }
@@ -45,21 +49,17 @@
   /* Wiederholung */
   #film { opacity:0; visibility:hidden; transition:opacity .3s, visibility .3s; text-shadow:0 1px 10px rgba(0,25,35,.55) } #film.on { opacity:1; visibility:visible } #film .oben { position:absolute; left:40px; top:34px } #film .oben p { margin:6px 0 0 } #film .jetzt { position:absolute; left:0; right:0; top:11%; text-align:center; font-size:22px; font-weight:600 }
   #film .unten { position:absolute; left:0; right:0; bottom:0; padding:60px 40px 26px; background:linear-gradient(0deg,rgba(4,26,34,.72),rgba(4,26,34,0)); pointer-events:auto } #film .leiste { height:18px; display:flex; align-items:center; cursor:pointer; margin-bottom:10px } #film .leiste div { flex:1; height:4px; border-radius:2px; background:rgba(244,239,228,.28); overflow:hidden } #film i { display:block; height:100%; background:#7fe3d0; transform-origin:0 50%; transform:scaleX(0) } #film .reihe { align-items:center } #film .reihe span { margin-left:auto; font-size:14px; opacity:.85 } #film .knopf { background:rgba(4,26,34,.35) }
-  #spot { cursor:default; margin:0 0 26px; max-width:36em } #spot p { margin:0 0 12px } #spot div { display:flex; gap:8px; align-items:baseline; margin:0 0 8px } #spot span { width:7em } #spot small { display:block; margin-top:12px; opacity:.75 }
-  @media (min-width:1080px) { #spot { position:absolute; top:7vh; right:5vw; width:min(33em,40vw); margin:0; padding:20px 24px; border-radius:12px; background:rgba(4,26,34,.62) } }      /* neben statt über den Tasten, sonst passt das Menü nicht auf den Bildschirm */
-  @media (max-height:940px) { h1 { font-size:clamp(48px,11vh,96px); margin-bottom:16px } dl { gap:6px 20px; margin-bottom:18px } #menu { padding-bottom:4vh } }
-  @media (max-height:720px) and (min-width:1080px) { #spot { top:2vh; padding:12px 18px } #spot p { margin-bottom:8px; font-size:16px } #spot div { margin-bottom:5px } #spot small { font-size:11px; margin-top:6px } }
-  #spot a, #andere a { color:inherit; text-decoration:none; padding:3px 12px; border:1.5px solid rgba(244,239,228,.45); border-radius:6px } #spot a:hover, #andere a:hover { border-color:var(--ink) } #spot a.an, #andere a.an { background:var(--ink); color:var(--deep); border-color:var(--ink) }
-  .titel { display:flex; flex-wrap:wrap; align-items:flex-end; gap:0 22px; margin:0 0 26px } .titel h1 { margin-bottom:0 } #marke { display:flex; align-items:center; gap:8px; color:inherit; text-decoration:none; font-weight:600; font-size:18px; padding:4px 0; border-radius:6px } #marke:hover span { text-decoration:underline; text-underline-offset:4px } #marke:focus-visible, #andere a:focus-visible, #spot a:focus-visible, .tafel a:focus-visible { outline:3px solid var(--coral); outline-offset:3px }
-  .logo { display:inline-block; height:58px; aspect-ratio:6/5; background:currentColor; -webkit-mask:url(trin-logo.svg) center/contain no-repeat; mask:url(trin-logo.svg) center/contain no-repeat }
-  @media (max-height:940px) { .titel { margin-bottom:16px } } @media (max-height:740px) { .titel { margin-bottom:8px } .logo { height:42px } }
-  #andere #sprache { border-color:transparent; text-decoration:underline; text-underline-offset:4px } #spot small a { padding:0; border:0; text-decoration:underline }
+  #spot { max-width:36em } #spot p { margin:0 0 12px } #spot div { display:flex; gap:8px; align-items:baseline; margin:0 0 8px } #spot span { width:7em } #spot small { display:block; margin-top:12px; opacity:.75 }
+  @media (min-width:1080px) { #spot { position:absolute; top:5vh; right:5vw; width:min(33em,40vw); padding:20px 24px; border-radius:12px; background:rgba(4,26,34,.62) } } @media (max-width:1079px) { #spot div { flex-wrap:wrap } #menu > :is(#spot, #wind) { order:1 } }
+  @media (max-height:940px) { h1 { font-size:clamp(48px,11vh,96px); margin-bottom:16px } dl { gap:6px 20px; margin-bottom:18px } } @media (max-height:860px) { #menu { padding-top:4vh; padding-bottom:2.5vh; gap:14px } #menu .weltkarte { margin-bottom:20px } #menu .oben > p { font-size:16px } #menu dl { gap:4px 18px; margin-top:14px; font-size:14px } .fuss { margin-top:12px } }
+  #spot a { color:inherit; text-decoration:none; padding:3px 12px; border:1.5px solid rgba(244,239,228,.45); border-radius:6px } #spot a:hover { border-color:var(--ink) } #spot a.an { background:var(--ink); color:var(--deep); border-color:var(--ink) } #spot small a { padding:0; border:0; text-decoration:underline }
+  .logo { display:inline-block; height:34px; aspect-ratio:6/5; background:currentColor; -webkit-mask:url(trin-logo.svg) center/contain no-repeat; mask:url(trin-logo.svg) center/contain no-repeat }
   .ruhig, .ruhig * { cursor:none !important } button:disabled { opacity:.6; cursor:default }
   #karte .online:empty { display:none }
   /* Bestenliste */
   #tabelle { display:grid; place-items:center; overflow-y:auto; padding:16px; opacity:0; visibility:hidden; transition:opacity .2s, visibility .2s; background:rgba(4,26,34,.5) } #tabelle.on { opacity:1; visibility:visible; pointer-events:auto } #tabelle .tafel { width:min(620px,100%); background:rgba(4,26,34,.95) } #tabelle h2 { margin-bottom:4px } #tabelle .wo { margin:0 0 16px; font-size:18px }
   #tabelle table { width:100%; border-collapse:collapse } #tabelle td { padding:7px 8px; border-top:1px solid rgba(244,239,228,.18) } #tabelle td:first-child { width:2.6em; font:600 18px "Bahnschrift","Segoe UI",sans-serif; font-variant-numeric:tabular-nums } #tabelle td:nth-child(2) { font-weight:600; overflow-wrap:anywhere } #tabelle td:nth-child(3) { font-size:14px; opacity:.8 } #tabelle td:last-child { text-align:right; font-weight:600; font-variant-numeric:tabular-nums } #tabelle .ich td { background:rgba(127,227,208,.18) }
-  #tabelle p { margin:0 0 10px } #tabelle p:empty { display:none } #tabelle .eigen { margin-top:14px; font-weight:600 } #tabelle .unten { margin-top:18px } #tabelle .gast strong { display:block; font-size:18px } #tabelle a.knopf { text-decoration:none } #tabelle .reihe { margin-bottom:14px }
+  #tabelle p { margin:0 0 10px } #tabelle p:empty { display:none } #tabelle .eigen { margin-top:14px; font-weight:600 } #tabelle .unten { margin-top:18px } #tabelle .gast strong { display:block; font-size:18px } #tabelle .reihe { margin-bottom:14px }
   #tabelle form label { display:block; font-weight:600; margin-bottom:6px } #tabelle form input { font:inherit; color:var(--deep); background:var(--ink); border:0; border-radius:6px; padding:8px 12px; width:14em; max-width:100% } #tabelle form input:focus-visible { outline:3px solid var(--coral); outline-offset:3px } #tabelle form small { display:block; margin:6px 0 14px; opacity:.85 } #tabelle .fehler { color:#ffb59f; font-weight:600 }
   /* Laden, Handy, Fehler. Liegt über allem, bis das Spiel bereit ist */
   #laden { position:fixed; inset:0; z-index:9; display:grid; place-content:center; justify-items:start; gap:0; padding:24px; background:var(--deep); transition:opacity .5s, visibility .5s } #laden.weg { opacity:0; visibility:hidden } #laden > * { width:min(26em,calc(100vw - 48px)) } #laden h2 { font-size:26px; line-height:1.2; margin:0 0 10px } #laden p { margin:0 0 20px; font-size:18px }
@@ -82,22 +82,26 @@
   <div id="karte"><span class="note"></span><span class="wort"></span><p class="was"></p><p class="rekord"></p><p class="online"></p><p class="leise"><kbd>V</kbd> von außen ansehen &nbsp; <kbd>P</kbd> Pause</p></div>
 </div>
 <div class="layer" id="menu">
-  <div class="titel"><h1>Surf It</h1><a id="marke" data-fest href="/surf-it" aria-label="Zurück zu TRIN"><span>by</span><i class="logo"></i></a></div>
-  <dl>
-    <dt>Im Wasser</dt><dd><kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, <kbd>Leertaste</kbd> aufstehen</dd>
-    <dt>Auf der Welle</dt><dd data-seite><kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> beim Runterfahren halten, unten loslassen: das gibt Tempo</dd>
-    <dt>Jederzeit</dt><dd><kbd>P</kbd> Pause, <kbd>R</kbd> zurück ins Line-up, <kbd>V</kbd> von außen</dd>
-  </dl>
-  <div id="stufen"></div>
-  <p id="rekord"></p>
-  <div id="boards"></div>
-  <button id="go">Ins Line-up</button>
-  <div id="ein"><label><span>Ton</span> <input id="ton" type="range" min="0" max="100" step="5"></label><div id="haltung"></div><button type="button" id="hinweise"></button><button type="button" id="koerper" hidden></button><button type="button" id="voll">Vollbild <kbd>F</kbd></button><button type="button" id="mehrTasten">Alle Tasten</button><button type="button" id="liste" hidden>Bestenliste <kbd>L</kbd></button></div>
-  <nav id="andere"><a data-spot="">Übungswelle</a> <a data-spot="hossegor">Hossegor</a> <a data-spot="saint-leu">Saint-Leu</a> <a data-spot="pipeline">Pipeline</a> <a data-spot="nias">Nias</a> <a data-spot="uluwatu">Uluwatu</a> <a data-spot="nazare">Nazaré</a> <a id="sprache" data-fest></a></nav>
+  <div class="oben">
+    <a class="weltkarte" data-fest></a><h1 data-fest></h1><p id="wo" data-fest></p><p id="rekord" data-fest></p>
+    <dl>
+      <dt>Im Wasser</dt><dd><kbd>A</kbd> <kbd>D</kbd> im Wechsel paddeln, <kbd>Leertaste</kbd> aufstehen</dd>
+      <dt>Auf der Welle</dt><dd data-seite><kbd>A</kbd> <kbd>D</kbd> die Wand hoch und runter. <kbd>Strg</kbd> beim Runterfahren halten, unten loslassen: das gibt Tempo</dd>
+      <dt>Jederzeit</dt><dd><kbd>P</kbd> Pause, <kbd>R</kbd> zurück ins Line-up, <kbd>V</kbd> von außen</dd>
+    </dl>
+  </div>
+  <div class="unten">
+    <div id="boards"></div>
+    <div class="start"><button type="button" id="go">Ins Line-up</button><div id="stufen"></div></div>
+    <div class="fuss">
+      <div id="ein"><label><span>Ton</span> <input id="ton" type="range" min="0" max="100" step="5"></label><div id="haltung"></div><button type="button" id="hinweise"></button><button type="button" id="koerper" hidden></button><button type="button" id="voll">Vollbild <kbd>F</kbd></button><button type="button" id="mehrTasten">Alle Tasten</button><button type="button" id="liste" hidden>Bestenliste <kbd>L</kbd></button></div>
+      <div id="haus"><a id="marke" data-fest href="/surf-it" aria-label="Zurück zu TRIN"><em>Surf It</em> by <i class="logo"></i></a><a id="sprache" data-fest></a></div>
+    </div>
+  </div>
 </div>
 <div class="layer" id="end" role="dialog" aria-label="Pause"><div class="tafel">
   <h2>Pause</h2>
-  <div class="reihe"><button type="button" class="knopf voll" id="weiter">Weiter <kbd>P</kbd></button><button type="button" class="knopf" id="lineup">Ins Line-up <kbd>R</kbd></button><button type="button" class="knopf" id="letzte">Letzte Welle ansehen <kbd>V</kbd></button><button type="button" class="knopf" id="beste">Beste Welle ansehen</button><button type="button" class="knopf" id="zumMenue">Zum Menü</button></div>
+  <div class="reihe"><button type="button" class="knopf voll" id="weiter">Weiter <kbd>P</kbd></button><button type="button" class="knopf" id="lineup">Ins Line-up <kbd>R</kbd></button><button type="button" class="knopf" id="letzte">Letzte Welle ansehen <kbd>V</kbd></button><button type="button" class="knopf" id="beste">Beste Welle ansehen</button><button type="button" class="knopf" id="zumMenue">Zum Menü</button><a class="knopf weltkarte" data-fest></a></div>
   <div class="spalten"><div>
     <section><h3>Deine Wellen</h3><div id="runde"></div></section>
     <section id="pStufe"><small></small></section>
@@ -121,7 +125,7 @@
     <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>im Wechsel paddeln, einseitig lenken</dd>
     <dt><kbd>Leertaste</kbd></dt><dd>aufstehen, sobald die Welle das Brett mitnimmt</dd>
     <dt><kbd>S</kbd></dt><dd>aufsitzen, mit <kbd>A</kbd> oder <kbd>D</kbd> schnell drehen</dd>
-    <dt><kbd>Strg</kbd></dt><dd>duckdiven</dd>
+    <dt><kbd>Strg</kbd></dt><dd>duckdiven, beim Tauchen mit <kbd>A</kbd> oder <kbd>D</kbd> lenken</dd>
     <dt><kbd>W</kbd></dt><dd>umschauen</dd>
   </dl><h3>Jederzeit</h3><dl>
     <dt>Maus</dt><dd>Taste halten und ziehen: umsehen, auch nach unten auf Beine und Brett</dd>

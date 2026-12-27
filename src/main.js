@@ -55,7 +55,8 @@ if (gast) opt.set('haltung', 'goofy'); if (gast) for (const [k, v] of Object.ent
 const sim = opt.get('welle') === 'colab' ? await fetch('welle_colab.bin').then((r) => (r.ok && !r.headers.get('content-type')?.includes('html') ? r.arrayBuffer().then(readSim) : null)).catch(() => null) : null;
 if (opt.has('welle') && !sim) console.warn('Keine simulierte Welle gefunden: erst node colab/einlesen.mjs szurf_test.szurf ausführen');
 // ?spot=saint-leu und ?spot=pipeline fahren einen echten Spot, dort kommen die Sektionen aus dem gerechneten Swell
-const spot = await ladeSpot(opt); if (spot) spotMenue(spot, $('#go')); if (spot?.ort.sonne) SUN.fromArray(sonneZurWelle(spot.ort.sonne, spot.swell));
+const spot = await ladeSpot(opt), HIER = spot ? opt.get('spot') : 'uebung', ORTE = { uebung: 'Übungswelle', hossegor: 'Hossegor', 'saint-leu': 'Saint-Leu', pipeline: 'Pipeline', nias: 'Nias', uluwatu: 'Uluwatu', nazare: 'Nazaré' };
+$('#menu h1').textContent = t(ORTE[HIER]); $('#wo').innerHTML = spot ? spotMenue(spot, $('#menu .unten'), t(ORTE[HIER])) : t('Ein erfundenes Riff für den Anfang. Immer eine Linke.'); if (spot?.ort.sonne) SUN.fromArray(sonneZurWelle(spot.ort.sonne, spot.swell));
 const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot = new Autopilot(), pilotW = new PaddelPilot({ weg: opt.get('weg') ?? 'innen' }), input = new Input(), sound = new Sound();
 const mitDuenung = opt.get('duenung') !== 'aus';      // Dünung bis zum Horizont, an allen Spots
 const shared = {
@@ -106,13 +107,13 @@ function neueForm() {
   wave.form(P); zeigeForm(P, typen); nachForm();
 }
 function windNeu() { fuelleUniforms(shared, wind); clearTimeout(formT); formT = setTimeout(neueForm, 180); }
-const windmenu = new WindMenu(wind, { lauf: spot ? wave.lauf(wave.ende / 2) : null, wunsch: windWunsch(opt), onChange: windNeu }), windPlatz = () => ($('#spot') ? $('#spot').append(windmenu.el) : $('#boards').before(windmenu.el));
+const windmenu = new WindMenu(wind, { lauf: spot ? wave.lauf(wave.ende / 2) : null, wunsch: windWunsch(opt), onChange: windNeu }), windPlatz = () => ($('#spot') ? $('#spot').append(windmenu.el) : $('#menu .unten').before(windmenu.el));
 windPlatz(); fuelleUniforms(shared, wind);
 // Riesenswell: die Wahl gilt wie die Stufe ab dem nächsten Start, im Menü sieht man sie sofort
 const riesen = new RiesenMenu(windmenu.el, lager, opt.has('riesig') ? opt.get('riesig') !== '0' : null, () => { if (mode === 'menu') restart('menu'); else zeigePause(); zeigeRiesig(); });
 const spaeter = gross ? t('Gilt ab dem nächsten Mal am Seil mit R. Dann beginnt auch eine neue Runde.') : t('Gilt ab dem nächsten Start im Line-up. Dann beginnt auch eine neue Runde.');
 function zeigeRiesig() {
-  const plus = riesen.an ? RIESIG : 0, hoch = spot ? spotHoehe(spot.swell, plus) : zahl(Math.max(...TYPES.map((T) => T.H)) + plus); if (spot) $('#spot .hoch').textContent = hoch;
+  const plus = riesen.an ? RIESIG : 0, hoch = spot ? spotHoehe(spot.swell, plus) : zahl(Math.max(...TYPES.map((T) => T.H)) + plus); if (spot) $('#wo .hoch').textContent = hoch;
   riesen.sage(t('bis {0} m', hoch) + (plus && spot ? t(', angepasst') : ''), riesen.an !== riesig ? spaeter : !riesig ? '' : spot ? t('{0} m höher als gerechnet. Wo sie bricht, bleibt wie beim gewählten Swell.', RIESIG) : t('Höher, schneller und länger. Eigene Rekorde.'));
 }
 if (gross) { riesen.an = false; riesen.el.hidden = true; }      // größer geht es dort nicht mehr. Die gemerkte Wahl für die anderen Wellen bleibt
@@ -123,7 +124,7 @@ riesig = riesen.an; neueForm(); zeigeRiesig();
 const LAENGE = 260;                                             // Übungswelle, m
 let mode = 'menu', oz = 0, acc = 0, last = 0, hints = lager.getItem('szurf.hinweise') !== 'aus', external = null, forced = null, forcedW = null, landE = 0, secAt = null, teppich = 0;
 const DT = 1 / 240, lauf = gross ? new Schlepp(wave, surfer) : new Ablauf(wave, surfer), inSee = () => lauf.modus === 'paddeln', wartet0 = () => lauf.modus !== 'ride'; if (duenung) lauf.lineup.vorlauf = DUENUNG.vorlauf;
-const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), HIER = spot ? opt.get('spot') : 'uebung', ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt', 'closeout', 'tube', 'seite'].some((k) => opt.has(k)), online = new Online(lager);
+const wertung = new Wertung(), rekorde = new Rekorde(lager), lernen = new Lernen(lager), ORT = () => HIER + (riesig ? '-riesig' : ''), ZAEHLT = !['nur', 'auto', 'form', 'welle', 'fahrt', 'closeout', 'tube', 'seite'].some((k) => opt.has(k)), online = new Online(lager);
 // Rechte in Nazaré: ?seite=rechts oder links erzwingt eine Seite, sonst entscheidet der Zufall, siehe ZUG.rechte in schlepp.js
 if (gross) { lauf.neueWelle = neueWelle; if (opt.has('seite')) lauf.rechte = opt.get('seite') === 'rechts' ? 1 : 0; if (!lauf.rechte) { wave.seite = 1; neueWelle(); } }      // die erste Welle ist da schon ausgelost
 if (GRUND[HIER] && lauf.lineup && opt.get('grund') !== 'aus') { riff = new Riff(HIER, shared, wave, spot, lauf.lineup); scene.add(riff.gruppe); riff.laden(renderer, camera, scene, Math.max(4, aniso)).catch((e) => { console.warn('Meeresboden:', e.message ?? e); scene.remove(riff.gruppe); riff = null; }); }
@@ -144,13 +145,13 @@ function restart(m, seed = Math.floor(Math.random() * 1e6)) {
   if (riesen.an !== riesig) { riesig = riesen.an; clearTimeout(formT); neueForm(); zeigeRiesig(); }
   mode = m === 'menu' ? 'menu' : 'spiel'; if (!gross) wave.seite = SEITE ?? spot?.swell.seite ?? 1; wave.reset({ seed, only: opt.get('nur'), laenge: LAENGE, tempo: stufe.tempo, closeout: m === 'menu' ? null : closeoutFuer(stufe), ...(spot && { eigen: m === 'menu' ? null : closeoutHier(spot.ort, spot.swell, stufe === STUFEN.leicht, opt.has('closeout') ? +opt.get('closeout') : null) }) }); wave.time = Math.random() * 40; secAt = null;
   m === 'paddeln' || (gross && m === 'menu') ? lauf.start({ seed, links: m === 'menu' && !(lauf.rechte >= 1) }) : lauf.stehend({ seed }); pilot.reset(); pilotW.reset(); rig.reset(); trail.reset(); linse.neu(); figur?.userData.neu(); landE = null; live.neu(); auf = null;
-  platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') zeigeRekord();
+  platz(m === 'menu'); $('#menu').classList.toggle('off', m !== 'menu'); $('#hud').classList.toggle('on', m !== 'menu'); $('#end').classList.remove('on'); $('#wipe').style.opacity = 0; zeigeStand(); if (m === 'menu') { zeigeRekord(); zeigeHilfe(); }
 }
 function stelleBrett(b) { board.set(b); shared.uBrett.value.set(b.length / BOARDS.shortboard.length, b.width / BOARDS.shortboard.width); if (figur) { board.traverse((o) => { o.castShadow = o.receiveShadow = true; }); figur.userData.setBrett(b); figur.userData.unterBrett(board); } }
 // Körper ein- und ausblenden: mit dem Knopf oder mit K, die Wahl bleibt gespeichert. Aus kostet er auch keine Rechenzeit
 function koerperAn(an) { figur.userData.zeigen(an); sun.shadow.intensity = an ? 1 : 0; renderer.shadowMap.autoUpdate = an; schalter('#koerper', t('Körper'), an); $('#koerper').hidden = false; lager.setItem('szurf.koerper', an ? 'an' : 'aus'); }
 if (figur) koerperAn(lager.getItem('szurf.koerper') !== 'aus');
-const boards = new BoardMenu($('#boards'), gross ? 'tow' : opt.get('brett'), frei, (b) => { lauf.setBoard(b); stelleBrett(b); if (mode === 'menu') restart('menu'); else zeigePause(); });
+const boards = new BoardMenu($('#boards'), gross ? 'tow' : opt.get('brett'), frei, (b) => { lauf.setBoard(b); stelleBrett(b); zeigePause(); });      // im Menü fährt die Welle dahinter weiter, sonst springt das Bild beim Durchblättern
 lauf.setBoard(boards.board); stelleBrett(boards.board);
 
 // --- Links und rechts, Goofy und Regular ---
@@ -171,7 +172,7 @@ hinweise(hints); { const l = lager.getItem('szurf.ton'); ton(l !== null && Numbe
 let vorStumm = sound.laut || 0.7;
 const knopf = (q, fn) => $(q).addEventListener('click', (e) => { e.stopPropagation(); if (e.detail) e.currentTarget.blur(); fn(); });      // mit der Maus geklickt: den Knopf gleich wieder loslassen, sonst nimmt er die Leertaste weg
 // Stufe, Wind, Ton und Schalter gibt es nur einmal: Sie ziehen zwischen Menü und Pause um
-function platz(menu) { if (menu) { $('#rekord').before(stufen.el); $('#andere').before($('#ein')); windPlatz(); } else { $('#pStufe').prepend(stufen.el); $('#pEin').append($('#ein')); $('#pWind').append(windmenu.el); } }
+function platz(menu) { if (menu) { $('#go').after(stufen.el); $('#haus').before($('#ein')); windPlatz(); } else { $('#pStufe').prepend(stufen.el); $('#pEin').append($('#ein')); $('#pWind').append(windmenu.el); } }
 
 // Zuerst das Vollbild, dann rechnen: Browser erlauben es nur kurz nach dem Klick
 function go() { if (mode !== 'menu') return; vollbild(); sound.start(); restart('paddeln'); }
@@ -187,11 +188,15 @@ function pausiere() { if (mode !== 'spiel') return; mode = 'pause'; tipT = melde
 const pauseBild = (an) => { $('#end').classList.toggle('on', an); $('#hud').classList.toggle('on', !an); };
 function weiter() { if (mode !== 'pause') return; mode = 'spiel'; pauseBild(false); document.activeElement?.blur?.(); vollbild(); }
 function tasten(an) { $('#tasten').classList.toggle('on', an); if (an) $('#tastenZu').focus(); else if ($('#tasten').contains(document.activeElement)) document.activeElement.blur(); }
-$('#menu').addEventListener('click', go); $('#andere').addEventListener('click', (e) => e.stopPropagation()); for (const a of document.querySelectorAll('#andere a[data-spot]')) { const q = new URLSearchParams(a.dataset.spot && { spot: a.dataset.spot }); for (const k of ['lang', 'fenster', 'skala']) if (opt.has(k)) q.set(k, opt.get(k)); a.href = '?' + q; if (a.dataset.spot === (spot ? HIER : '')) a.className = 'an'; }
-{ const q = new URLSearchParams(location.search); q.set('lang', SPRACHE === 'de' ? 'en' : 'de'); Object.assign($('#sprache'), { href: '?' + q, textContent: SPRACHE === 'de' ? 'English' : 'Deutsch', lang: SPRACHE === 'de' ? 'en' : 'de' }); $('#marke').href = SPRACHE === 'de' ? '/surf-it' : '/en/surf-it'; $('#marke').addEventListener('click', (e) => e.stopPropagation()); }
-$('#ein').addEventListener('click', (e) => e.stopPropagation()); $('#ein').addEventListener('keydown', (e) => { if (e.code.startsWith('Arrow')) e.stopPropagation(); });      // sonst startet das Spiel oder das Brett wechselt
+// Los geht es nur mit dem Knopf oder mit Enter, denn neben einem schmalen Brett klickt man leicht daneben. Enter startet auch, wenn gerade ein Brett, eine Stufe oder ein Regler gewählt ist
+knopf('#go', go); $('#menu').addEventListener('keydown', (e) => { if (e.code === 'Enter' && !e.repeat && !e.metaKey && e.target.closest('[role=radio], input')) { e.preventDefault(); go(); } });
+// Weltkarte, im Menü und in der Pause. Wer mitten auf einer Welle geht: Was gestanden ist, zählt wie bei „Zum Menü“, und die letzte Welle darf noch hinaus, höchstens 1,5 s
+{ const q = new URLSearchParams({ welt: HIER }); for (const k of ['lang', 'fenster', 'skala']) if (opt.has(k)) q.set(k, opt.get(k)); for (const a of document.querySelectorAll('.weltkarte')) { a.href = '?' + q; a.textContent = t('Weltkarte'); }
+  $('#end .weltkarte').addEventListener('click', async (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || mode !== 'pause') return; e.preventDefault(); if (wertung.lauf) welleFertig(t('Abgebrochen'), false); await Promise.race([gesendet, new Promise((r) => setTimeout(r, 1500))]); location.href = e.target.href; }); }
+{ const q = new URLSearchParams(location.search); q.set('spot', HIER); q.set('lang', SPRACHE === 'de' ? 'en' : 'de'); Object.assign($('#sprache'), { href: '?' + q, textContent: SPRACHE === 'de' ? 'English' : 'Deutsch', lang: SPRACHE === 'de' ? 'en' : 'de' }); $('#marke').href = SPRACHE === 'de' ? '/surf-it' : '/en/surf-it'; }
+$('#ein').addEventListener('keydown', (e) => { if (e.code.startsWith('Arrow')) e.stopPropagation(); });      // sonst wechselt das Brett
 $('#ton').addEventListener('input', () => ton($('#ton').value / 100)); $('#ton').addEventListener('pointerup', () => $('#ton').blur());
-knopf('#koerper', () => koerperAn(!figur.userData.an)); knopf('#hinweise', () => hinweise(!hints)); knopf('#voll', vollUm); knopf('#fVoll', vollUm); knopf('#mehrTasten', () => tasten(true)); knopf('#tastenZu', () => tasten(false)); knopf('#nochmal', () => { lernen.neu(); hinweise(true); tasten(false); });
+knopf('#koerper', () => koerperAn(!figur.userData.an)); knopf('#hinweise', () => hinweise(!hints)); knopf('#voll', vollUm); knopf('#fVoll', vollUm); knopf('#mehrTasten', () => tasten(true)); knopf('#tastenZu', () => tasten(false)); knopf('#nochmal', () => { lernen.neu(); hinweise(true); tasten(false); zeigeHilfe(); });
 $('#tasten').addEventListener('click', (e) => { if (e.target === e.currentTarget) tasten(false); });
 knopf('#weiter', weiter); knopf('#lineup', () => { restart('paddeln'); vollbild(); }); knopf('#zumMenue', () => restart('menu')); knopf('#letzte', () => filmAn(wertung.wellen.at(-1))); knopf('#beste', () => filmAn(wertung.beste[0]));
 
@@ -228,15 +233,18 @@ function welleFertig(grund, sturz) {
   const w = wertung.ende(surfer, { grund, sturz }); if (!w) return; w.auf = auf; auf = null;
   for (const x of wertung.wellen) if (x !== w && x !== wertung.beste[0]) x.auf = null;                              // nur die letzte und die beste lassen sich ansehen
   const neu = ZAEHLT ? rekorde.melde(ORT(), stufeId(), { welle: w.note, zwei: wertung.wellen.length > 1 ? wertung.zwei : 0, tube: w.tube }) : [];
-  $('#karte .note').textContent = zahl(w.note); $('#karte .wort').textContent = wort(w.note); $('#karte .was').textContent = liste(w); $('#karte .rekord').textContent = neu.length ? t('Neuer Rekord: {0}', neu.map((f) => t(REKORD[f])).join(', ')) : ''; sende(w); karteT = 9; zeigeStand();
+  $('#karte .note').textContent = zahl(w.note); $('#karte .wort').textContent = wort(w.note); $('#karte .was').textContent = liste(w); $('#karte .rekord').textContent = neu.length ? t('Neuer Rekord: {0}', neu.map((f) => t(REKORD[f])).join(', ')) : ''; gesendet = sende(w); karteT = 9; zeigeStand();
 }
 function zeigeStand() { const n = wertung.wellen.length; $('#stand').textContent = n > 1 ? t('Beste zwei: {0} von 20', zahl(wertung.zwei)) : n ? t('Erste Welle: {0}', zahl(wertung.zwei)) : ''; }
 const satz = (r) => t('beste Welle {0}', zahl(r.welle)) + (r.zwei ? t(', beste zwei {0}', zahl(r.zwei)) : '') + (r.tube ? t(', längste Tube {0} s', zahl(r.tube)) : '');
-function zeigeRekord() { const r = rekorde.lies(ORT(), stufen.id); $('#rekord').textContent = r ? t('Dein Rekord hier: {0}', satz(r)) : t('Noch kein Rekord auf dieser Welle und Stufe'); }
+const rekordSatz = (r, stufe) => t('Dein Rekord hier auf {0}{1}: {2}', t(stufe.name), riesig ? t(', riesig') : '', satz(r));
+function zeigeRekord() { const r = rekorde.lies(ORT(), stufen.id); $('#rekord').textContent = r ? rekordSatz(r, stufen.stufe) : ''; }
+// Die Tasten stehen im Menü, bis die Einführung geschafft ist. Am Seil in Nazaré gibt es keine, dort stehen sie bis zur ersten gezählten Welle
+function zeigeHilfe() { $('#menu dl').hidden = gross ? STUFEN_IDS.some((i) => rekorde.lies(HIER, i)) : lernen.fertig; }
 function zeigePause() {
   if (mode !== 'pause') return; const W = wertung.wellen, b = wertung.beste, r = rekorde.lies(ORT(), stufeId());
   $('#runde').innerHTML = W.length ? `<div class="noten">${W.slice(-8).map((w) => `<span${b.includes(w) ? ' class="zaehlt"' : ''}>${zahl(w.note)}</span>`).join('')}</div><p>${W.length > 1 ? t('Die zwei besten: <strong>{0}</strong> von 20', zahl(wertung.zwei)) : t('Es zählen die zwei besten Wellen')}</p>` : `<p>${t('Noch keine Welle gefahren. Es zählen die zwei besten.')}</p>`;
-  if (r) $('#runde').insertAdjacentHTML('beforeend', `<p class="leise">${t('Dein Rekord hier auf {0}{1}: {2}', t(surfer.stufe.name), riesig ? t(', riesig') : '', satz(r))}</p>`);
+  if (r) $('#runde').insertAdjacentHTML('beforeend', `<p class="leise">${rekordSatz(r, surfer.stufe)}</p>`);
   if (letzteOnline && W.length) $('#runde').insertAdjacentHTML('beforeend', `<p>${letzteOnline}</p>`);
   const l = W.at(-1), B = b[0]; $('#letzte').hidden = !l?.auf?.bilder.length; $('#beste').hidden = !B?.auf || B === l; boards.zeile($('#pBrett'));
   $('#pStufe small').textContent = surfer.stufe === stufen.stufe ? '' : spaeter;
@@ -244,9 +252,9 @@ function zeigePause() {
 
 // --- Online-Bestenliste ---
 // Beim Laden und in der Tabelle holen wir den Stand. Gibt es die Seite nicht (zu Hause), bleibt alles verborgen
-const ORTE = { uebung: 'Übungswelle', hossegor: 'Hossegor', 'saint-leu': 'Saint-Leu', pipeline: 'Pipeline', nias: 'Nias', uluwatu: 'Uluwatu', nazare: 'Nazaré' }, elO = $('#karte .online'), meineLage = () => ({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), wind: wind.kmh, weht: wind.grad, riesig: riesig ? 1 : 0, stufe: stufeId(), brett: boards.id, haltung: haltungen.id });
+const elO = $('#karte .online'), meineLage = () => ({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), wind: wind.kmh, weht: wind.grad, riesig: riesig ? 1 : 0, stufe: stufeId(), brett: boards.id, haltung: haltungen.id });
 const FEHLER = { gesperrt: 'Dein Konto ist für die Bestenliste gesperrt.', 'name-ungueltig': 'Bitte 3 bis 20 Zeichen: Buchstaben, Zahlen, Leerzeichen, Punkt und Bindestrich.', 'name-vergeben': 'Den Namen hat schon jemand. Nimm einen anderen.', 'zu-oft': 'Zu viele Versuche. Warte kurz.' }, NICHT = 'Das konnte nicht gespeichert werden.', OHNE = 'Für diesen Spot gibt es noch keine Bestenliste. Dein Rekord bleibt in diesem Browser.';
-let letzteOnline = '';
+let letzteOnline = '', gesendet = null;
 async function onlineAn() {
   await online.lies(HIER); $('#liste').hidden = !online.da; if (!online.da) return;
   const nach = await online.nachtragen(); if (nach[HIER]) { letzteOnline = antwort(nach[HIER]); await online.lies(HIER); tabelle(true); }
@@ -268,7 +276,7 @@ async function tabelle(an) {
   zeigeTabelle(); T.classList.add('on'); if (await online.lies(HIER) && T.classList.contains('on')) zeigeTabelle(); if (!T.querySelector('input:not([hidden])')) $('#tabelleZu').focus({ preventScroll: true });
 }
 function zeigeTabelle() {
-  const { liste: L, ich } = online.stand, g = online.gemerkt[HIER], weg = encodeURIComponent(location.pathname + '?' + new URLSearchParams({ ...(spot ? { spot: HIER, ...Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]])) } : {}), lang: SPRACHE })), q = (s) => $(`#tabelle ${s}`);
+  const { liste: L, ich } = online.stand, g = online.gemerkt[HIER], weg = encodeURIComponent(location.pathname + '?' + new URLSearchParams({ spot: HIER, ...(spot && Object.fromEntries(['hoehe', 'richtung', 'periode', 'stand'].map((k) => [k, spot.swell[k]]))), lang: SPRACHE })), q = (s) => $(`#tabelle ${s}`);
   q('.wo').textContent = t(ORTE[HIER]); q('.leer').hidden = L.length > 0;
   q('tbody').replaceChildren(...L.map((e) => { const z = document.createElement('tr'); if (e.ich) z.className = 'ich'; z.append(zelle('td', e.platz), zelle('td', e.name), zelle('td', t(STUFEN[e.stufe]?.name ?? '') + (e.riesig ? t(', riesig') : '')), zelle('td', tausend(e.punkte))); return z; }));
   const da = ich?.beste && !ich.mailOffen && ich.name; q('.eigen').textContent = !ich?.beste ? '' : da ? t('Du: Platz {0} mit {1} Punkten', tausend(ich.beste.platz), tausend(ich.beste.punkte)) : t('Deine beste Welle: {0} Punkte', tausend(ich.beste.punkte));

@@ -24,7 +24,6 @@ export const EN = {
   'Jederzeit': 'Any time', '<kbd>P</kbd> Pause, <kbd>R</kbd> zurück ins Line-up, <kbd>V</kbd> von außen': '<kbd>P</kbd> pause, <kbd>R</kbd> back to the line-up, <kbd>V</kbd> outside view',
   'Ins Line-up': 'Paddle out', 'Ton': 'Sound', 'Alle Tasten': 'All keys', 'Übungswelle': 'Practice wave', 'Saint-Leu': 'Saint-Leu', 'Pipeline': 'Pipeline', 'Vollbild <kbd>F</kbd>': 'Fullscreen <kbd>F</kbd>',
   'Hinweise': 'Tips', 'Körper': 'Body', 'an': 'on', 'aus': 'off', 'Bestenliste': 'Leaderboard', 'Quellen und Lizenzen': 'Sources and licences',
-  'Dein Rekord hier: {0}': 'Your record here: {0}', 'Noch kein Rekord auf dieser Welle und Stufe': 'No record on this wave and level yet',
   'beste Welle {0}': 'best wave {0}', ', beste zwei {0}': ', best two {0}', ', längste Tube {0} s': ', longest barrel {0} s',
   'Haltung': 'Stance', 'Goofy': 'Goofy', 'Regular': 'Regular', 'Rechter Fuß vorn': 'Right foot forward', 'Linker Fuß vorn': 'Left foot forward', 'Schwierigkeit': 'Difficulty', 'Leicht': 'Easy', 'Mittel': 'Medium', 'Schwer': 'Hard',
   'Lässt du los, kommst du von selbst in die Wand zurück': 'Let go and you drift back onto the face by yourself', 'Du hältst die Höhe, aber zurück in die Wand musst du selbst': 'You hold your height, but getting back onto the face is up to you', 'Die Welle bricht schneller': 'The wave breaks faster',
@@ -76,7 +75,7 @@ export const EN = {
   '<kbd>D</kbd>+<kbd>S</kbd>, dann <kbd>S</kbd>+<kbd>A</kbd>': '<kbd>D</kbd>+<kbd>S</kbd>, then <kbd>S</kbd>+<kbd>A</kbd>', 'Cutback zum Weißwasser und wieder heraus': 'cutback to the whitewater and out again',
   '<kbd>Strg</kbd> antippen': 'Tap <kbd>Strg</kbd>', 'mitten im Turn mit <kbd>S</kbd>: tritt das Heck weg. <kbd>S</kbd> loslassen, dann greift es wieder': 'in the middle of a turn with <kbd>S</kbd>: kicks the tail out. Let go of <kbd>S</kbd> and it grips again',
   'auf die Rampe zu, an der Kante <kbd>Strg</kbd> loslassen: Air. In der Luft drehen mit <kbd>A</kbd> <kbd>D</kbd>': 'head for the ramp, let go of <kbd>Strg</kbd> at the lip: air. Spin with <kbd>A</kbd> <kbd>D</kbd>',
-  'im Wechsel paddeln, einseitig lenken': 'alternate to paddle, use one side to turn', '<kbd>Leertaste</kbd>': '<kbd>Space</kbd>', 'aufstehen, sobald die Welle das Brett mitnimmt': 'pop up as soon as the wave carries the board', 'aufsitzen, mit <kbd>A</kbd> oder <kbd>D</kbd> schnell drehen': 'sit up, turn quickly with <kbd>A</kbd> or <kbd>D</kbd>', 'duckdiven': 'duck dive', 'umschauen': 'look around',
+  'im Wechsel paddeln, einseitig lenken': 'alternate to paddle, use one side to turn', '<kbd>Leertaste</kbd>': '<kbd>Space</kbd>', 'aufstehen, sobald die Welle das Brett mitnimmt': 'pop up as soon as the wave carries the board', 'aufsitzen, mit <kbd>A</kbd> oder <kbd>D</kbd> schnell drehen': 'sit up, turn quickly with <kbd>A</kbd> or <kbd>D</kbd>', 'umschauen': 'look around',
   'Maus': 'Mouse', 'Taste halten und ziehen: umsehen, auch nach unten auf Beine und Brett': 'hold the button and drag: look around, even down at your legs and board', '<kbd>P</kbd> oder <kbd>Esc</kbd>': '<kbd>P</kbd> or <kbd>Esc</kbd>', 'anhalten': 'pause', 'zurück ins Line-up': 'back to the line-up', 'auf der Welle von außen fahren, im Wasser die letzte Welle ansehen': 'on the wave: outside view. In the water: watch your last wave',
   'Vollbild an und aus': 'fullscreen on and off', 'Hinweise, Körper und Ton an und aus': 'tips, body and sound on and off', '<kbd>1</kbd> bis <kbd>5</kbd>': '<kbd>1</kbd> to <kbd>5</kbd>', 'Brett, in Menü und Pause. Stufe mit <kbd>↑</kbd> <kbd>↓</kbd>': 'board, in the menu and when paused. Level with <kbd>↑</kbd> <kbd>↓</kbd>', 'Schließen': 'Close', 'Einführung noch einmal': 'Show the tutorial again',
 
@@ -126,4 +125,8 @@ export const EN = {
   'Abfahrt: {0} m, {1} km/h': 'Drop: {0} m, {1} km/h',
   'Zu früh losgelassen, die Welle war noch nicht steil genug': 'Let go too early, the wave was not steep enough yet', 'Zu spät losgelassen, die Lippe war schon da': 'Let go too late, the lip was already there', 'Geschafft: raus über die Schulter': 'Made it: out over the shoulder',
   'Ablandig hält er die Lippe auf und weht die Gischt aufs Meer.': 'Offshore, it holds the lip up and blows the spray out to sea.', 'Er kommt von der Seite, die Wand wird holprig.': 'It comes from the side and makes the face bumpy.',
+
+  // --- Menü am Spot ---
+  'Weltkarte': 'World map', 'Ein erfundenes Riff für den Anfang. Immer eine Linke.': 'A made-up reef to start on. Always a left.',
+  'duckdiven, beim Tauchen mit <kbd>A</kbd> oder <kbd>D</kbd> lenken': 'duck dive, steer with <kbd>A</kbd> or <kbd>D</kbd> while under',
 };

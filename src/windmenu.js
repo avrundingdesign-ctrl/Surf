@@ -6,7 +6,7 @@ import { t, zahl as komma } from './sprache.js';
 
 export const VORGABEN = [['Glasig', 3, 180], ['Ablandig', 30, 180], ['Cross', 35, -90], ['Auflandig', 32, 0], ['Sturm', 55, -45]];
 const CSS = `
-  #wind { cursor:default; margin:0 0 26px; max-width:36em; text-align:left; text-shadow:none; font-size:15px }
+  #wind { margin:0; max-width:36em; text-align:left; text-shadow:none; font-size:15px }
   #wind .kopf { display:flex; justify-content:space-between; gap:12px; align-items:baseline; margin:0 0 10px } #wind .kopf b { display:inline; font:600 17px/1.3 "Segoe UI",sans-serif; margin:0 }
   #wind .wahl { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px } #wind button { font:inherit; color:inherit; background:none; padding:3px 11px; border:1.5px solid rgba(244,239,228,.45); border-radius:6px; cursor:pointer }
   #wind button:hover { border-color:var(--ink) } #wind button[aria-pressed=true] { background:var(--ink); color:var(--deep); border-color:var(--ink) }
@@ -14,10 +14,10 @@ const CSS = `
   #wind :focus-visible { outline:3px solid var(--coral); outline-offset:3px } #wind input { width:100%; margin:0 0 8px; accent-color:#7fe3d0; cursor:pointer } #wind p { margin:0; font-size:14px; line-height:1.4; max-width:none; min-height:4.2em } #wind small { display:block; margin-top:8px; font-size:11.5px; line-height:1.35; opacity:.7 }
   #wind .wert { width:auto } #wind .feld > div { display:block; margin:0 }      /* in #spot gelten sonst dessen Zeilen */
   #spot #wind { display:block; border-top:1px solid rgba(244,239,228,.25); padding-top:12px; margin:12px 0 0; max-width:none } #end #wind { margin:0; max-width:none } #end #wind small { display:none }
-  @media (min-width:1080px) { #menu > #wind { position:absolute; top:7vh; right:5vw; width:min(31em,38vw); margin:0; padding:18px 22px; border-radius:12px; background:rgba(4,26,34,.62) } }
+  @media (min-width:1080px) { #menu > #wind { position:absolute; top:5vh; right:5vw; width:min(31em,38vw); margin:0; padding:18px 22px; border-radius:12px; background:rgba(4,26,34,.62) } }
   @media (max-height:1060px) { #spot #wind small { display:none } #spot #wind { padding-top:8px; margin-top:8px } #spot #wind .feld { grid-template-columns:92px 1fr } #spot #wind svg { width:92px; height:92px } }
-  @media (max-height:1060px) and (min-width:1080px) { #spot { top:2vh; padding:14px 20px } #spot p { margin-bottom:7px } #spot div { margin-bottom:5px } #spot small { font-size:11px; line-height:1.3; margin-top:6px } }
-  @media (max-height:860px) and (min-width:1080px) { #spot { top:1vh; padding:8px 18px } #spot p { font-size:15px; line-height:1.3; margin-bottom:5px } #spot div { margin-bottom:3px } #spot small { margin-top:4px } #spot #wind { padding-top:6px; margin-top:6px } #spot #wind .kopf, #spot #wind .wahl { margin-bottom:6px } #spot #wind .feld { grid-template-columns:70px 1fr } #spot #wind svg { width:70px; height:70px } #spot #wind input { margin-bottom:3px } #spot #wind p { font-size:13px; min-height:3.9em; margin:0 } }`;
+  @media (max-height:1060px) and (min-width:1080px) { #spot { padding:14px 20px } #spot div { margin-bottom:5px } #spot small { font-size:11px; line-height:1.3; margin-top:6px } }
+  @media (max-height:860px) and (min-width:1080px) { #spot, #menu > #wind { top:4vh } #spot { padding:10px 18px } #spot div { margin-bottom:3px } #spot small { margin-top:4px } #spot #wind { padding-top:6px; margin-top:6px } #spot #wind .kopf, #spot #wind .wahl { margin-bottom:6px } #spot #wind .feld { grid-template-columns:70px 1fr } #spot #wind svg { width:70px; height:70px } #spot #wind input { margin-bottom:3px } #spot #wind p { font-size:13px; min-height:3.9em; margin:0 } }`;
 const HIMMEL = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 
 // Was man davon merkt
@@ -45,7 +45,7 @@ export class WindMenu {
       <div><input type="range" min="0" max="${MAX_KMH}" step="1" aria-label="${t('Windgeschwindigkeit in km/h')}"><p></p></div></div>
       <small>${t('Höhe und Abstand der Kabbelwellen: gerechnet aus Tempo und Anlaufstrecke (JONSWAP). Geschätzt: die Anlaufstrecke. Angepasst: wann sie brechen und wie der Wind die Lippe formt.')}</small>`;
     const q = (s) => el.querySelector(s), svg = q('svg'), regler = q('input'); Object.assign(this, { svg, regler, pfeil: q('.pfeil'), welle: q('.welle'), wert: q('.wert'), text: q('p'), knopf: [...el.querySelectorAll('button')] });
-    el.addEventListener('click', (e) => e.stopPropagation()); el.addEventListener('keydown', (e) => { if (e.code.startsWith('Arrow')) e.stopPropagation(); });      // sonst startet das Spiel oder das Brett wechselt
+    el.addEventListener('keydown', (e) => { if (e.code.startsWith('Arrow')) e.stopPropagation(); });      // sonst wechselt das Brett
     this.knopf.forEach((b, i) => b.addEventListener('click', () => { this.setze({ kmh: VORGABEN[i][1], grad: VORGABEN[i][2] }); b.blur(); }));
     regler.addEventListener('input', () => this.setze({ kmh: +regler.value })); regler.addEventListener('pointerup', () => regler.blur());
     const dreh = (e) => { const r = svg.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; if (Math.hypot(x, y) > 6) this.setze({ grad: Math.round(Math.atan2(-x, y) * 57.29578 / 15) * 15 }); };      // unten ist der Strand, links ist +z
