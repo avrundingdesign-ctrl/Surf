@@ -45,7 +45,8 @@ export class Ablauf {
     if (this.popT && this.herum) s.herum(dt);
     s.step(dt, this.popT ? { steer: 0, back: false, crouch: true } : fahren());
     if (s.status !== 'ride') this.insWasser(s.reason, !s.sanft);
-    else if (s.z < w.ende - 17 && !s.air && !s.tief) this.insWasser(w.rinne ? 'In der Rinne angekommen' : 'Im Kanal angekommen', false);
+    // Wer hinter dem Riff geradeaus zum Strand fährt, kommt nie bis zur Grenze. Die Schulter trägt ihn dort endlos, nach 6 s ist die Welle für ihn trotzdem vorbei
+    else { this.auslauf = s.z < w.ende - 5 ? (this.auslauf ?? 0) + dt : 0; if ((s.z < w.ende - 17 || this.auslauf > 6 * w.Z) && !s.air && !s.tief) this.insWasser(w.rinne ? 'In der Rinne angekommen' : 'Im Kanal angekommen', false); }
   }
-  insWasser(grund, sturz) { this.paddler.vonSurfer(this.surfer, sturz); this.modus = 'paddeln'; this.meldung = { grund, sturz, t: this.wave.time }; }
+  insWasser(grund, sturz) { this.auslauf = 0; this.paddler.vonSurfer(this.surfer, sturz); this.modus = 'paddeln'; this.meldung = { grund, sturz, t: this.wave.time }; }
 }

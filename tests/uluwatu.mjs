@@ -2,7 +2,7 @@
 // Einen vermessenen Boden gibt es nicht. Gemessen ist, wo die Welle bricht, Ablauf und Tempo sind aus Videos abgelesen, Closeouts und Tempo angepasst. Geprüft wird: Steht das dran? Kommt der Ablauf heraus, den die Videos zeigen?
 // Liegt die Klippe auf der richtigen Seite und nie in der Welle? Fährt es sich gut?
 import { readFileSync, statSync } from 'node:fs'; import { execFile } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { availableParallelism } from 'node:os';
-import { leseFormen } from '../src/profile.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot } from '../src/autopilot.js'; import { BOARDS } from '../src/boards.js'; import { STUFEN } from '../src/stufen.js';
+import { leseFormen, RIESIG } from '../src/profile.js'; import { Ablauf } from '../src/ablauf.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot } from '../src/autopilot.js'; import { BOARDS } from '../src/boards.js'; import { STUFEN } from '../src/stufen.js';
 import { Group, Vector3 } from 'three'; import { leseLand, stelleLand } from '../src/land.js'; import { leseFels } from '../src/kueste.js'; import { Lineup } from '../src/lineup.js'; import { SEC_N } from '../src/wave.js'; import { SPOTS, baueSpot, closeoutFuer, typenFuer, waehlen, wellentempo } from '../src/spot.js';
 
 const S = SPOTS.uluwatu, DT = 1 / 240, NR = process.argv[2], pfad = (n) => new URL('../public/' + n, import.meta.url), datei = (n) => { const b = readFileSync(pfad(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -70,4 +70,8 @@ check('Mit jedem Brett auf jeder Stufe bis ans Ende', echt.every((f) => f.weit >
 check('Die Vorgabe dauert so lange wie im Video', [...vor.linie, ...vor.tube, ...vor.wand].every((f) => f.t > 35 && f.t < 50), `${Math.min(...vor.linie.map((f) => f.t)).toFixed(0)} bis ${Math.max(...vor.linie.map((f) => f.t)).toFixed(0)} s, im Video rund 47`);
 check('Tube klappt auf mittel und groß, auf jeder Stufe', hohl.every((e) => e.tube.every((t) => t.tube > 3 && t.weit > 0.9)), `mindestens ${Math.min(...hohl.flatMap((e) => e.tube.map((t) => t.tube))).toFixed(1)} s`);
 check('Keine Sprünge und keine unmöglichen Werte', alle.every((f) => f.heil && f.sprung < 0.25 && f.satz < 0.5), `höchstens ${Math.max(...alle.map((f) => f.sprung)).toFixed(2)} m, beim Aufsetzen ${Math.max(...alle.map((f) => f.satz)).toFixed(2)} m`);
+// Diese Fahrt blieb früher zwischen Riffende und Kanal hängen: geradeaus zum Strand, und die Schulter trug ihn endlos (gefunden am 27.12.2026)
+{ const w = baueSpot(D.swells[10], { formen, passung: S.passung, plus: RIESIG, closeout: closeoutFuer(S, D.swells[10]) }), s = new Surfer(w, undefined, STUFEN.schwer), A = new Ablauf(w, s), p = new Autopilot({}); w.reset({ seed: 3 }); A.stehend({ seed: 103 }); p.reset(); let i, n = 0;
+  while (A.modus === 'ride' && s.time < 100) { if (n++ % 4 === 0) i = p.read(s, 1 / 60); A.step(DT, null, () => i); }
+  check('Jede Fahrt hat ein Ende, auch geradeaus hinter dem Riff', A.modus !== 'ride' && s.time < 60, `${s.time.toFixed(0)} s, ${A.meldung?.grund ?? 'fährt noch'}`); }
 console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);
