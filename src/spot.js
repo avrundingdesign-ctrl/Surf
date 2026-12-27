@@ -220,12 +220,12 @@ export function sonneZurWelle([hoehe, richtung], swell) {
 
 // So hoch wird die Welle, für die Anzeige. plus: Riesenswell
 export const spotHoehe = (swell, plus = 0) => komma(Math.max(...swell.teile.map((t) => t.H)) * (swell.gipfel ? 1.15 : 1) + plus);      // Beachbreak: die größte im Set, siehe gipfel.js
-// Zeigt im Menü die Swell-Wahl. Ein Klick lädt die Seite mit dem neuen Swell. Gibt den Satz für unter die Überschrift zurück: wo der Spot liegt und was gerade läuft. hier: sein Name, der steht schon darüber
-export function spotMenue({ ort, daten, swell }, vor, hier) {
-  const box = document.createElement('div'), zu = (k, v) => { const q = new URLSearchParams(location.search); for (const [n] of WAHL) q.set(n, n === k ? v : swell[n]); return '?' + q; };
+// Zeigt im Menü die Swell-Wahl. Ein Klick lädt die Seite mit dem neuen Swell. Gibt den Satz für unter die Überschrift zurück: wo der Spot liegt und was gerade läuft. id: seine Kennung, hier: sein Name, der steht schon darüber
+export function spotMenue({ ort, daten, swell }, vor, id, hier) {
+  const box = document.createElement('div'), adresse = () => { const q = new URLSearchParams(location.search); q.delete('fahrt'); q.set('spot', id); return q; }, zu = (k, v) => { const q = adresse(); for (const [n] of WAHL) q.set(n, n === k ? v : swell[n]); return '?' + q; };
   const wo = (satz) => `${t(ort.name).split(', ').filter((x) => x !== hier).join(', ')}. ${satz}`; box.id = 'spot';
   if (ort.gross) {                                                 // Nazaré: drei Wellen statt vier Reglern
-    const zuWand = (v) => { const q = new URLSearchParams(location.search); q.set('wand', v); return '?' + q; };
+    const zuWand = (v) => { const q = adresse(); q.set('wand', v); return '?' + q; };
     box.innerHTML = `<div><span>${t('Welle')}</span>${daten.swells.map((s) => `<a href="${zuWand(s.wand)}"${s === swell ? ' class="an"' : ''}>${Math.round(s.wand)} m</a>`).join('')}</div>`
       + `<small>${t(ort.fuss)} <a href="quellen.html" target="_blank" rel="noopener">${t('Quellen und Lizenzen')}</a></small>`;
     vor.before(box); return wo(t('{0} m {1}, die Wand ist bis {2} m hoch.', swell.laenge, t(ort.weg), `<span class="hoch">${spotHoehe(swell)}</span>`));

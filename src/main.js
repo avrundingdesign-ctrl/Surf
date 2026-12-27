@@ -56,7 +56,7 @@ const sim = opt.get('welle') === 'colab' ? await fetch('welle_colab.bin').then((
 if (opt.has('welle') && !sim) console.warn('Keine simulierte Welle gefunden: erst node colab/einlesen.mjs szurf_test.szurf ausführen');
 // ?spot=saint-leu und ?spot=pipeline fahren einen echten Spot, dort kommen die Sektionen aus dem gerechneten Swell
 const spot = await ladeSpot(opt), HIER = spot ? opt.get('spot') : 'uebung', ORTE = { uebung: 'Übungswelle', hossegor: 'Hossegor', 'saint-leu': 'Saint-Leu', pipeline: 'Pipeline', nias: 'Nias', uluwatu: 'Uluwatu', nazare: 'Nazaré' };
-$('#menu h1').textContent = t(ORTE[HIER]); $('#wo').innerHTML = spot ? spotMenue(spot, $('#menu .unten'), t(ORTE[HIER])) : t('Ein erfundenes Riff für den Anfang. Immer eine Linke.'); if (spot?.ort.sonne) SUN.fromArray(sonneZurWelle(spot.ort.sonne, spot.swell));
+$('#menu h1').textContent = t(ORTE[HIER]); $('#wo').innerHTML = spot ? spotMenue(spot, $('#menu .unten'), HIER, t(ORTE[HIER])) : t('Ein erfundenes Riff für den Anfang. Immer eine Linke.'); if (spot?.ort.sonne) SUN.fromArray(sonneZurWelle(spot.ort.sonne, spot.swell));
 const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot = new Autopilot(), pilotW = new PaddelPilot({ weg: opt.get('weg') ?? 'innen' }), input = new Input(), sound = new Sound();
 const mitDuenung = opt.get('duenung') !== 'aus';      // Dünung bis zum Horizont, an allen Spots
 const shared = {
@@ -295,10 +295,10 @@ const live = new Regie(), regie = new Regie(), abspieler = new Abspieler(wave); 
 function bildNeu(see) { rig.reset(); trail.reset(); spray.leeren(); nass.m = null; figur?.userData.neu(); secAt = null; landE = null; shared.uSee.value = see ? 1 : 0; rig.see = shared.uSee.value; water.material.uniforms.uRest.value = 0; }
 function filmAn(w) {
   if (!w?.auf?.bilder.length || film) return; film = { w, woher: mode, langsam: false, halt: false }; mode = 'film'; sound.start(); abspieler.start(w.auf); neueWelle(); regie.schnittplan(w.auf); regie.neu('regie'); stelleBrett(w.auf.brett); bildNeu(false);
-  $('#end').classList.remove('on'); $('#hud').classList.remove('on'); $('#film').classList.add('on'); $('#wipe').style.opacity = 0; $('#film .note').textContent = zahl(w.note); $('#film .was').textContent = liste(w); filmZeile(); filmen(0);
+  $('#menu').classList.add('off'); $('#end').classList.remove('on'); $('#hud').classList.remove('on'); $('#film').classList.add('on'); $('#wipe').style.opacity = 0; $('#film .note').textContent = zahl(w.note); $('#film .was').textContent = liste(w); filmZeile(); filmen(0);
 }
 function filmAus() {
-  if (!film) return; const woher = film.woher; film = null; abspieler.stop(); neueWelle(); stelleBrett(boards.board); bildNeu(inSee()); live.neu(); mode = woher; $('#film').classList.remove('on'); $('#hud').classList.add('on'); document.activeElement?.blur?.(); figur?.userData.kopf(false);
+  if (!film) return; const woher = film.woher; film = null; abspieler.stop(); neueWelle(); stelleBrett(boards.board); bildNeu(inSee()); live.neu(); mode = woher; $('#film').classList.remove('on'); $('#menu').classList.toggle('off', mode !== 'menu'); $('#hud').classList.toggle('on', mode !== 'menu'); document.activeElement?.blur?.(); figur?.userData.kopf(false);
   darstellen(0, echt()); if (mode === 'pause') { zeigePause(); pauseBild(true); }
 }
 // vor: beim Vorspulen gilt weder Zeitlupe noch die Regie
