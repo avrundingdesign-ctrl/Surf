@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { EN } from '../src/englisch.js';
 import { SPRACHE, t, zahl } from '../src/sprache.js';
-import { BOARDS, TOW, rideValues, traits } from '../src/boards.js'; import { STUFEN } from '../src/stufen.js'; import { KAMERAS } from '../src/kamera.js'; import { SPOTS } from '../src/spot.js'; import { SCHRITTE } from '../src/lernen.js'; import { VORGABEN } from '../src/windmenu.js'; import { HALTUNGEN } from '../src/boardmenu.js';
+import { BOARDS, TOW, rideValues, traits } from '../src/boards.js'; import { STUFEN } from '../src/stufen.js'; import { KAMERAS } from '../src/kamera.js'; import { SPOTS } from '../src/spot.js'; import { SCHRITTE } from '../src/lernen.js'; import { VORGABEN } from '../src/windmenu.js'; import { HALTUNGEN } from '../src/boardmenu.js'; import { ORTE, UEBUNG } from '../src/welt.js';
 let bad = 0; const check = (name, ok, info = '') => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}${info === '' ? '' : `  (${info})`}`); if (!ok) bad++; };
 const lies = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), gebraucht = new Map(), will = (text, wo) => text && gebraucht.set(text, wo);
 check('Ohne Browser immer Deutsch', SPRACHE === 'de' && t('Pause') === 'Pause' && zahl(1.25) === '1,3' && t('{0} Punkte', 5) === '5 Punkte');
@@ -26,6 +26,7 @@ for (const o of Object.values(SPOTS)) { will(o.name, 'spot'); will(o.weg, 'spot'
 for (const m of /HIMMEL = \[([^\]]*)\]/.exec(lies('src/windmenu.js'))[1].matchAll(/'([^']*)'/g)) will(m[1], 'windmenu'); for (const m of /get name\(\).*$/m.exec(lies('src/wind.js'))[0].matchAll(/'([^']*)'/g)) will(m[1], 'wind');
 for (const m of /STUFE = (\[\[.*?\]\]);/.exec(lies('src/wertung.js'))[1].matchAll(/'([^']*)'/g)) will(m[1], 'wertung'); for (const m of /NAMEN = \{(.*?)\};/.exec(lies('src/wertung.js'))[1].matchAll(/'([^']*)'/g)) will(m[1], 'wertung');
 for (const s of JSON.parse(lies('public/uluwatu.json')).swells) will(s.name, 'uluwatu.json');
+for (const o of [...Object.values(ORTE), UEBUNG]) { will(o.name, 'welt'); will(o.land, 'welt'); will(o.satz, 'welt'); }
 // Startseite
 const html = lies('index.html').replace(/<style>[\s\S]*?<\/style>/, ''); for (const [, tag, attr, innen] of html.matchAll(/<(dt|dd|h2|h3|p|button|small)\b([^>]*)>([\s\S]*?)<\/\1>/g)) if (!attr.includes('data-fest') && !/<(p|button|a|strong)\b/.test(innen) && /\p{L}{2}/u.test(innen.replace(/<kbd>(?!Leertaste).*?<\/kbd>/g, '').replace(/<[^>]*>/g, ''))) will(innen.replace(/\s+/g, ' ').trim(), 'index.html'); for (const m of html.matchAll(/aria-label="([^"]*)"/g)) will(m[1], 'index.html');
 for (const x of ['Tube', 'Rampe', 'Closeout', 'Ton', 'Wähle deinen Surfernamen', 'Weißwasser', 'Pocket', 'Schulter', '<kbd>←</kbd> <kbd>→</kbd> 3 Sekunden springen', 'Konto anlegen', 'Anmelden', 'Leg ein Konto an, um deinen Highscore online zu speichern.']) will(x, 'index.html');
