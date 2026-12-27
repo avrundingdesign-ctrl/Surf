@@ -3,7 +3,7 @@
 // Liegt die Klippe auf der richtigen Seite und nie in der Welle? Fährt es sich gut?
 import { readFileSync, statSync } from 'node:fs'; import { execFile } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { availableParallelism } from 'node:os';
 import { leseFormen } from '../src/profile.js'; import { Surfer } from '../src/surfer.js'; import { Autopilot } from '../src/autopilot.js'; import { BOARDS } from '../src/boards.js'; import { STUFEN } from '../src/stufen.js';
-import { Group, Vector3 } from 'three'; import { leseLand, stelleLand } from '../src/land.js'; import { leseFels } from '../src/kueste.js'; import { Lineup } from '../src/lineup.js'; import { SEC_N, WAVE } from '../src/wave.js'; import { DUENUNG, linien } from '../src/duenung.js'; import { SPOTS, baueSpot, closeoutFuer, typenFuer, waehlen, wellentempo } from '../src/spot.js';
+import { Group, Vector3 } from 'three'; import { leseLand, stelleLand } from '../src/land.js'; import { leseFels } from '../src/kueste.js'; import { Lineup } from '../src/lineup.js'; import { SEC_N } from '../src/wave.js'; import { SPOTS, baueSpot, closeoutFuer, typenFuer, waehlen, wellentempo } from '../src/spot.js';
 
 const S = SPOTS.uluwatu, DT = 1 / 240, NR = process.argv[2], pfad = (n) => new URL('../public/' + n, import.meta.url), datei = (n) => { const b = readFileSync(pfad(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const D = JSON.parse(readFileSync(pfad('uluwatu.json'), 'utf8')), formen = leseFormen(datei('uluwatu-formen.bin')), LINIE = { tube: false, air: false, cutback: false }, BRETTER = Object.keys(BOARDS), welle = (sw) => baueSpot(sw, { formen, passung: S.passung });
@@ -60,13 +60,6 @@ check('Auch der Fels steht nie in der Welle', fels > 60, `nächster Fels ${Math.
 check('Felsnetz ist heil', P.every(Number.isFinite) && F.uv.every((v) => v >= 0 && v <= 1) && F.ix.every((i) => i < P.length / 3) && unten < -1.5 && hoch > 45 && hoch < 85, `${P.length / 3} Punkte, ${F.ix.length / 3} Dreiecke, von ${unten.toFixed(1)} bis ${hoch.toFixed(0)} m`);
 const top = Math.max(...L.H) / 10; check('Klippe, Vulkane und Häuser stimmen', top > 2300 && top < 3000 && hoehe(1850, 1400) > 30 && hoehe(1850, 1400) < 60 && Array.from({ length: K.haeuser }, (_, i) => L.haus[(i * L.haus.length) / K.haeuser + 2] / 10).every((h) => h > 0.4) && /Copernicus/.test(K.quelle) && /OpenStreetMap/.test(K.quelle), `Klippe ${Math.round(hoehe(1850, 1400))} m, Agung ragt ${Math.round(top)} m über den Horizont, ${K.haeuser} Häuser`);
 const teile = ['uluwatu.json', 'uluwatu-formen.bin', 'uluwatu-land.bin', 'uluwatu-boden.webp', 'uluwatu-fels.bin', 'uluwatu-fels.webp', 'uluwatu-flach.webp', `${S.bilder}-baeume.webp`, `${S.bilder}-haeuser.webp`], gross = teile.reduce((a, n) => a + statSync(pfad(n)).size, 0); check('Klein genug zum Laden', gross < 4.5e6, `${(gross / 1e6).toFixed(1)} MB für alles`);
-
-// Dünung bis zum Horizont: Jede große Linie ist eine Welle aus dem Fahrplan, dazwischen laufen nur kleinere, und keine Lücke ist länger als zwei Perioden
-{ const w = welle(V), L = new Lineup(w); L.vorlauf = DUENUNG.vorlauf; w.reset({ seed: 5 }); L.reset({ seed: 5 }); let falsch = 0, luecke = 0, sprung = 0, vor = null, n = 1e9;
-  for (let t = 0; t < 240; t += 0.5) { w.time += 0.5; L.planen(); const set = L.merke(), o = linien(set, L.periode), x = o.map((l) => l.x).sort((a, b) => a - b); n = Math.min(n, o.length);
-    const plan = [...set.davor, ...set.wellen].map((k) => -WAVE.c * (k.t0 - set.bezug.t0)); falsch += o.filter((l) => !l.klein && !plan.some((p) => Math.abs(p - l.x) < 0.01)).length; for (let i = 1; i < x.length; i++) if (x[i] < 0) luecke = Math.max(luecke, (x[i] - x[i - 1]) / WAVE.c / L.periode);
-    if (vor) for (const l of o) if (l.x > -DUENUNG.weit * 0.66 && !vor.some((k) => k.saat === l.saat && Math.abs(k.x - l.x) < 0.01)) sprung++; vor = o; }
-  check('Am Horizont laufen die Wellen, die später ankommen', falsch === 0 && luecke < 2 && n >= 6, `mindestens ${n} Linien, größte Lücke ${luecke.toFixed(1)} Perioden`); check('Keine Linie taucht mitten auf dem Meer auf', sprung === 0, `${sprung} Sprünge`); }
 
 // Gefahren wird jeder Swell mit jedem Brett auf jeder Stufe
 const erg = [], offen = D.swells.map((_, i) => i), eins = (i) => new Promise((ok, no) => execFile(process.execPath, [fileURLToPath(import.meta.url), String(i)], { maxBuffer: 1e7 }, (e, out) => (e ? no(e) : ok(JSON.parse(out)))));

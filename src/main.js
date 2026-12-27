@@ -57,20 +57,21 @@ if (opt.has('welle') && !sim) console.warn('Keine simulierte Welle gefunden: ers
 // ?spot=saint-leu und ?spot=pipeline fahren einen echten Spot, dort kommen die Sektionen aus dem gerechneten Swell
 const spot = await ladeSpot(opt); if (spot) spotMenue(spot, $('#go')); if (spot?.ort.sonne) SUN.fromArray(sonneZurWelle(spot.ort.sonne, spot.swell));
 const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot = new Autopilot(), pilotW = new PaddelPilot({ weg: opt.get('weg') ?? 'innen' }), input = new Input(), sound = new Sound();
+const mitDuenung = opt.get('duenung') !== 'aus';      // Dünung bis zum Horizont, an allen Spots
 const shared = {
   uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uUnter: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
   uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uBrett: { value: new THREE.Vector2(1, 1) },      // Länge und Breite des Bretts, gemessen am Shortboard
-  uMass: { value: new THREE.Vector4(wave.ml, wave.mz, wave.kanalBreit, spot?.gross ? 1 / 15000 : spot?.ort.duenung ? 1 / 2200 : 0.0013) }, uAnfang: { value: 1e6 },      // Maßstab sehr großer Wellen (Nazaré): Längen, Zeiten, Breite des Kanals, dazu die Dichte des Dunstes
+  uMass: { value: new THREE.Vector4(wave.ml, wave.mz, wave.kanalBreit, spot?.gross ? 1 / 15000 : mitDuenung ? 1 / 2200 : 0.0013) }, uAnfang: { value: 1e6 },      // Maßstab sehr großer Wellen (Nazaré): Längen, Zeiten, Breite des Kanals, dazu die Dichte des Dunstes
   uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uDu: { value: [new THREE.Vector4(), new THREE.Vector4()] }, ...windUniforms(wave.wind),
 };
 shared.uTief = { value: new THREE.Vector4(0.016, 0.135, 0.150, 0.11) }; shared.uTrueb = { value: 0 };      // Farbe und Trübung des Wassers von innen, siehe riff.js
 const spiegel = new Spiegel(renderer, camera, shared, SUN);
 const land = spot?.land && createLand(spot.land, shared, { ...spot.ort, swell: spot.swell }); if (land) { await land.userData.bereit; scene.add(land); }      // vor dem Wasser: am Beachbreak braucht das die Wasserlinie
-const water = createWater(wave.P, shared, 2, wave.gipfel, spot?.ort.wasser, !!spot?.ort.duenung), nachbarn = createNachbarn(wave.P, water, 4, wave.gipfel), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
+const water = createWater(wave.P, shared, 2, wave.gipfel, spot?.ort.wasser, mitDuenung), nachbarn = createNachbarn(wave.P, water, 4, wave.gipfel), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50); const hemi = new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5), LICHT = [[sun, 0xffdfb8, 3.0, 0xd2e6dc, 1.9], [hemi, 0xbfd8ee, 1.5, 0xb4dbe2, 1.6]].map(([l, a, x, b, y]) => ({ l, a: new THREE.Color(a), x, b: new THREE.Color(b), y }));      // Farbe und Stärke über und unter Wasser
 const gross = spot?.gross ? await NazareSpiel.lade(shared, scene, wave, Math.max(aniso, 4)) : null;      // sehr große Wellen: Jetski statt Paddeln, eigene Küste, Kamera auf der Klippe
-const duenung = spot?.ort.duenung && opt.get('duenung') !== 'aus' ? createDuenung(water, kammhoehe(spot.swell)) : null; if (duenung) scene.add(duenung);      // Linien bis zum Horizont, ?duenung=aus lässt sie weg
+const duenung = mitDuenung ? createDuenung(water, kammhoehe(spot?.swell ?? { hoehe: 1.6 }, !!spot?.gross), { gross: !!spot?.gross, strand: !!spot?.swell.strand }) : null; if (duenung) scene.add(duenung);      // Linien bis zum Horizont, ?duenung=aus lässt sie weg
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, hemi);
 const rig = new Rig(camera, board); rig.maus = input.maus;
 // Der Körper des Surfers. ?figur=aus lässt ihn weg, ohne die Datei läuft das Spiel wie früher
@@ -344,7 +345,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   const plan = film ? film.w.auf.set : lauf.lineup, e = see ? lauf.paddler.e : wave.gipfel ? wer.p[0] + lauf.lineup.jeS * (wave.sRoh(wer.z) - (plan?.bezug.off ?? 0)) : wer.p[0]; landE = landE === null || wave.gipfel ? e : landE + (e - landE) * (1 - Math.exp(-dt / 1.5));
   if (see) rig.paddeln(dt, lauf.paddler, eingabe, oz, wave.time, m); else rig.update(dt, s, eingabe, oz, wave.time, external, m);
   gross?.stelle(dt, { lauf, rig, wer, oz, film, spray });
-  const draussen = !!kamera?.(); if (draussen || vonAussen) punkte(draussen ? camera.fov : 78); if (!draussen && camera.near !== NAH) { camera.near = NAH; camera.updateProjectionMatrix(); } vonAussen = draussen;
+  const draussen = !!kamera?.(); if (draussen || vonAussen) punkte(draussen ? camera.fov : 78); if (!draussen && camera.near !== NAH) { camera.near = NAH; camera.far = 4000; camera.updateProjectionMatrix(); } vonAussen = draussen;
   if (figur) { figur.userData.kopf(!!external || draussen); figur.userData.update(dt, see, s, lauf.paddler, rig, wave.time); const e = board.matrix.elements; sun.target.position.set(e[12], e[13] + 0.6, e[14]); sun.position.copy(SUN).multiplyScalar(5).add(sun.target.position); }
   gross?.leine(dt, { lauf, rig, figur, oz, film, kamera: camera, hoehe: renderer.domElement.height });
   nass.update(dt, figur && see && figur.visible ? figur.userData.koerper : null, figur?.matrix, rig, m, oz);
