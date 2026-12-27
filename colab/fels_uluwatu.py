@@ -42,6 +42,7 @@ def bloecke(p, groesse, seed):
 _r = np.random.default_rng(23); _d = _r.choice([0.6, 1.0, 1.7, 2.9, 4.8], 160, p=[.20, .26, .26, .18, .10]) * _r.uniform(0.8, 1.25, 160); GRENZE = np.cumsum(_d) - 40; VOR = _r.uniform(-1, 1, 160) * np.minimum(1, 0.45 + _d / 4); TON = _r.uniform(0, 1, (160, 3))
 def schicht(b, feld):
     i = np.clip(np.searchsorted(GRENZE, b), 1, 158); u = b - GRENZE[i - 1]; o = GRENZE[i] - b; w0, w1 = 0.5 * sm(0.35, 0, u), 0.5 * sm(0.35, 0, o); e = (lambda a: a[..., None]) if feld.ndim == 2 else (lambda a: a); return feld[i] * e(1 - w0 - w1) + feld[i - 1] * e(w0) + feld[i + 1] * e(w1)
+def fuge(b): i = np.clip(np.searchsorted(GRENZE, b), 1, 158); return np.exp(-np.minimum(b - GRENZE[i - 1], GRENZE[i] - b) / 0.16)
 def bett(p): return p[..., 2] + 1.6 * wolke(p, (120, 120, 300), 40, 2) + 0.35 * wolke(p, (17, 17, 60), 44, 2)
 
 
@@ -51,7 +52,7 @@ class Kante:
         zug = G.zug; s = np.r_[0, np.cumsum(np.hypot(*np.diff(zug, axis=0).T))]; k.f = np.arange(0, s[-1], 2.0); k.roh = np.stack([np.interp(k.f, s, zug[:, i]) for i in (0, 1)], 1); k.weit = {}
         n = len(G.q); e = np.array([k.f[np.argmin(np.hypot(*(k.roh - q).T))] for q in G.q]); o = np.argsort(e); an = lambda a, gl: nd.gaussian_filter1d(np.interp(k.f, e[o], a[o]), gl)
         top = nd.grey_closing(nd.median_filter(G.oben, 5), 17); k.top = np.maximum(an(top, 14), 14); k.wand = np.clip(an(nd.median_filter(G.wand, 5), 12) * 0.85, 8, 60)                     # an Landspitzen misst das Radar daneben, darum geschlossen
-        k.strand = np.clip(1.5 * an(G.in2(G.strand2, *G.q.T), 5), 0, 1); r = np.random.default_rng(5); l = lambda gl: (lambda a: a / a.std())(nd.gaussian_filter1d(r.normal(size=len(k.f)), gl)); k.hang = np.clip(0.42 + 0.13 * l(30) + 0.05 * l(8), 0.12, 0.66); k.kehle = np.clip(1.7 + 1.2 * l(9) + 0.6 * l(3), 0.2, 4.2); k.front = np.clip(1 + 0.5 * l(6), 0.2, 2.2)
+        k.strand = np.clip(1.5 * an(G.in2(G.strand2, *G.q.T), 5), 0, 1); r = np.random.default_rng(5); l = lambda gl: (lambda a: a / a.std())(nd.gaussian_filter1d(r.normal(size=len(k.f)), gl)); k.hang = np.clip(0.52 + 0.13 * l(30) + 0.05 * l(8), 0.20, 0.72); k.kehle = np.clip(1.7 + 1.2 * l(9) + 0.6 * l(3), 0.2, 4.2); k.front = np.clip(1 + 0.5 * l(6), 0.2, 2.2)
         i = np.argmin(np.hypot(*(k.roh - SULUBAN).T)); k.suluban = k.f[i]; k.f = k.f - k.suluban; b = k.f; k.hoehle = np.sqrt(np.clip(1 - (b / 15) ** 2, 0, 1)); nah = np.exp(-(b / 60) ** 2); k.hang = k.hang * (1 - nah) + 0.55 * nah; k.wand = k.wand * (1 - nah) + 26 * nah
 
     def linie(k, s, d):
@@ -92,14 +93,15 @@ def normalen(p):
 def farben(p, A):
     """Grundfarbe ohne Licht, linear. gruen: wie bewachsen, danach stehen auch die Pflanzen."""
     n = normalen(p); auf = n[..., 2]; b, wand, fuss, hang, oben = (A[x] for x in ('b', 'wand', 'fuss', 'hang', 'oben')); F = lambda *c: np.array(c, np.float32); mix = lambda c, w, f: c * (1 - np.clip(w, 0, 1)[..., None]) + np.asarray(f, np.float32) * np.clip(w, 0, 1)[..., None]
-    ton = schicht(b, TON); q = np.dstack([A['krumm'][..., :2], b]); stein = 0.6 * bloecke(q, (6, 6, 3.2), 83) + 0.4 * bloecke(q, (2.3, 2.3, 1.3), 84); hell = F(.50, .465, .395) * (1 - ton[..., :1]) + F(.415, .370, .295) * ton[..., :1]; ocker = F(.415, .305, .195) * (1 - ton[..., 1:2]) + F(.330, .230, .145) * ton[..., 1:2]
-    c = mix(hell, sm(-.05, .55, wolke(p, (34, 34, 12), 120, 3) + 0.5 * (ton[..., 2] - 0.45)), ocker); c = c * (1 + 0.17 * stein)[..., None]
+    ton = schicht(b, TON); q = np.dstack([A['krumm'][..., :2], b]); stein = 0.6 * bloecke(q, (6, 6, 3.2), 83) + 0.4 * bloecke(q, (2.3, 2.3, 1.3), 84); hell = F(.455, .445, .405) * (1 - ton[..., :1]) + F(.350, .335, .300) * ton[..., :1]; ocker = F(.395, .320, .230) * (1 - ton[..., 1:2]) + F(.310, .240, .165) * ton[..., 1:2]
+    c = mix(hell, sm(.15, .80, wolke(p, (34, 34, 12), 120, 3) + 0.5 * (ton[..., 2] - 0.45)), ocker); c = c * (1 + 0.17 * stein)[..., None]
+    fein = 0.5 + 0.5 * np.sin(b * 11.5 + 1.5 * wolke(p, (9, 9, 4), 122, 2)); c = c * (1 - wand * (0.48 * fuge(b) * sm(-.5, .2, wolke(p, (20, 20, 4), 124, 2)) + 0.13 * fein))[..., None]      # Schichtfugen und feine Bänder, wie sie auf allen Fotos zu sehen sind
     streif = sm(.10, .60, wolke(p, (3.6, 3.6, 55), 130, 3)); c = mix(c, 0.72 * streif * wand, F(.165, .152, .135)); c = mix(c, 0.55 * sm(.05, .55, wolke(p, (15, 15, 15), 140, 3)), F(.27, .255, .230)); c = mix(c, 0.5 * wand * sm(.3, .75, wolke(p, (6, 6, 30), 143, 2)), F(.57, .54, .47))      # Wasserstreifen, graue und frische Stellen
     dunkel = np.clip(fuss * 1.0 + 0.55 * sm(16, 7, p[..., 2]) * (1 - hang), 0, 1) * (1 - 0.75 * A['innen']); c = mix(c, 0.90 * dunkel, F(.098, .100, .099) * (1 + 0.35 * wolke(p, (3, 3, 3), 150, 3))[..., None]); c = mix(c, A['innen'] * 0.7, F(.36, .255, .155))
     c = mix(c, 0.85 * hang, F(.150, .125, .085) * (1 + 0.4 * wolke(p, (5, 5, 5), 152, 3))[..., None]); nass = sm(2.4, 0.5, p[..., 2] - 1.5 * A['strand'] + 0.9 * wolke(p, (5, 5, 5), 155, 3)); c = mix(c, 0.88 * nass * (1 - A['strand']), F(.048, .043, .034)); c = mix(c, 0.55 * sm(1.1, 0.3, p[..., 2]) * sm(.4, .8, auf) * (1 - A['strand']), F(.085, .105, .03))
     c = mix(c, A['strand'] * sm(.55, .8, auf) * sm(4.2, 2.8, p[..., 2]) * (fuss + A['innen'] > .02), F(.60, .52, .39))      # Sand in der Bucht und in der Höhle
     # Bewuchs: dicht am Hang, auf Absätzen der Wand, als Vorhang von der Oberkante herab
-    dicht = wolke(p, (26, 26, 20), 160, 3); vorhang = wand * sm(.0, 1., (p[..., 2] - A['top'] + 7 + 6 * wolke(p, (9, 9, 60), 165, 3)) / 7) * sm(-.15, .35, wolke(p, (14, 14, 40), 168, 2)); absatz = wand * sm(.35, .75, auf) * sm(-.1, .3, wolke(p, (11, 11, 11), 170, 3))
+    dicht = wolke(p, (26, 26, 20), 160, 3); vorhang = wand * sm(.0, 1., (p[..., 2] - A['top'] + 10 + 8 * wolke(p, (9, 9, 60), 165, 3)) / 7) * sm(-.35, .20, wolke(p, (14, 14, 40), 168, 2)); absatz = wand * sm(.28, .65, auf) * sm(-.35, .10, wolke(p, (11, 11, 11), 170, 3))
     gruen = np.clip(np.maximum.reduce([hang * sm(-.75, -.30, dicht) * sm(4.5, 7, p[..., 2]), vorhang, absatz, 0.9 * fuss * sm(.45, .8, auf) * sm(6.0, 7.6, p[..., 2]) * sm(-.3, .2, dicht), 0.85 * oben * sm(-.6, .1, dicht)]), 0, 1)
     laub = F(.055, .082, .024) * (1 + 0.55 * wolke(p, (3.5, 3.5, 3.5), 180, 3))[..., None]; laub = mix(laub, sm(.1, .6, wolke(p, (18, 18, 18), 185, 2)), F(.115, .105, .045)); c = mix(c, gruen, laub); c = mix(c, oben * (1 - gruen), F(.19, .165, .085)); return np.clip(c, 0.01, 1), gruen
 

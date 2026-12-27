@@ -108,10 +108,10 @@ def warungs(G):
         while n < 1482:
             l, b = r.choice([5.6, 7.8, 10.4, 12.6], p=[.27, .33, .27, .13]) * r.uniform(0.9, 1.1), r.uniform(4.6, 6.6); n += l / 2; w = dreh(n); q = np.array([math.cos(w), -math.sin(w)]); hier = n; n += l / 2 + r.exponential(luecke) + 0.5
             if hier > 1482: break
-            m = np.array([wand(hier), hier]) + q * (ab + r.normal(0, 0.9)); w += r.normal(0, 0.07); h = r.uniform(2.6, 2.9); z_ = z + r.normal(0, 0.9); u, v = np.meshgrid([-0.5, 0, 0.5], [-0.5, 0, 0.5]); boden = lambda c, l, b: G.oberflaeche(c[0] + u * l * math.sin(w) + v * b * math.cos(w), c[1] + u * l * math.cos(w) - v * b * math.sin(w)).min()      # Stützen höchstens 7 m, nichts steht über dem Strand
-            if z_ - boden(m, l, b) > 7: continue
+            m = np.array([wand(hier), hier]) + q * (ab + r.normal(0, 0.9)); w += r.normal(0, 0.07); h = r.uniform(2.6, 2.9); z_ = z + r.normal(0, 0.9); u, v = np.meshgrid([-0.5, 0, 0.5], [-0.5, 0, 0.5]); boden = lambda c, l, b: G.oberflaeche(c[0] + u * l * math.sin(w) + v * b * math.cos(w), c[1] + u * l * math.cos(w) - v * b * math.sin(w)); z_ = max(z_, float(np.median(boden(m, l, b))) + 0.4)      # Stützen höchstens 7 m, nichts steht über dem Strand
+            if z_ - boden(m, l, b).min() > 7: continue
             o.append((*m, l, b, w, h, h + r.uniform(1.0, 2.2), float(r.random() < 0.6), z_, 1))
-            if ab < -9 and r.random() < 0.85 and z_ - boden(m - q * (b / 2 + 2.6), l, 4.6) < 7.5: o.append((*(m - q * (b / 2 + 2.6)), l * r.uniform(0.8, 1.05), 4.6, w, 1.0, 1.0, 0, z_ - r.uniform(0.2, 1.4), 3))
+            if ab < -9 and r.random() < 0.85 and z_ - boden(m - q * (b / 2 + 2.6), l, 4.6).min() < 7.5: o.append((*(m - q * (b / 2 + 2.6)), l * r.uniform(0.8, 1.05), 4.6, w, 1.0, 1.0, 0, z_ - r.uniform(0.2, 1.4), 3))
     x = np.arange(1380, 1640, 1.0); h = G.oberflaeche(x, np.full(len(x), -141.0)); m = x[np.argmax(h > 0.93 * h.max())] + 13; z = float(G.oberflaeche(np.array([m]), np.array([-141.0]))[0])
     for l, hoch, dach, ab in ((6.0, 2.7, 2.4, 0.0), (4.1, 1.0, 1.9, 4.2), (2.7, 0.9, 1.9, 6.7)): o.append((m, -141.0, l, l, 0.4, hoch, hoch + dach, 1, z + ab, 0))
     for a, c, l, b in ((15, 7, 9, 5), (12, -13, 7, 5), (26, -2, 11, 7), (22, 16, 6, 5)): o.append((m + a, -141.0 + c, l, b, 0.4, 2.8, 5.0, 1, float(G.oberflaeche(np.array([m + a]), np.array([-141.0 + c]))[0]), 0))
