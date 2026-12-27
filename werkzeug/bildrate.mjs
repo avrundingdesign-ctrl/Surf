@@ -11,7 +11,7 @@ await chrome(async ({ ev, seite, cmd }) => {
   const takt = await ev('new Promise(r=>{let l=performance.now(),a=[];const f=n=>{a.push(n-l);l=n;a.length<240?requestAnimationFrame(f):r(a.slice(5).sort((x,y)=>x-y)[117])};requestAnimationFrame(f)})'); console.log('leere Seite:', takt.toFixed(1), 'ms je Bild');
   const taste = (k, an) => { if (an === held.has(k)) return; an ? held.add(k) : held.delete(k); return cmd('Input.dispatchKeyEvent', { type: an ? 'rawKeyDown' : 'keyUp', code: K[k][0], key: k === 'ctrl' ? 'Control' : k === 'leer' ? ' ' : k, windowsVirtualKeyCode: K[k][1], modifiers: held.has('ctrl') ? 2 : 0 }); };
   await seite(`${SPIEL}?fenster=1${q}`); await warte(2500); console.log('Grafik:', await ev('(()=>{const g=__szurf.renderer.getContext(),e=g.getExtension("WEBGL_debug_renderer_info");return e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):"unbekannt"})()'));
-  await ev(`document.querySelector('#menu button').click();${los};${WECHSEL}`); const T = Date.now();
+  await ev(`document.querySelector('#stufen button').click();${los};${WECHSEL}`); const T = Date.now();
   while (Date.now() - T < dauer * 1000) {
     const modus = await ev('__szurf.mode'); if (!wasser && modus !== 'ride') { for (const k of [...held]) await taste(k, false); await warte(400); await ev(los); await warte(100); continue; }
     const will = JSON.parse(await ev(modus === 'ride' ? '(()=>{const i=__szurf.pilot.read(__szurf.surfer,.045);return JSON.stringify([i.steer<-.3?"a":i.steer>.3?"d":"",i.back?"s":"",i.crouch?"ctrl":""])})()'
