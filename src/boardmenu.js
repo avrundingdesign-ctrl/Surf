@@ -10,9 +10,9 @@ const CSS = `
   #stufen button:hover { border-color:rgba(244,239,228,.7) } #stufen button[aria-checked=true] { border-color:var(--ink); background:var(--ink); color:var(--deep) }
   #stufen button:focus-visible { outline:3px solid var(--coral); outline-offset:2px } #stufen span { font-size:14px; margin-left:8px } #stufen b { flex-basis:100%; font-weight:600; margin-bottom:-2px } #menu #stufen b { display:none } #menu #stufen span { max-width:27em; line-height:1.35; text-wrap:balance }
   #haltung { display:flex } #haltung button:first-child { border-radius:6px 0 0 6px } #haltung button:last-child { border-radius:0 6px 6px 0; margin-left:-1.5px } #ein #haltung button[aria-checked=true] { background:var(--ink); color:var(--deep); border-color:var(--ink) }
-  /* Bretter im Ständer. --m: so viele Pixel ist ein Meter, --l: Länge in Metern. Jede Spalte ist auf ganzer Höhe anklickbar, das gewählte Brett steht vorn und ist ein Fünftel größer */
-  #boards { --m:clamp(58px,11.4vh,124px); --g:1.24; display:flex; flex-wrap:wrap; align-items:flex-end; gap:18px 30px; margin:0 0 22px }
-  #menu:has(dl:not([hidden])) #boards { --m:clamp(56px,9.2vh,110px) }      /* solange darüber die Tasten stehen */
+  /* Bretter im Ständer. --m: so viele Pixel ist ein Meter, --l: Länge in Metern, --n: wie viele es sind, ab sieben rücken sie zusammen. Jede Spalte ist auf ganzer Höhe anklickbar, das gewählte Brett steht vorn und ist ein Fünftel größer */
+  #boards { --h:clamp(58px,11.4vh,124px); --m:calc(var(--h)*min(1, 6.4/var(--n))); --g:1.24; display:flex; flex-wrap:wrap; align-items:flex-end; gap:18px 30px; margin:0 0 22px }
+  #menu:has(dl:not([hidden])) #boards { --h:clamp(56px,9.2vh,110px) }      /* solange darüber die Tasten stehen */
   #boards .staender { position:relative; display:grid; grid-template-columns:repeat(var(--n),calc(var(--m)*.68)); height:calc(var(--m)*var(--max)*var(--g) + 30px) }
   #boards .staender::before { content:''; position:absolute; left:-4px; right:-4px; bottom:32px; height:2px; background:#7fe3d0; opacity:.5 }
   #boards button { position:relative; min-width:0; font:inherit; color:inherit; background:none; border:0; border-radius:8px; padding:0; cursor:pointer } #boards button:focus-visible { outline:3px solid var(--coral); outline-offset:-1px }
@@ -20,7 +20,7 @@ const CSS = `
   #boards svg { display:block; width:100%; height:100%; overflow:visible } #boards .brett .logo { position:absolute; left:50%; height:auto; transform:translate(-50%,50%) }
   #boards [aria-checked=true] { z-index:1 } #boards [aria-checked=true] .brett { height:calc(var(--m)*var(--l)*var(--g)); bottom:27px; filter:none !important }
   #boards .nr { position:absolute; left:50%; bottom:0; width:22px; margin-left:-11px; border-radius:5px; font-size:13px; line-height:20px; font-weight:600; text-align:center } #boards [aria-checked=true] .nr { background:var(--ink); color:var(--deep) }
-  #boards .info { width:min(290px,100%); padding-bottom:2px; font-size:14px; line-height:1.4 } #boards b { display:block; font-size:22px; line-height:1.2; font-weight:600; margin-bottom:4px } #boards small { display:block; font-size:14px } #boards .info p { margin:8px 0 9px }
+  #boards .info { width:min(290px - 25px*max(0, var(--n) - 6), 100%); padding-bottom:2px; font-size:14px; line-height:1.4 } #boards b { display:block; font-size:22px; line-height:1.2; font-weight:600; margin-bottom:4px } #boards small { display:block; font-size:14px } #boards .info p { margin:8px 0 9px }
   #boards .info div { display:grid; grid-template-columns:86px 1fr; align-items:center; gap:10px; font-size:13px } #boards .info i { height:4px; border-radius:2px; background:linear-gradient(90deg,#7fe3d0 var(--v),rgba(244,239,228,.25) var(--v)) }
   @media (max-height:860px) { #boards { margin-bottom:16px } #boards .info { line-height:1.3 } #boards .info p { margin:6px 0 7px } }
   @media (prefers-reduced-motion:reduce) { #boards .brett { transition:none } }`;
@@ -67,7 +67,7 @@ export class BoardMenu {
     if (wanted === 'tow') {
       const b = this.nur = TOW; this.id = 'tow'; el.style.display = 'block'; el.style.maxWidth = '38em'; el.innerHTML = `<b>${t(b.name)}</b><small>${feet(b.length)}" × ${inch(b.width)} × ${inch(b.thick)}, ${b.mass} kg. ${t(b.text)}</small>`; return;
     }
-    const st = document.createElement('div'); st.className = 'staender'; st.setAttribute('role', 'radiogroup'); st.setAttribute('aria-label', t('Brett')); st.style.setProperty('--n', BOARD_IDS.length); el.style.setProperty('--max', Math.max(...BOARD_IDS.map((i) => BOARDS[i].length)));
+    const st = document.createElement('div'); st.className = 'staender'; st.setAttribute('role', 'radiogroup'); st.setAttribute('aria-label', t('Brett')); el.style.setProperty('--n', BOARD_IDS.length); el.style.setProperty('--max', Math.max(...BOARD_IDS.map((i) => BOARDS[i].length)));
     this.cards = BOARD_IDS.map((id, n) => {
       const b = BOARDS[id], c = document.createElement('button'); c.type = 'button'; c.setAttribute('role', 'radio'); c.setAttribute('aria-label', `${t(b.name)}, ${feet(b.length)}", ${liter(b)}`); c.title = `${t(b.name)}, ${t('Taste {0}', n + 1)}`;
       c.innerHTML = `${outline(b)}<span class="nr">${n + 1}</span>`; c.addEventListener('click', (e) => { if (e.detail) c.blur(); this.pick(id); }); st.append(c); return c;      // mit der Maus geklickt: gleich loslassen, damit Enter danach startet
