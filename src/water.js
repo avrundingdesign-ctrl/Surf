@@ -203,7 +203,7 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
       #endif`,
     fragmentShader: /* glsl */`
       varying vec3 vP, vN, vTu; varying vec4 vA; varying highp vec3 vM; varying float vH, vK, vF, vW, vWs; varying highp float vU; uniform highp vec3 uLoch;
-      uniform sampler2D tRip; uniform vec3 uBoard; uniform vec3 uBoardH; uniform float uSpray, uSee, uNah; uniform highp vec4 uMass;
+      uniform sampler2D tRip; uniform vec3 uBoard; uniform vec3 uBoardH; uniform float uSpray, uKippe, uSee, uNah; uniform highp vec4 uMass;
       ${SKY_GLSL}
       uniform float uWeiss, uRand, uRest;
       ${ZONE_GLSL} uniform vec4 uHand[8];                                 // Wo eine Hand durchs Wasser ging: x, z, Alter in s, Stärke
@@ -281,9 +281,10 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
         #endif
         cov = max(cov, smoothstep(-13., -2., s) * vK * smoothstep(.40, .66, mix(.48, strip, da)) * .62);          // Schaumstreifen auf Kante und Lippe
         // Kielwasser direkt am Board
-        vec3 rb = vP - uBoard; vec3 rh = normalize(cross(uBoardH, N)); float lb = dot(rb, uBoardH), wb = abs(dot(rb, rh));
+        vec3 rb = vP - uBoard; vec3 rh = normalize(cross(uBoardH, N)); float lb = dot(rb, uBoardH), wq = dot(rb, rh), wb = abs(wq);
         float near = smoothstep(.75, .1, abs(dot(rb, N))) * smoothstep(1.0, .55, lb) * smoothstep(-3.2, -.4, lb);
-        cov = max(cov, near * smoothstep(.20, .03, abs(wb - .22 - .16 * (.8 - lb) )) * (.45 + .6 * uSpray));
+        float kk = smoothstep(.06, .30, abs(uKippe)), greift = wq * uKippe > 0. ? 1. : 0.;      // die Kante im Wasser wirft es auf, dicht am Brett. Unter der freien läuft es glatt durch
+        cov = max(cov, near * smoothstep(.20, .03, abs(wb - .22 + .09 * kk * greift - .16 * (.8 - lb) )) * (.45 + .6 * uSpray) * mix(1., mix(.4, 1.3, greift), kk));
         cov = max(cov, wirbel);
         float lace = texture2D(tFoam, m / 3.7).r * .72 + texture2D(tFoam, m / 1.31 + .5).r * .42;
         lace += uSee * ((texture2D(tFoam, m / .43 + .2).r - .5) * .34 * exp(-dist * .22) + (texture2D(tFoam, m.yx / .17).r - .5) * .22 * exp(-dist * .6));      // feine Ränder, wenn das Auge knapp über dem Wasser ist

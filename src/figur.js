@@ -103,7 +103,7 @@ export async function ladeFigur(shared, datei) {
     setBrett: (b) => { brett = b; koerper.setBrett(b); },
     update(dt, see, s, p, rig, t) {
       const e = this.vorn < 0 ? andersherum(eingabe(rig, see, s, p, t)) : eingabe(rig, see, s, p, t); figur.visible = this.an && !(see && p.rolle && p.tief > 0.25);      // Turtle Roll: Das Brett liegt über einem, zu sehen ist nur Wasser
-      const nass = see && rig.unter < 0.5; for (const d of unter) d.visible = nass; for (const d of ub) d.visible = nass; spiegel.value.copy(rig.spiegel);
+      const nass = see && rig.unter < 0.5; for (const d of unter) d.visible = nass; for (const d of ub) d.visible = nass || !see && !s.air && !s.tief && !rig.amSeil;      // beim Fahren steckt nur das Brett im Wasser: Kante, Heck und Finnen spiegel.value.copy(rig.spiegel);
       if (dt > 0 && this.an) koerper.update(dt, e); figur.matrix.copy(rig.leib); if (this.vorn < 0) figur.matrix.scale(UM); figur.matrixWorldNeedsUpdate = true;
       { const da = this.obenSichtbar(see, s, rig); const schnitt = this.eigen !== this.eben; this.eben = this.eigen; OBEN.value = OBEN.value < 0 || schnitt || !this.eigen ? +da : clamp(OBEN.value + (da ? dt : -dt) / 0.2);
         const war = this.weg; this.weg = !this.eigen || see || this.vorn > 0 || koerper.mix < 1 ? 0 : clamp(war + (da || s.tief > 0 ? -1 : 1) * (schnitt ? 1 : dt / 0.5)); if (this.an && (this.weg > 0 || war > 0)) koerper.becken(ZURUECK.clone().multiplyScalar(smooth(0, 1, this.weg))); }

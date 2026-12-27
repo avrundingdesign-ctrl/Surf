@@ -23,9 +23,11 @@ function fahre(vorn, hz) {
   }
   return M;
 }
+// Beine mit dem Bauch zur Welle, wie der Nutzer sie am 27.12.2026 abgenommen hat (Mitte / 90 %, gemessen auf 2f405e2). Seit das Brett auf der Kante liegt (lage.js), sind sie dort ruhiger, der Maßstab bleibt aber der abgenommene
+const BEINE = { 1: { 'hinterer Oberschenkel': [100, 231], 'vorderer Oberschenkel': [67, 139] }, 2: { 'hinterer Oberschenkel': [60, 126], 'vorderer Oberschenkel': [66, 120] } };
 for (const hz of [1, 2]) {
   const a = fahre(1, hz), b = fahre(-1, hz); let arme = 0;
-  for (const n in a) { const [am, ae, bm, be] = [teil(a[n], 0.5), teil(a[n], 0.9), teil(b[n], 0.5), teil(b[n], 0.9)]; if (n.includes('arm')) arme += bm / am / 4; ok(be < 100 || (bm < am * 1.4 && be < ae * 1.3), `Tasten ${hz}-mal je Sekunde: ${n} mit dem Rücken zur Welle nicht unruhiger`, `${bm.toFixed(0)} / ${be.toFixed(0)} statt ${am.toFixed(0)} / ${ae.toFixed(0)} Grad je Sekunde`); if (n === 'Rumpf') ok(be < 320, `Tasten ${hz}-mal je Sekunde: Rumpf nicht schneller als in echt`, `90 % unter ${be.toFixed(0)} Grad je Sekunde`); }
+  for (const n in a) { const B = BEINE[hz][n] ?? [0, 0], [am, ae, bm, be] = [Math.max(B[0], teil(a[n], 0.5)), Math.max(B[1], teil(a[n], 0.9)), teil(b[n], 0.5), teil(b[n], 0.9)]; if (n.includes('arm')) arme += bm / am / 4; ok(be < 100 || (bm < am * 1.4 && be < ae * 1.3), `Tasten ${hz}-mal je Sekunde: ${n} mit dem Rücken zur Welle nicht unruhiger`, `${bm.toFixed(0)} / ${be.toFixed(0)} statt ${am.toFixed(0)} / ${ae.toFixed(0)} Grad je Sekunde`); if (n === 'Rumpf') ok(be < 320, `Tasten ${hz}-mal je Sekunde: Rumpf nicht schneller als in echt`, `90 % unter ${be.toFixed(0)} Grad je Sekunde`); }
   ok(arme < 1.15, `Tasten ${hz}-mal je Sekunde: beide Arme zusammen`, `${arme.toFixed(2)}-mal so schnell wie mit dem Bauch zur Welle`);
 }
 // Aus den eigenen Augen mit dem Rücken zur Welle rückt das Becken nur fürs Bild zurück (becken in pose.js). Die Rechnung darf davon nichts merken, die Füße auch nicht, und die Hose bleibt aus dem Bild

@@ -4,6 +4,7 @@ import { clamp, lerp, smooth } from './profile.js';
 import { chop, ruecken } from './water.js';
 import { TUNE } from './surfer.js';
 import { RUHIG } from './tauchgang.js';
+import { ALT, Lage, liegend } from './lage.js';
 
 const vor = new THREE.Vector3();
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -13,10 +14,10 @@ const LEASH = 1.9;      // vom Knöchel bis zum Heck, m
 export class Rig {
   // leib: Raum, in dem die Haltung gerechnet wird. Das ist das Brett, nur beim Durchtauchen der Körper selbst
   constructor(camera, board) { this.seite = this.vorn = 1;      // vorn: -1 = Rücken zur Welle
-    this.spiegel = new THREE.Vector4(0, 1, 0, 0); this.leib = board.matrix; this.cam = camera; this.board = board; this.reset(); }
+    this.spiegel = new THREE.Vector4(0, 1, 0, 0); this.leib = board.matrix; this.cam = camera; this.board = board; this.lage = new Lage(); this.eben = new THREE.Quaternion(); this.reset(); }
   reset() {
     Object.assign(this, { yaw: 0.2, yawV: 0, pitch: -0.2, pitchV: 0, roll: 0, rollV: 0, fov: 78, fovV: 0, back: 0, allein: 0, hub: 0, flight: 0, frei: 0, freiV: 0, first: true, tumble: 0, um: 0, see: this.see ?? 0, rest: new THREE.Vector3(), auge: null, art: null, unter: 0, kopf: new THREE.Vector3(0, 1.4, 0), schau: [0, 0], leine: null, leib: this.board.matrix, sanft: null, lag: null });
-    this.body = new THREE.Vector3(0, 1, 0); this.bodyV = new THREE.Vector3();
+    this.body = new THREE.Vector3(0, 1, 0); this.bodyV = new THREE.Vector3(); this.lage.neu();
   }
   // Beim Aufstehen und Hinlegen sitzt der Kopf plötzlich anders. Der Unterschied klingt weich ab
   uebergang(art, eye, oz, dt) {
@@ -33,10 +34,10 @@ export class Rig {
   // Absprung und Landung: In der Rechnung liegt das Brett sofort in der neuen Lage, bis zu 30 Grad in einem Bild. Zu sehen ist, wie es sich hineindreht und der Kopf nachgibt.
   // Im ersten Bild geht alles weiter wie bisher, im zweiten ist auch das neue Tempo bekannt, dann klingt der Unterschied in Ort und Tempo aus. Nur Bild, die Fahrt weiß nichts davon
   weich(dt, luft, eye, oz) {
-    const M = this.board.matrix, p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), Z = (v) => v.clone().setZ(v.z + oz); M.decompose(p, q, s); const roh = { luft, p: Z(p), q: q.clone(), e: Z(eye) }, a = this.sanft;
+    const M = this.board.matrix, p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), Z = (v) => v.clone().setZ(v.z + oz); M.decompose(p, q, s); const roh = { luft, p: Z(p), q: q.clone(), e: Z(eye), eben: this.eben.clone() }, a = this.sanft;
     if (!a) { this.sanft = { roh, zeig: roh, v: null, x: [], t: 9 }; return; }
     if (dt > 0) {
-      const v = (n, o) => roh[n].clone().sub(o[n]).divideScalar(dt), knick = roh.q.angleTo(a.roh.q) > 0.12;
+      const v = (n, o) => roh[n].clone().sub(o[n]).divideScalar(dt), knick = roh.eben.angleTo(a.roh.eben) > 0.12;      // springt die Fläche unter dem Brett? Die Schräglage zählt nicht mit, die hat ihre eigene Feder (lage.js)
       if (roh.e.distanceTo(a.roh.e) > 1.2) { a.x = []; a.t = 9; a.v = null; }                                      // in der Wiederholung gesprungen
       else if ((luft !== a.roh.luft || knick) && a.v) { const wie = (n) => a.zeig[n].clone().addScaledVector(a.v[n], dt).sub(roh[n]); a.x = { p: wie('p'), e: wie('e'), q: a.zeig.q.clone().multiply(roh.q.clone().invert()), alt: a.v, vp: null, ve: null }; a.t = 0; }
       else if (a.t < 1) { if (!a.x.ve) { a.x.vp = a.x.alt.p.clone().sub(v('p', a.roh)).clampLength(0, 7); a.x.ve = a.x.alt.e.clone().sub(v('e', a.roh)).clampLength(0, 7); a.x.w = clamp(80 / (2 * a.x.ve.length() + 1e-3), 7.5, 11); } a.t += dt; }      // je härter der Aufprall, desto länger federt der Kopf aus
@@ -57,7 +58,7 @@ export class Rig {
 
   // Die Welle hat mitten im Spiel die Seite gewechselt, und z ist jetzt sein Gegenteil: derselbe Blick, nur andersherum gerechnet. Auf dem Bildschirm bewegt sich nichts
   klappen() {
-    this.yaw = Math.PI - this.yaw; this.yawV *= -1; this.schau[0] *= -1; for (const v of [this.body, this.bodyV, this.kopf, this.rest, this.auge, this.spiegel]) if (v) v.z *= -1; this.leine = null; this.sanft = this.lag = null; this.leib = this.board.matrix;
+    this.lage.klappen(); this.yaw = Math.PI - this.yaw; this.yawV *= -1; this.schau[0] *= -1; for (const v of [this.body, this.bodyV, this.kopf, this.rest, this.auge, this.spiegel]) if (v) v.z *= -1; this.leine = null; this.sanft = this.lag = null; this.leib = this.board.matrix;
   }
 
   // Im Wasser: liegen, sitzen, tauchen, durchgewirbelt werden. m = Versatz des Musters [x, z]
@@ -71,12 +72,12 @@ export class Rig {
       B = p.wave.wind.basis, WS = p.wave.windsee(p.f, p.u, w),
       sw = p.wave.seite, H = (a, b) => (1 - w) * chop(X + D + a, sw * (Z + b), t, this.see, B) + w * chop(X + a, sw * (Z + b), t, this.see, B) + (WS ? WS(a, b) : 0),      // dieselben zwei Muster wie im Shader
       sx = (H(e, 0) - H(-e, 0)) / (2 * e), sz = (H(0, e) - H(0, -e)) / (2 * e);
-    pos.addScaledVector(n, (H(0, 0) + 0.03) * ab); n.addScaledVector(new THREE.Vector3(1, 0, 0), -sx * ab).addScaledVector(new THREE.Vector3(0, 0, 1), -sz * ab).normalize(); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n);      // das Brett liegt auf dem Seegang
+    const tief = liegend(p.board); pos.addScaledVector(n, (H(0, 0) + tief) * ab); n.addScaledVector(new THREE.Vector3(1, 0, 0), -sx * ab).addScaledVector(new THREE.Vector3(0, 0, 1), -sz * ab).normalize(); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n);      // das Brett liegt auf dem Seegang
     // Brett: im Sitzen taucht das Heck ein, beim Duckdive bewegt es das Wasser
     const kipp = 0.22 * p.sitz + G.nick, roll = p.roll * 0.9 + G.roll + G.um, vorn = h.clone().multiplyScalar(Math.cos(G.gier)).addScaledVector(right, Math.sin(G.gier)), seit = vorn.clone().cross(n);
     const up = n.clone().multiplyScalar(Math.cos(roll)).addScaledVector(seit, Math.sin(roll)), nose = vorn.clone().multiplyScalar(Math.cos(kipp)).addScaledVector(n, Math.sin(kipp)).normalize(), bx = nose.clone().cross(up).normalize(), by = bx.clone().cross(nose), b = pos.clone().addScaledVector(n, -0.12 * p.sitz).addScaledVector(h, G.laengs).addScaledVector(right, G.quer);
     this.board.matrixAutoUpdate = false; this.board.matrix.makeBasis(bx, by, nose.clone().negate()).setPosition(b.x, b.y, b.z); this.wechsel('wasser', oz, dt); this.board.matrixWorldNeedsUpdate = true; this.anDerLeine(dt, oz);
-    this.spiegel.set(n.x, n.y, n.z, -n.dot(pos) + 0.03 * ab + liegt.heb);      // Wasserspiegel am Brett als Ebene, für alles, was darunter durchscheint
+    this.spiegel.set(n.x, n.y, n.z, -n.dot(pos) + tief * ab + liegt.heb);      // Wasserspiegel am Brett als Ebene, für alles, was darunter durchscheint
 
     this.body.lerp(n.clone().lerp(new THREE.Vector3(0, 1, 0), 0.5).normalize(), 1 - Math.exp(-dt / 0.15)).normalize();
     // Beim Tauchen hängt der Kopf mit den Armen am Brett und kommt ihm träge nach: in der Neigung, zur Seite und bei der Turtle Roll um das Brett herum bis darunter
@@ -134,17 +135,20 @@ export class Rig {
     if (s.tief > 0.004) return this.springen(dt, s, oz, t, external); this.leine = null; this.leib = this.board.matrix; this.unter = 0;
     const n = V(s.nb), h = V(s.h), right = V(s.right), p = V(s.p); p.z -= oz;
     const bump = s.air ? 0 : chop(s.f.x + m[0], s.wave.seite * (s.z + m[1]), t, this.see, s.wave.wind.basis);
-    p.addScaledVector(n, bump + 0.05);
+    p.addScaledVector(n, bump + ALT);
+    // Das gezeichnete Wasser trägt sein Muster auf der Wand mit hinauf (versatz). Das Auge kennt das nicht und soll es nicht, das Brett läge sonst bis zu 4 cm daneben
+    const D = s.air || this.amSeil ? 0 : s.wave.versatz(s.u, s.f.s, s.f.mx), seegang = D ? chop(s.f.x + D + m[0], s.wave.seite * (s.z + m[1]), t, this.see, s.wave.wind.basis) - bump : 0;
     // Kabbelige Wand: Das Board geht mit jeder kleinen Welle mit und kippt darauf, die Knie fangen die Hälfte ab
     const WS = s.air ? null : s.wave.windsee(s.f, s.u), hub = WS ? WS() : 0, e = 0.5; this.hub += (hub - this.hub) * (1 - Math.exp(-dt / 0.35));
     if (WS) { p.addScaledVector(n, hub); n.addScaledVector(V(s.f.up), (WS(e, 0) - WS(-e, 0)) / (2 * e)).addScaledVector(new THREE.Vector3(0, 0, 1), -(WS(0, e) - WS(0, -e)) / (2 * e)).normalize(); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n); }
 
-    // Board
-    const roll = s.lean * lerp(0.42, 0.66, s.weight), up = n.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll));
-    const nose = h.clone().addScaledVector(up, 0.05 + 0.14 * s.weight + 0.11 * s.stall + (s.air ? 0.1 : 0)).normalize();
+    // Board: Kante, Tiefe und Nase rechnet lage.js. Das Auge hängt weiter an p, daran ändert die Lage nichts
+    const L = this.lage.step(dt, s, { fest: !!this.amSeil, frisch: this.art !== 'stehen' }), roll = L.kipp, b = p.clone().addScaledVector(n, L.hoch - ALT + seegang), up = n.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll));
+    const nose = h.clone().addScaledVector(up, L.nick).normalize();
     const bx = nose.clone().cross(up).normalize(), by = bx.clone().cross(nose);
-    this.board.matrixAutoUpdate = false;
-    this.board.matrix.makeBasis(bx, by, nose.clone().negate()).setPosition(p.x, p.y, p.z); this.wechsel('stehen', oz, dt);
+    this.board.matrixAutoUpdate = false; this.eben.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, n, h.clone().negate()));
+    this.board.matrix.makeBasis(bx, by, nose.clone().negate()).setPosition(b.x, b.y, b.z); this.wechsel('stehen', oz, dt);
+    this.spiegel.set(n.x, n.y, n.z, ALT - seegang - n.dot(p));      // Wasserspiegel am Brett als Ebene, wie im Liegen
     this.board.matrixWorldNeedsUpdate = true;
 
     // Körper stellt sich in die Richtung der wirkenden Last

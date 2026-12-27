@@ -123,10 +123,12 @@ const liftSlope = (fin) => { const A = 2 * fin.depth ** 2 / fin.area; return 2 *
 const bend = (f, wet, L) => (f.slope(Math.min(1, wet / L)) - f.slope(0)) / wet;
 
 const V0 = 2, VN = 15;                                                   // Tempobereich der Tabellen, m/s
+// Schräglage: Der Hebel der Füße ist bei allen gleich, das Brett wehrt sich mit seiner Breite, dicke Kanten etwas mehr. 0,66 rad: so weit legt sich das Shortboard im Spiel
+export const neigung = (b) => 0.66 * (0.49 / b.width) * (0.060 / b.thick) ** 0.35;
+export const volumen = (b) => body(b).vol;      // m³
 function measure(b) {
   const f = shape(b), { area, vol } = body(b), m = RIDER + b.mass, L = b.length;
-  // Schräglage: Der Hebel der Füße ist bei allen gleich, das Brett wehrt sich mit seiner Breite, dicke Kanten etwas mehr
-  const bank = 0.66 * (0.49 / b.width) * (0.060 / b.thick) ** 0.35;       // 0,66 rad: so weit legt sich das Shortboard im Spiel
+  const bank = neigung(b);
   const heel = b.tail - 0.25 * (b.notch || 0);                            // [Gefühl] der Einschnitt lässt ein breites Heck wie ein schmaleres einsinken
   const sin = Math.sin(bank), sink = 0.030 * (0.3975 / heel) ** 2;        // breites Heck schwimmt höher auf
   // Welcher Teil jeder Finne steckt bei dieser Schräglage noch im Wasser?
