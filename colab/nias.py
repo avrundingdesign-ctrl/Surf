@@ -51,12 +51,12 @@ def bauen():
     return swells
 
 
-def formen(namen=('mitte_klein', 'mitte_mittel')):
+def formen(namen=('mitte_klein', 'mitte_mittel'), ort=WEG[3]):
     """Zwei Lippenformen aus saint-leu-formen.bin. Ihr Ort ist die Mitte dieser Welle, so entscheidet im Spiel nur die Größe (mitForm in src/spot.js)."""
     d = open(os.path.join(WURZEL, 'public', 'saint-leu-formen.bin'), 'rb').read(); n, = struct.unpack('<I', d[:4]); kopf = json.loads(d[4:4 + n]); o = 4 + n; da, blob = [], []
     for f in kopf['formen']:
         m = len(f['s']) * kopf['nu'] * 4
-        if f['name'] in namen: da.append({**f, 'ort': [int(v) for v in WEG[3]], 'gemessen': 0, 'geschaetzt': 1, 'herkunft': 'Saint-Leu'}); blob.append(d[o:o + m])
+        if f['name'] in namen: da.append({**f, 'ort': [int(v) for v in ort], 'gemessen': 0, 'geschaetzt': 1, 'herkunft': 'Saint-Leu'}); blob.append(d[o:o + m])
         o += m
     assert len(da) == len(namen) and o == len(d); k = json.dumps({**kopf, 'formen': da}, ensure_ascii=False).encode(); k += b' ' * (-(len(k) + 4) % 4); return struct.pack('<I', len(k)) + k + b''.join(blob)
 

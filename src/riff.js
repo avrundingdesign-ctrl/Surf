@@ -19,6 +19,7 @@ export const GRUND = {
   'saint-leu': { art: 'korallen', ...KLAR },
   pipeline: { art: 'platte', ...KLAR, fern: [0.026, 0.205, 0.330], grund: 'pipeline-grund.bin' },
   nias: { art: 'algen', ...KLAR, fern: [0.028, 0.225, 0.275], dicht: 0.115 },
+  uluwatu: { art: 'korallen', ...KLAR, fern: [0.026, 0.215, 0.255], dicht: 0.105 },
   hossegor: { art: 'sand', fern: [0.060, 0.185, 0.165], dicht: 0.24, schluckt: [0.22, 0.07, 0.12], milch: [0.38, 0.42, 0.33] },      // Atlantik über Sand: grünlich und trüb
 };
 const LUFT = { fern: [0.016, 0.135, 0.150], dicht: 0.11 };                 // so sah das Wasser von unten bisher aus, gilt weiter für alles, was man von oben sieht

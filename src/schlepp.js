@@ -7,6 +7,7 @@
 // Geschätzt: Seillänge, Weg und Verhalten des Jetskis. Die Fahrt am Seil ist eine geführte Bahn, keine Kräfte.
 import { WAVE, add, cross, dot, len, norm } from './wave.js';
 import { clamp, lerp, smooth } from './profile.js';
+import { DUENUNG } from './duenung.js';
 
 export const ANTEIL = 0.3;       // mit serie und zwei wird daraus gut jede dritte Welle
 export const ZUG = {
@@ -29,7 +30,7 @@ const tangent = (a, n) => norm(add(a, n, -dot(a, n)));
 export class Schlepp {
   constructor(wave, surfer) {
     this.wave = wave; this.surfer = surfer; this.ski = { p: [0, 0, 0], v: [0, 0, 0], h: [1, 0, 0], n: [0, 1, 0], gas: 1, da: true };
-    this.rechte = ZUG.rechte; this.zufall = Math.random; this.folge = [0, 0]; this.neueWelle = null; this.paddler = null; this.lineup = { nachbarn: (x) => this.nachbarn(x) }; this.start();
+    this.rechte = ZUG.rechte; this.zufall = Math.random; this.folge = [0, 0]; this.neueWelle = null; this.paddler = null; this.lineup = { nachbarn: (x) => this.nachbarn(x), linien: () => this.linien() }; this.start();
   }
   setBoard(b) { this.surfer.setBoard(b); }
   get wer() { return this.surfer; }
@@ -159,6 +160,8 @@ export class Schlepp {
   // Vorschlag des Autopiloten am Seil. Auf der Welle fährt der normale (autopilot.js)
   vorschlag(bei = -9.5) { return this.modus === 'ride' ? null : { steer: 0, back: false, crouch: this.modus === 'ziehen' && this.sn > bei }; }
 
+  // Weiter draußen, hinter den zwei Nachbarn, laufen die nächsten als flache Rücken heran (duenung.js), im selben Abstand
+  linien() { const d = WAVE.c * this.wave.swell.periode, o = []; for (let k = 3; k * d < DUENUNG.weit * DUENUNG.riese; k++) { const q = Math.sin(k * 12.9898) * 43758.5453, r = q - Math.floor(q); o.push({ x: -k * d, hoch: 0.75 + 0.25 * r, klein: false, saat: r }); } return o; }
   // Die Dünung davor und dahinter, im gerechneten Abstand
   // mitte: Dort bricht sie gerade, da ist ihr Netz am feinsten
   nachbarn(oz = 0) { const w = this.wave, T = w.swell.periode, d = WAVE.c * T; return [-1, -2, 1].map((k) => ({ x: k * d, prog: w.prog + k * WAVE.peel * T, zu: false, mitte: clamp(w.zAt(-k * WAVE.peel * T), w.ende, w.anfang) - oz })); }

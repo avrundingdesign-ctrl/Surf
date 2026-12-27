@@ -10,6 +10,7 @@
 //   schaum    das Weißwasser aus der Nähe, je drei Bilder im Abstand von 1/30 s und immer derselbe Moment: d1, d2, d4, d8, d12 (so viele Meter davor), tief (Auge knapp über dem Wasser),
 //             tube (aus der Tube nach hinten), schulter (Blick zurück beim Fahren), liegen (die Walze rollt auf einen zu)
 //   kueste    Blick zum Land am echten Spot, z. B. bilder.mjs kueste bild "spot=pipeline": strand, entlang, nah, totale, augen, lineup. Mit "folge" als Ansicht sechs Bilder kurz nacheinander beim Vorbeifahren
+//   meer      läuft das Meer bis zum Horizont? Je vier Bilder im Abstand von 1,5 s: lineup (Blick des Paddlers), offen (2 m über dem Wasser aufs Meer), voraus und raus (beim Fahren nach vorn und über die Schulter der Welle)
 // Beispiel: node werkzeug/bilder.mjs welle bild "nur=weich" vorn,nah     (nur=hohl|steil|zu|weich hält eine Sektion fest)
 import { chrome, FREI, SPIEL } from './chrome.mjs';
 const [, , art = 'welle', ziel = 'bild', q = '', only = ''] = process.argv, AUS = `document.querySelectorAll('#hud,#tip,#end').forEach((e) => (e.style.display = 'none'));`;
@@ -57,6 +58,13 @@ await chrome(async ({ ev, bild, seite, cmd }) => {
     if (an.includes('sturz')) { await ev(`window.WW=null;S.restart("ride",3);S.run(4,P);${sturz};S.run(1.2,P,null,WW)`); await foto('sturz_unter'); console.log('   ', await stand()); await zeiten('sturz', auf); }
     if (an.includes('duck')) { await ev(`S.restart('paddeln',2);S.run(1,P,null,W0);L.paddler.setzen(-60,18);window.WW=null`); for (let i = 0; i < 1500 && !(await ev(`M.drunter&&L.paddler.tief>.95`)); i++) await ev(`S.run(1/60-1e-4,P,null,WW)`); await foto('duck_unter'); console.log('   ', await stand()); await zeiten('duck', auf); }
     if (an.includes('kabbel')) { await ev(`S.restart('paddeln',2);window.WW=W0;S.run(3,P,null,W0);L.paddler.nass=1;L.paddler.spritzer=1`); await zeiten('kabbel', 'true'); }
+  }
+  if (art === 'meer') {
+    const will = (n) => !only || only.split(',').includes(n), W0 = `()=>({a:false,d:false,sitz:true,tauch:false,auf:false})`, folge = async (n, stell, schritt) => { for (let i = 0; i < 4; i++) { if (i) await ev(schritt); if (stell) await ev(stell); await foto(`${n}_${i}`); } };
+    if (will('lineup') || will('offen')) { await ev(`window.L=S.lauf;S.restart('paddeln',2);S.run(2,P,null,${W0})`); if (will('lineup')) await folge('lineup', '', `S.run(1.5,P,null,${W0})`);
+      if (will('offen')) await folge('offen', `(()=>{const c=S.camera,p=S.lauf.paddler,oz=Math.round(S.surfer.z/64)*64;c.position.set(p.x-6,2.2,c.position.z);c.up.set(0,1,0);c.fov=60;c.lookAt(p.x-200,1.2,c.position.z-120);c.updateProjectionMatrix();c.updateMatrixWorld();S.renderer.render(S.scene,c)})()`, `S.run(1.5,P,null,${W0})`); }
+    if (will('voraus')) { await ev(`S.restart('ride',3);S.run(4,P)`); await folge('voraus', '', `S.run(1.5,P)`); }
+    if (will('raus')) { await ev(`S.restart('ride',3);S.run(4,P)`); await folge('raus', `frei([-9,4.2,-22],[-120,1.5,-190],60)`, `S.run(1.5,P)`); }
   }
   if (art === 'tauchen') {
     const [zz, e] = (only || '-60,18').split(',').map(Number); for (let i = 0; i < 120 && !(await ev('!!S.riff?.da')); i++) await new Promise((r) => setTimeout(r, 250)); if (!(await ev('!!S.riff?.da'))) console.log('FEHLER: kein Meeresboden');

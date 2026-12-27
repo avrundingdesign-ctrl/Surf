@@ -27,6 +27,7 @@ A0, NX, NY = (1250, 1400), 2000, 2000                          # Ausschnitt mit 
 G0, GN = (-5000, -2500), 3000                                  # weiter Ausschnitt mit Küstenlinie, 4 m
 K.ECKE, K.NX, K.NY = A0, NX, NY
 LOSMEN = [(1590, 1829), (1657, 1892), (1757, 1939), (1785, 1977), (1917, 2090)]      # laut OpenStreetMap, dort nur Punkte ohne Umriss
+AUGEN = ((1925, 1780), (1960, 1838), (2030, 1840), (2045, 1930), (2075, 1990), (2060, 2060))      # von hier schaut man aufs Land
 UFER = [(1560, 1705), (1612, 1752), (1650, 1790), (1700, 1868), (1755, 1933), (1845, 1960), (1890, 2005), (1935, 2050), (1948, 2115), (1915, 2185)]      # Küstenlinie vor den Losmen, vereinfacht
 
 
@@ -147,7 +148,7 @@ def bauen():
 def zu_sehen(e, n, oben, top, hoehe):
     """Was sieht man vom Wasser aus? Blick von Stellen entlang der Fahrt, aus dem Line-up und aus dem Kanal, bis in 8 m Höhe."""
     sehen = np.zeros(len(e), bool); s = np.r_[np.arange(12, 900, 2.0), 900 * 1.012 ** np.arange(170)]; az = np.radians(np.arange(0, 360, 0.4)); S, A = np.meshgrid(s, az, indexing='ij')
-    for x, y in ((1925, 1780), (1960, 1838), (2030, 1840), (2045, 1930), (2075, 1990), (2060, 2060)):
+    for x, y in AUGEN:
         X, Y = x + S * np.sin(A), y + S * np.cos(A); i, j = (Y - A0[1]).astype(int), (X - A0[0]).astype(int); da = (i >= 0) & (i < NY) & (j >= 0) & (j < NX); T = np.where(da, top[np.clip(i, 0, NY - 1), np.clip(j, 0, NX - 1)], hoehe(X, Y) + 3) - S * S * 0.87 / 12742000; H = np.maximum.accumulate((T - 8) / S, 0)
         d, a = np.hypot(e - x, n - y), np.arctan2(e - x, n - y) % (2 * math.pi); k, l = np.clip(np.searchsorted(s, d - 5) - 1, 0, len(s) - 1), np.round(a / math.radians(0.4)).astype(int) % len(az); sehen |= (oben - d * d * 0.87 / 12742000 - 8) / d > np.minimum(np.minimum(H[k, l], H[k, (l + 1) % len(az)]), H[k, l - 1]) - 0.0005
     return sehen
