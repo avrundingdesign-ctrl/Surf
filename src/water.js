@@ -12,12 +12,19 @@ import { LIPPE_GLSL, PUNKT_GLSL } from './lippe.js';
 // CH liegt überall, DU ist die längere Dünung und kommt nur dazu, solange man im Wasser liegt (see = 0..1)
 const CH = [[0.022, 0.9, 0.55, 0], [0.018, -0.6, 1.3, 1.3], [0.012, 1.9, -1.1, 4], [0.009, 1.2, 2.6, 2]], DU = [[0.085, 0.30, 0.07, 0], [0.055, 0.43, -0.19, 2], [0.035, 0.60, 0.36, 4.1]];
 const omega = (kx, kz) => Math.sign(kx) * Math.sqrt(9.81 * Math.hypot(kx, kz)), summe = (L, X, z, t) => L.reduce((s, [a, kx, kz, p]) => s + a * Math.sin(X * kx + z * kz + p - omega(kx, kz) * t), 0);
+// Dünung, die gerade unter dem Paddler durchläuft (duenung.js): bis zu zwei Linien mit Platz über Grund, Höhe, fester Zahl und halber Breite. Nur im Wasser, beim Fahren kennt das Brett sie nicht
+export const SCHWELL = [[0, 0, 0, 0], [0, 0, 0, 0]];
+export const schwell = (X, z, t) => SCHWELL.reduce((s, [x, h, a, b]) => { if (!h) return s; a *= 6.2832; const e = 1 / Math.cosh(Math.max(-9, Math.min(9, ((X - x - 8 * Math.sin(z / 137 + a) - 3 * Math.sin(z / 53 - a * 2)) / b) * 0.88))); return s + h * e * e * (0.84 + 0.2 * Math.sin(z / 118 + a + t * 0.1) + 0.12 * Math.sin(z / 43 - a * 3 - t * 0.21)); }, 0);
+const SCHWELL_GLSL = `uniform highp vec4 uDu[2];
+float schwell(vec2 m){ float s = 0.; for (int i = 0; i < 2; i++) { vec4 d = uDu[i]; if (d.y <= 0.) continue; float a = d.z * 6.2832, e = 1. / cosh(clamp((m.x - d.x - 8. * sin(m.y / 137. + a) - 3. * sin(m.y / 53. - a * 2.)) / d.w * .88, -9., 9.)); s += d.y * e * e * (.84 + .20 * sin(m.y / 118. + a + uT * .10) + .12 * sin(m.y / 43. - a * 3. - uT * .21)); } return s; }`;
 // basis: bei Flaute wird auch CH glatt. Die Windsee kommt aus wind.js dazu
-export const chop = (X, z, t, see = 0, basis = 1) => basis * summe(CH, X, z, t) + (see ? see * summe(DU, X, z, t) : 0);
+export const chop = (X, z, t, see = 0, basis = 1) => basis * summe(CH, X, z, t) + (see ? see * (summe(DU, X, z, t) + schwell(X, z, t)) : 0);
 const NAH = 97, NAH_R = 22, NAH_WIND = 24;               // feines Netz rund ums Brett: Punkte je Seite, halbe Breite in m, und so viel mehr, wenn der Wind das Meer aufwühlt
 const f = (x) => (Number.isInteger(x) ? x + '.' : String(x));
 const G = ([, kx, kz, p]) => `m.x*(${f(kx)})+m.y*(${f(kz)})+${f(p)}-uT*(${f(+omega(kx, kz).toFixed(5))})`, hoehe = (L) => L.map((c) => `${f(c[0])}*sin(${G(c)})`).join('+'), steil = (L) => L.map((c) => `vec2(${f(+(c[0] * c[1]).toFixed(6))},${f(+(c[0] * c[2]).toFixed(6))})*cos(${G(c)})`).join('+');
-const CHOP_GLSL = `float chop(vec2 m){ return uWb.w * (${hoehe(CH)}) + (uSee > 0. ? uSee * (${hoehe(DU)}) : 0.); }`;
+const DUNKEL = '.045,.175,.20';      // Farbe der fernen Dünungslinien
+const CHOP_GLSL = `${SCHWELL_GLSL}
+float chop(vec2 m){ return uWb.w * (${hoehe(CH)}) + (uSee > 0. ? uSee * (${hoehe(DU)} + schwell(m)) : 0.); }`;
 const STEIL_GLSL = `vec2 neigung(vec2 m){ return uWb.w * (${steil(CH)})+${steil(DU)}; }`;
 // Auf der Wand klebt das Muster am Wasser, das hinaufströmt. Dadurch ist es hinter der Welle um 4 bis 30 m versetzt, je nach Stelle verschieden. Beim Paddeln
 // gilt dort das feste Muster von vor der Welle (0 = Wand, 1 = fest). Dazwischen wird überblendet und nie geschoben, sonst verschmiert das Wasser zu Strudeln
@@ -131,7 +138,8 @@ const FARBEN = {
   klar: 'SCHLUCKT = vec3(.92,.20,.27), GLUT = vec3(.50,1.0,.82), TIEF = vec3(.003,.030,.040), HELL = vec3(.010,.092,.105), WAND = vec3(.010,.105,.100), BLASEN = vec3(.12,.36,.35)',
   flasche: 'SCHLUCKT = vec3(.98,.24,.42), GLUT = vec3(.42,.92,.62), TIEF = vec3(.003,.027,.032), HELL = vec3(.011,.070,.072), WAND = vec3(.010,.078,.058), BLASEN = vec3(.15,.36,.32)',
 };
-export function createWater(profile, shared, step = 2, gipfel = false, farbe = 'klar') {
+// weitab: das Wasser reicht bis zum Horizont statt 290 m aufs Meer hinaus. Braucht, wer Dünung zeigt (duenung.js), in Nazaré ist es immer so
+export function createWater(profile, shared, step = 2, gipfel = false, farbe = 'klar', weitab = false) {
   const { nu, ns, nt, sMin, ds, B } = profile; let A = profile.A, L = profile.L;
   const mk = (d, w = nu, h = ns * nt) => { const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
   const us = []; for (let i = 0; i < nu; i += step) us.push(i); if (us.at(-1) !== nu - 1) us.push(nu - 1);
@@ -139,7 +147,7 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
   const [weit, hinten] = profile.gross > 1 ? [2600, 1500] : gipfel ? [900, 900] : [900, 220];                 // von einer 20 m hohen Welle sieht man weiter
   for (let z = 0, d = 0.13; z < weit; z += d, d *= 1.0235) fwd.push(-z);
   for (let z = 0.13, d = 0.13; z < hinten; z += d, d *= 1.0235) back.push(z);
-  const riese = profile.gross > 1 ? { GROSS: 1 } : gipfel ? { GIPFEL: 1 } : {}; if (riese.GROSS) { for (let z = weit * 1.3; z < 5e4; z *= 1.6) fwd.push(-z); for (let z = hinten * 1.3; z < 5e4; z *= 1.6) back.push(z); }      // von der Klippe sieht man bis zum Horizont, 30 km
+  const riese = profile.gross > 1 ? { GROSS: 1 } : gipfel ? { GIPFEL: 1 } : {}; if (riese.GROSS || weitab) riese.WEITAB = 1; if (riese.WEITAB) { for (let z = weit * 1.3; z < 5e4; z *= 1.6) fwd.push(-z); for (let z = hinten * 1.3; z < 5e4; z *= 1.6) back.push(z); }      // von der Klippe sieht man bis zum Horizont, 30 km
   const zs = [...fwd.reverse(), ...back], pos = new Float32Array(us.length * zs.length * 3), idx = [];
   zs.forEach((z, j) => us.forEach((u, i) => { const o = (j * us.length + i) * 3; pos[o] = u; pos[o + 2] = z; }));
   // Vorn beginnend zeichnen: verdecktes Wasser wird dann gar nicht erst gefärbt. Spart ein Drittel der Zeit, am Bild ändert es nichts
@@ -181,11 +189,11 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
         vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0));
         vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uVor + uXt, uSeite * (z + uOz), a.x + uVor + uXt); vW = ruecken(a.x, b.y); vH = a.y; vF = form(a.x + uVor, z); vWs = windform(a, b, z, s); vU = position.x;
         vK = smoothstep(uCrest.x - 34., uCrest.x + 4., position.x) * (1. - smoothstep(uCrest.z, uCrest.z + 26., position.x));      // nur die Kante
-        #ifdef GROSS
+        #ifdef WEITAB
         if (i == n - 1) { p.x -= 40000.; vP.x -= 40000.; vM.xz -= 40000.; }                     // die letzte Spalte liegt hinter dem Horizont
         #endif
         ${am}gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
-        #ifdef GROSS
+        #ifdef WEITAB
         gl_Position.z = min(gl_Position.z, gl_Position.w * (.9996 + .00039 * clamp((log2(max(gl_Position.w, 64.)) - 6.) / 9., 0., 1.)));      // gestaffelt wie die Berge in land.js
         #endif
       }
@@ -323,6 +331,9 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
         }
         // Von unten gesehen verliert sich die Oberfläche nach ein paar Metern im trüben Wasser
         float innen = max(gl_FrontFacing ? 0. : uSee * TRUEB, uUnter); col = innen > 0. ? mix(col, wassertiefe(V), innen * (1. - exp(-dist * uTief.w))) : mix(col, haze(V), 1. - exp(-dist * uMass.w));
+        #ifdef DUENUNG
+        { float hin = -dot(N.xz, normalize(V.xz)), weit = smoothstep(24., 110., dist); col = mix(col, vec3(${DUNKEL}), clamp(hin * 1.5, 0., 1.) * weit * .8 * exp(-dist / 1300.) * (1. - foam)); }      // Linien in der Ferne: Die zugewandte Seite spiegelt kaum Himmel und steht dunkel davor [angepasst]
+        #endif
         gl_FragColor = vec4(col, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -373,7 +384,7 @@ export function createNachbarn(profile, water, anzahl = 4, gipfel = false) {
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); const gruppe = new THREE.Group(), m0 = water.material;
   for (let k = 0; k < anzahl; k++) {
-    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: riese ? 0.5 : 0.06 }, ...(riese ? { uGridZ: { value: 0 } } : {}), tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { ...(riese ? { GROSS: 1 } : gipfel ? { GIPFEL: 1 } : {}), NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
+    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: riese ? 0.5 : 0.06 }, ...(riese ? { uGridZ: { value: 0 } } : {}), tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { ...(riese ? { GROSS: 1 } : gipfel ? { GIPFEL: 1 } : {}), ...(m0.defines.WEITAB ? { WEITAB: 1 } : {}), NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
     m.frustumCulled = false; m.visible = false; gruppe.add(m);
   }
   gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; if (riese) m.material.uniforms.uGridZ.value = w.mitte; m.material.uniforms.tS.value = w.tafel ?? water.userData.von(w.zu, w.offen); } });

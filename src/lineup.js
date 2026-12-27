@@ -19,7 +19,8 @@ export const PLAN = {
 };
 
 export class Lineup {
-  constructor(wave) { this.wave = wave; }
+  // vorlauf: so viele Sekunden steht der Fahrplan im Voraus fest. Mit Dünung länger, damit die Linien am Horizont schon die richtigen sind (duenung.js)
+  constructor(wave) { this.wave = wave; this.vorlauf = 100; }
 
   get jeS() { return WAVE.c / WAVE.peel; }                                   // Meter zum Strand je Meter s
 
@@ -39,7 +40,7 @@ export class Lineup {
   // offen: Diese Welle hat keine Tube (Uluwatu). Eigener Zufall, damit der Fahrplan derselbe bleibt wie ohne Closeouts. bahn: Am Beachbreak ist jede Welle anders (gipfel.js), auch das steht hier schon fest
   planen() {
     const r = this.rand, t = this.wave.time;
-    while (this.naechste < t + 100 || this.wellen.length < 3) {
+    while (this.naechste < t + this.vorlauf || this.wellen.length < 3) {
       const n = 3 + Math.floor(r() * 3), breit = Math.floor(r() * n);
       for (let i = 0; i < n; i++) { const w = { t0: this.naechste, off: i === breit ? 5 + 4 * r() : 2 * r() - 1, nr: i + 1, von: n, zu: this.machtZu(this.zufall(), this.wave.closeout), offen: this.wave.wechselt && this.rohr() >= this.wave.tubeAnteil }; if (this.wave.gipfel) w.bahn = this.wave.neueBahn({ n: ++this.nr, set: this.set, breit: i === breit, zu: w.zu, nach: this.wellen.findLast((x) => !x.zwischen)?.bahn }); this.wellen.push(w); this.naechste += this.periode * (0.92 + 0.16 * r()); }
       this.set++; const letzte = this.naechste - this.periode; this.naechste += PLAN.pause * (0.8 + 0.4 * r());
