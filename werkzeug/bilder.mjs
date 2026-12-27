@@ -8,7 +8,7 @@
 //             Ansichten wählen aus, dazu "aus" für dieselben Bilder ohne Wasser und "folge" für zwölf Bilder im Abstand von 0,1 s, beginnend beim Auftauchen. GROSS=1 davor: volle Größe
 //   tauchen   Duckdive mit Meeresboden, sechs Bilder kurz nacheinander. Statt Ansichten der Ort am Riff: z,e (vorgegeben -60,18). SAAT, ZAHL, SCHRITT und GROSS davor ändern Set, Zahl und Abstand der Bilder und ihre Größe
 //   duckdive  der ganze Duckdive als Tafeln, alle 1/12 s ein Bild, 20 je Tafel: augen (aus den eigenen Augen), seite und hinten (Kamera neben und hinter dem Brett, Wasser ausgeblendet, die Linie ist die Oberfläche), blick (nach unten auf Hände und Brett),
-//             nass (von der Seite mit Wasser). Davor: VOR Sekunden vor dem Schaum drücken (0.6), HALT Sekunden halten (2), LENKT=a oder d dabei drücken, ORT z,e am Riff (-60,22), SAAT, ZAHL Bilder (40), RUHIG=1 ohne Welle, GROSS=1 neun große Bilder je Tafel, AB Sekunden überspringen. Gewürfelt wird immer gleich, zwei Läufe lassen sich vergleichen
+//             nass (von der Seite mit Wasser). Davor: VOR Sekunden vor dem Schaum drücken (0.6), HALT Sekunden halten (2), LENKT=a oder d dabei drücken, ORT z,e am Riff (-60,22), SAAT, ZAHL Bilder (40), RUHIG=1 ohne Welle, GROSS=1 neun große Bilder je Tafel, AB Sekunden überspringen, DAVOR ein Stück JavaScript, das vorher läuft. Gewürfelt wird immer gleich, zwei Läufe lassen sich vergleichen
 //   schaum    das Weißwasser aus der Nähe, je drei Bilder im Abstand von 1/30 s und immer derselbe Moment: d1, d2, d4, d8, d12 (so viele Meter davor), tief (Auge knapp über dem Wasser),
 //             tube (aus der Tube nach hinten), schulter (Blick zurück beim Fahren), liegen (die Walze rollt auf einen zu)
 //   kueste    Blick zum Land am echten Spot, z. B. bilder.mjs kueste bild "spot=pipeline": strand, entlang, nah, totale, augen, lineup. Mit "folge" als Ansicht sechs Bilder kurz nacheinander beim Vorbeifahren
@@ -76,6 +76,7 @@ await chrome(async ({ ev, bild, seite, cmd }) => {
   if (art === 'duckdive') {
     const E = process.env, [z, e] = (E.ORT || '-60,22').split(',').map(Number), will = (only || 'augen,seite').split(','), [B, H, SP, ZE] = E.GROSS ? [660, 412, 3, 3] : [400, 250, 5, 4], JE = SP * ZE, zahl = +(E.ZAHL || 40), vor = +(E.VOR || 0.6), halt = +(E.HALT || 2);
     for (let i = 0; i < 120 && !(await ev('!!S.riff?.da')); i++) await new Promise((r) => setTimeout(r, 250)); if (!(await ev('!!S.riff?.da'))) console.log('FEHLER: kein Meeresboden');
+    if (E.DAVOR) await ev(E.DAVOR);
     await ev(`wuerfel();window.L=S.lauf;S.spray.leeren();S.restart('paddeln',${+(E.SAAT || 2)});window.D=${JSON.stringify({ vor, halt, a: E.LENKT === 'a', d: E.LENKT === 'd', ruhig: !!E.RUHIG })};D.ab=-1;D.t=0;
       window.TASTE=()=>{const p=L.paddler;D.t+=1/240;const o={a:false,d:false,sitz:false,tauch:false,auf:false},da=(p.x-9.3*S.wave.L)/8;if(D.ab<0&&(D.ruhig?D.t>1.5:da<D.vor&&p.x>0&&p.x<60&&S.wave.sAt(p.z)>2))D.ab=D.t;const u=D.t-D.ab;o.tauch=D.ab>=0&&u<D.halt;if(D.ab>=0&&u>.4&&u<D.halt+.6){o.a=D.a;o.d=D.d}return o};
       S.run(.5,P,null,TASTE);L.paddler.setzen(${z},${e});D.t=0;D.ab=-1;`);

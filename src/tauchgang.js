@@ -55,11 +55,11 @@ export class Tauchgang {
     this.puls *= Math.exp(-dt / 0.4);
     W.forEach((w, i) => { const z = Math.max(w.schaum * gross, art === 'wirbel' ? 0.9 : 0, this.puls); this.wild[i] += (z - this.wild[i]) * (1 - Math.exp(-dt / (z > this.wild[i] ? 0.08 : 0.45))); }); const [wb, wh] = this.wild.map((x) => x * drin), wm = (wb + wh) / 2, ruhig = drin * (1 - 0.6 * clamp(wm)), S = this.s, H = HOLD * HOLD;
     // Unten hält er nur mit den Armen dagegen, darum ist dort alles weicher als beim Drücken
-    const fest = ab ? 1 - smooth(0.42, 0.75, u) : hoch ? 0.45 : 0, wBug = art ? lerp(HOLD, 12, fest) * zaeh : 9, dBug = art ? lerp(0.5, 0.95, fest) : 0.26;
+    const fest = ab ? 1 - smooth(0.42, 0.75, u) : hoch ? 0.45 : 0, traegt = (x) => !ab && art !== 'wirbel' && (this.raus || !art) && x > 0, weich = art ? lerp(HOLD, 12, fest) * zaeh : 9, daempf = art ? lerp(0.5, 0.95, fest) : 0.26, wie = (x) => (traegt(x) ? [15, 0.6] : [weich, daempf]);      // an der Oberfläche trägt das Wasser: Unter sie drückt es ihn kaum noch
     const spitze = (a, b) => { const x = a + (a - b) * 0.14 - A.tiefst / A.tief + 0.05; return x > 0 ? -700 * x : 0; };      // kurz vor der größten Tiefe geht es nicht weiter
     const zBug = ab ? 1 + (rolle ? 0.2 : 0.24) * p : hoch ? (this.raus ? 0 : -0.32 * smooth(0.15, 0.7, this.tiefste)) : art ? 1 : 0, zHeck = ab ? (u < A.heck && !rolle ? -0.12 : 1) : hoch ? +(this.seit < A.hoch && this.tiefste > 0.5) * this.heck : art ? 1 : 0, kippt = 0.26 * Math.abs(Math.sin(this.roll)), vB = this.bugV, vH = this.heckV;      // auf der Kante liegt eine Seite tiefer, dafür bleibt die Mitte etwas höher
-    feder(this, 'bug', zBug - kippt * drin, wBug, dBug, dt, H * (-0.27 * g * hub(0) + 0.20 * wb * this.welle(0, t, 5.1, 8.7) + 0.030 * ruhig * this.welle(4, t, 1.9, 3.1)) + spitze(this.bug, this.heck), 46);
-    feder(this, 'heck', zHeck - kippt * drin, wBug, dBug, dt, H * (-0.24 * g * hub(1) + wh * (0.07 * this.welle(0, t - 0.25, 5.1, 8.7) + 0.15 * this.welle(10, t, 4.6, 7.7)) + 0.030 * ruhig * this.welle(4, t - 0.7, 1.9, 3.1)) + spitze(this.heck, this.bug), 46);
+    feder(this, 'bug', zBug - kippt * drin, ...wie(this.bug), dt, H * (-0.27 * g * hub(0) + 0.20 * wb * this.welle(0, t, 5.1, 8.7) + 0.030 * ruhig * this.welle(4, t, 1.9, 3.1)) + spitze(this.bug, this.heck), 46);
+    feder(this, 'heck', zHeck - kippt * drin, ...wie(this.heck), dt, H * (-0.24 * g * hub(1) + wh * (0.07 * this.welle(0, t - 0.25, 5.1, 8.7) + 0.15 * this.welle(10, t, 4.6, 7.7)) + 0.030 * ruhig * this.welle(4, t - 0.7, 1.9, 3.1)) + spitze(this.heck, this.bug), 46);
     if (!ab && vB > 0.4 && this.bug >= 0 && this.bug - vB * dt < 0) { this.klatsch = clamp(vB * A.tief / 1.6, 0, 1); this.platsch++; } feder(this, 'T', rolle && art !== 'wirbel' ? A.rolle : A.tief, 7, 1, dt);
 
     feder(this, 'kante', this.lenk, 7, 0.9, dt); feder(this, 'um', rolle && ab && u > 0.10 ? Math.PI : 0, 7.5, 0.85, dt);

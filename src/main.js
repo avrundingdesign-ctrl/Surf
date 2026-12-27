@@ -71,6 +71,7 @@ const spiegel = new Spiegel(renderer, camera, shared, SUN);
 const land = spot?.land && createLand(spot.land, shared, { ...spot.ort, swell: spot.swell }); if (land) { await land.userData.bereit; scene.add(land); }      // vor dem Wasser: am Beachbreak braucht das die Wasserlinie
 const water = createWater(wave.P, shared, 2, wave.gipfel, spot?.ort.wasser, mitDuenung), nachbarn = createNachbarn(wave.P, water, 4, wave.gipfel), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50); const hemi = new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5), LICHT = [[sun, 0xffdfb8, 3.0, 0xd2e6dc, 1.9], [hemi, 0xbfd8ee, 1.5, 0xb4dbe2, 1.6]].map(([l, a, x, b, y]) => ({ l, a: new THREE.Color(a), x, b: new THREE.Color(b), y }));      // Farbe und Stärke über und unter Wasser
+const VOM_GRUND = new THREE.Color(0x93aea4);      // unter Wasser wirft der helle Boden Licht nach oben, sonst wäre das Brett bei der Turtle Roll schwarz
 const gross = spot?.gross ? await NazareSpiel.lade(shared, scene, wave, Math.max(aniso, 4)) : null;      // sehr große Wellen: Jetski statt Paddeln, eigene Küste, Kamera auf der Klippe
 const duenung = mitDuenung ? createDuenung(water, kammhoehe(spot?.swell ?? { hoehe: 1.6 }, !!spot?.gross), { gross: !!spot?.gross, strand: !!spot?.swell.strand }) : null; if (duenung) scene.add(duenung);      // Linien bis zum Horizont, ?duenung=aus lässt sie weg
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, hemi);
@@ -365,7 +366,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   // Mit Meeresboden wird das Wasser selbst trüb, wenn Weißwasser über einen läuft. Ohne ihn (noch nicht geladen) deckt wie früher eine Farbfläche alles zu
   riff?.update(dt, { unter: shared.uUnter.value, weiss: see ? (lauf.paddler.zustand === 'unten' ? 1 : 0.6 * clamp(lauf.paddler.teppich() * 1.2) + 0.3 * clamp(lauf.paddler.gang.walze)) : 0.8 * (s.trueb ?? 0), camera, m, oz, sonne: SUN, seite: wave.seite }); linse.klar = !!riff?.da; blasen.update(dt, see && riff?.da ? lauf.paddler : null, rig, m, oz);
   // Unter Wasser: Brett und Körper im blaueren Licht. Küste, Gischt und die anderen Wellen sieht man von dort nicht
-  { const u = riff?.da ? shared.uUnter.value : 0, weg = u > 0.6; for (const { l, a, x, b, y } of LICHT) { l.color.lerpColors(a, b, u); l.intensity = lerp(x, y, u); } if (land) land.visible = !weg; spray.mesh.visible = einschlag.visible = nachbarn.visible = !weg; if (duenung) duenung.visible = !weg; }
+  { const u = riff?.da ? shared.uUnter.value : 0, weg = u > 0.6; for (const { l, a, x, b, y } of LICHT) { l.color.lerpColors(a, b, u); l.intensity = lerp(x, y, u); } hemi.groundColor.setHex(0x1c5a60).lerp(VOM_GRUND, u); if (land) land.visible = !weg; spray.mesh.visible = einschlag.visible = nachbarn.visible = !weg; if (duenung) duenung.visible = !weg; }
   $('#wipe').style.opacity = riff?.da && shared.uUnter.value > 0.01 ? 0 : see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : unten || (gross && !film ? lauf.gespuelt : 0);
 }
 
