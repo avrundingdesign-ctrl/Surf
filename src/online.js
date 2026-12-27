@@ -2,8 +2,10 @@
 // Gibt es die Schnittstelle nicht (zu Hause, ohne Netz), ist `da` falsch und das Spiel läuft wie immer.
 // Die Punkte rechnet der Server aus den Manövern selbst nach, siehe fahrt() in wertung.js.
 const WEG = '/api/surf-it/', MERKE = 'szurf.beleg';
+// Ein Beleg gilt beim Server 14 Tage, darin steht, wann er ausgestellt wurde (beleg~Marke~Zeit~…)
+const gilt = (beleg) => Date.now() - +String(beleg).split('~')[2] < 14 * 864e5;
 // Diese Spots nimmt der Server an (surf_scores im TRIN-Repo). Ein neuer kommt erst dazu, wenn es dort die Migration gibt. Alle anderen fragen gar nicht erst
-const SPOTS_ONLINE = ['uebung', 'saint-leu', 'pipeline', 'hossegor', 'nias', 'nazare'];
+const SPOTS_ONLINE = ['uebung', 'saint-leu', 'pipeline', 'hossegor', 'nias', 'uluwatu', 'nazare'];
 
 async function frage(pfad, daten) {
   const r = await fetch(WEG + pfad, daten === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten) });
@@ -33,11 +35,11 @@ export class Online {
   // --- Gäste: Die beste Welle je Spot bleibt im Browser, bis ein Konto da ist ---
   get gemerkt() { try { const d = JSON.parse(this.lager.getItem(MERKE)); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch { return {}; } }
   merke(fahrt, aufnahme, { beleg, punkte }) { const d = this.gemerkt; if ((d[fahrt.spot]?.punkte ?? -1) >= punkte) return; d[fahrt.spot] = { fahrt, aufnahme, beleg, punkte }; this.lager.setItem(MERKE, JSON.stringify(d)); }
-  // Nach dem Anmelden nachtragen. Gibt die Antworten je Spot zurück
+  // Nach dem Anmelden nachtragen. Gibt die Antworten je Spot zurück. „ungueltig“ heißt hier: Der Shop steht gerade auf einem älteren Stand und kennt die Welle nicht. Dann bleibt sie liegen, solange der Beleg gilt
   async nachtragen() {
     const d = this.gemerkt, fertig = {}; if (!this.angemeldet) return fertig;
     for (const [spot, { fahrt, aufnahme, beleg }] of Object.entries(d)) {
-      try { const r = await frage('welle', { fahrt, aufnahme, beleg }); if (r.fehler === 'zu-oft') continue; if (!r.fehler) fertig[spot] = r; delete d[spot]; this.lager.setItem(MERKE, JSON.stringify(d)); } catch { return fertig; }      // kein Netz: beim nächsten Mal
+      try { const r = await frage('welle', { fahrt, aufnahme, beleg }); if (r.fehler === 'zu-oft' || (r.fehler === 'ungueltig' && gilt(beleg))) continue; if (!r.fehler) fertig[spot] = r; delete d[spot]; this.lager.setItem(MERKE, JSON.stringify(d)); } catch { return fertig; }      // kein Netz: beim nächsten Mal
     }
     return fertig;
   }

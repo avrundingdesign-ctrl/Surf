@@ -7,6 +7,7 @@ import { STUFEN } from '../src/stufen.js';
 import { readFileSync } from 'node:fs';
 import { Wertung, Rekorde, note, noteVon, punkteVon, liste, wort, WERT, REGEL } from '../src/wertung.js';
 import { Lernen, SCHRITTE } from '../src/lernen.js';
+import { Online } from '../src/online.js';
 
 const P = buildProfile(), DT = 1 / 240, NICHTS = { steer: 0, back: false, crouch: false }, SEEDS = [1, 2, 3, 4, 5, 6];
 let bad = 0; const check = (name, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${name}  (${info})`); if (!ok) bad++; };
@@ -50,4 +51,10 @@ const faul = new Lernen(lager()); fahrt(1, null, { lernen: faul }); check('Wer n
 // Dieselben Beispiele rechnet auch der Server der Bestenliste nach (TRIN-Repo). Neu schreiben: node werkzeug/beispiele.mjs schreiben
 const B = JSON.parse(readFileSync(new URL('./surf-it-beispiele.json', import.meta.url), 'utf8')); check('Punkte für die Online-Liste stimmen mit den gemeinsamen Beispielen überein', B.length >= 12 && B.every((b) => punkteVon(b.fahrt) === b.punkte && noteVon(b.fahrt) === b.note), B.length);
 check('Höhere Stufe, mehr Punkte für dieselbe Fahrt', punkteVon({ ...B[0].fahrt, stufe: 'schwer' }) > punkteVon({ ...B[0].fahrt, stufe: 'mittel' }) && punkteVon({ ...B[0].fahrt, stufe: 'mittel' }) > punkteVon({ ...B[0].fahrt, stufe: 'leicht' }));
+// Spiel und Shop gehen nie im selben Moment live. Nachgestellt: ein Shop, der manche Wellen noch nicht kennt
+{ const tag = 864e5, beleg = (alt) => `beleg~abc~${Date.now() - alt * tag}~hash~unterschrift`, merk = (o) => lager({ 'szurf.beleg': JSON.stringify(o) }), welle = (spot, alt = 1) => ({ [spot]: { fahrt: { ...B[0].fahrt, spot }, aufnahme: 'AAAA', beleg: beleg(alt), punkte: 500 } }); let kennt = [], post = [];
+  globalThis.fetch = async (pfad, { body }) => { const spot = body ? JSON.parse(body).fahrt.spot : new URL(pfad, 'http://x').searchParams.get('spot'), da = kennt.includes(spot); if (body) post.push(spot); return { headers: new Headers({ 'content-type': 'application/json' }), json: async () => (!da ? { fehler: 'ungueltig' } : body ? { punkte: 500, angemeldet: true } : { spot, liste: [], surfer: 0, ich: { name: 'Lena' } }) }; };
+  const alt = new Online(lager()); kennt = ['uebung']; const s = await alt.lies('uluwatu'); alt.beginn(); check('Uluwatu fragt nach der Liste, ein älterer Shop lässt das Spiel still weiterlaufen', alt.kennt('uluwatu') && !alt.kennt('teahupoo') && s === null && !alt.da && (await alt.melde({}, async () => '')) === null, 'keine Meldung, keine Marke');
+  const L2 = merk({ ...welle('uebung'), ...welle('uluwatu'), ...welle('nias', 15) }), o = new Online(L2); await o.lies('uebung'); const eins = await o.nachtragen(), rest = Object.keys(o.gemerkt); kennt.push('uluwatu'); const zwei = await o.nachtragen();
+  check('Eine gemerkte Welle geht dabei nicht verloren, sie wird später nachgetragen', Object.keys(eins).join() === 'uebung' && rest.join() === 'uluwatu' && Object.keys(zwei).join() === 'uluwatu' && !Object.keys(o.gemerkt).length && post.length === 4, `liegen geblieben: ${rest}, mit abgelaufenem Beleg weg: nias`); }
 console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);

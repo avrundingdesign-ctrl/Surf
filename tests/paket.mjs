@@ -19,5 +19,17 @@ check('Der Surfer ist überall auf wenige Zentimeter genau', ort < 0.08, `${(ort
     B.stop(); check(`Hossegor, ${seite > 0 ? 'Linke' : 'Rechte'}: dieselbe Welle aus dem Bauplan`, a.dauer > 3 && wand < 0.1 && weit < 0.08 && land < 1e-6 && text.length < 60e3 && w2.sAt(-20) === vorher[0] && w2.g === vorher[1] && w2.bahn === vorher[2] && w2.seite === 1, `${a.dauer.toFixed(0)} s, ${(text.length / 1024).toFixed(0)} KB, Surfer ${(weit * 100).toFixed(1)} cm, Wand ${(wand * 100).toFixed(1)} cm`);
   }
 }
+// Uluwatu: die längste Welle der Bestenliste, und nicht jede hat eine Tube. Beides muss im Paket stecken, sonst sähe der Admin eine andere Welle als der Spieler. Mehr als 200 000 Byte lässt der Server weg (RECORDING_MAX im TRIN-Repo)
+{
+  const { readFileSync } = await import('node:fs'), { SPOTS, baueSpot, closeoutFuer, waehlen } = await import('../src/spot.js'), { leseFormen, RIESIG } = await import('../src/profile.js'), S = SPOTS.uluwatu, lies = (n) => readFileSync(new URL('../public/' + n, import.meta.url)), r = lies(S.datei + '-formen.bin'), formen = leseFormen(r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength)), D = JSON.parse(lies(S.datei + '.json'));
+  for (const [name, wahl, offen, zu, plus] of [['Vorgabe mit Tube', S.vorgabe, false, false, 0], ['Vorgabe ohne Tube', S.vorgabe, true, false, 0], ['groß bei Ebbe, riesig, mit Closeout', { ...S.vorgabe, hoehe: 2.4, stand: -0.7 }, false, true, RIESIG]]) {
+    const sw = waehlen(D, wahl), welle = () => baueSpot(sw, { formen, passung: S.passung, plus, closeout: closeoutFuer(S, sw) }), w = welle(), s = new Surfer(w), l = new Ablauf(w, s), p = new Autopilot({ air: false }); l.stehend({ seed: 5 }); w.waehle(zu); w.oeffne(offen); p.reset(); const a = new Aufnahme(w, s); let c;
+    for (let i = 0; i < 240 * 90 && l.modus === 'ride'; i++) { l.step(DT, null, () => (c = p.read(s, 1 / 60))); if (i % 4 === 0 && l.modus === 'ride') a.nimm(s, c); }
+    const text = await packen(a, {}), b = await auspacken(text), w2 = welle(); w2.reset({ seed: 9 }); w2.oeffne(!offen); const A = new Abspieler(w), B = new Abspieler(w2); A.start(a); B.start(Object.assign(b, { wave: w2, brett: a.brett })); let falsch = 0, wand = 0, dach = 0, weit = 0;
+    for (let i = 0; i * TAKT < a.dauer; i++) { A.step(TAKT); B.step(TAKT); weit = Math.max(weit, Math.hypot(...A.geist.p.map((v, k) => v - B.geist.p[k]))); for (const z of [A.geist.z, A.geist.z - 40, -150]) { if (w.idAt(z) !== w2.idAt(z)) falsch++; wand = Math.max(wand, Math.abs(w.sAt(z) - w2.sAt(z))); } if (A.geist.inTube !== B.geist.inTube) dach++; }
+    const arten = new Set(w2.typen.map((_, i) => i).filter((i) => w2.sec.some((x) => (w2.tausch ? w2.tausch[x.type] : x.type) === i)).map((i) => w2.typen[i].id)), hohl = arten.has('hohl'); B.stop();
+    check(`Uluwatu, ${name}: dieselbe Welle, klein genug`, a.dauer > 8 && hohl === !offen && !!w2.tausch === !offen && !falsch && wand < 0.1 && weit < 0.08 && dach < 10 && text.length * 0.75 < 150e3, `${a.dauer.toFixed(0)} s, ${(text.length / 1024).toFixed(0)} KB, ${hohl ? 'hohl' : 'offen'}, Surfer ${(weit * 100).toFixed(1)} cm, Wand ${(wand * 100).toFixed(1)} cm`);
+  }
+}
 check('Kaputte Daten werden abgelehnt', await auspacken('H4sIAAAA').then(() => false, () => true));
 console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);
