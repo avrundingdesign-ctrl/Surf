@@ -81,14 +81,14 @@ void main(){
     vec3 H = normalize(uSonne - dir); float nh = max(dot(N, H), 0.), nk = max(dot(Nk, H), 0.), hof = smoothstep(-.05, .35, sonne);
     vec3 cm = meer * (.12 + 1.30 * licht) + meer * (dot(N, uSonne) - sonne) * 2.4 * licht;      // Seite des Kamms zur Sonne hell, die andere dunkel
     vec4 korn = texture(tRausch, uv * 5.); float funkel = pow(korn.a, 14.) * (.35 + .65 * sin(uT * 1.7 + korn.b * 40.)) * pow(nh, 34.) * smoothstep(.12, .0, uDunst + .25 * uStufe);      // einzelne Blitze, nur auf der Karte
-    cm += hof * (vec3(.42,.72,.70) * pow(nh, 8.) * .030 + vec3(.66,.88,.70) * (pow(nk, 60.) * .10 + pow(nk, 320.) * .10 + max(funkel, 0.) * .9));
+    cm += hof * (vec3(.42,.72,.70) * pow(nh, 8.) * .030 + vec3(.14,.60,.58) * pow(nk, 60.) * .11 + vec3(.32,.86,.76) * pow(nk, 320.) * .08 + vec3(.66,.88,.70) * max(funkel, 0.) * .9);      // Nur die Blitze sind fast weiß: Rot auf dunklem Wasser gibt graue Flecken
     cm += mix(WASSER, vec3(.86,.95,.86), .45) * (d0.x + d1.x) * (.050 + .52 * licht);
     vec3 cl = land * (.035 + 1.25 * pow(licht, 1.15)) * mix(vec3(.80,.92,1.05), vec3(1.10,1.0,.86), licht);
     vec3 c = mix(cm, cl, landig);
 
     // Luft über dem Boden, zum Rand hin immer mehr
     float weg = 1. - exp(-.070 / (mu + .050)), tagP = smoothstep(-.30, .70, sonne), zurP = pow(clamp(sonne, 0., 1.), 3.) * (1. - mu);
-    c = mix(c, mix(WASSER * vec3(.42,.52,.72), WARM * .62, zurP * .6) * tagP, weg * .72); c = mix(c, TIEFE * .8, (1. - tagP) * .55);
+    c = mix(c, mix(WASSER * vec3(.42,.52,.72), WARM * .62, zurP * .32) * tagP, weg * .72); c = mix(c, TIEFE * .8, (1. - tagP) * .55);
     farbe = mix(farbe, c, deck);
   }
   if (uDunst > 0.) {
