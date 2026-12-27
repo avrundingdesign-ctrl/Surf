@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth } from './profile.js';
 import { chop, ruecken } from './water.js';
 import { TUNE } from './surfer.js';
+import { RUHIG } from './tauchgang.js';
 
 const vor = new THREE.Vector3();
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -61,35 +62,38 @@ export class Rig {
 
   // Im Wasser: liegen, sitzen, tauchen, durchgewirbelt werden. m = Versatz des Musters [x, z]
   paddeln(dt, p, input, oz, t, m) {
-    this.sanft = null; this.bodyV.set(0, 0, 0);
-    const liegt = p.auflage(), n = V(liegt.n), h = V(liegt.h), right = h.clone().cross(n), pos = V(p.p).addScaledVector(n, liegt.heb), oben = V([p.f.x, p.f.y, p.z - oz]), nOben = V(p.f.n); pos.z -= oz; const ab = 1 - p.tief, unten = p.zustand === 'unten';
+    this.sanft = null; this.bodyV.set(0, 0, 0); const G = p.gang ?? RUHIG, unter = clamp(G.unten);      // wie Brett und Körper durchs Wasser gehen, steht in tauchgang.js
+    const liegt = p.auflage(), n = V(liegt.n), h = V(liegt.h), right = h.clone().cross(n), pos = V(p.p).addScaledVector(n, liegt.heb), oben = V([p.f.x, p.f.y, p.z - oz]), nOben = V(p.f.n); pos.z -= oz; const ab = 1 - unter, unten = p.zustand === 'unten';
     // Je tiefer man taucht, desto weniger folgt das Brett der Fläche darüber: Die Welle zieht drüber weg und reißt es nicht mit herum
-    if (p.tief > 0) { n.lerp(new THREE.Vector3(0, 1, 0), smooth(0, 0.7, p.tief)).normalize(); h.lerp(new THREE.Vector3(Math.cos(p.psi), 0, Math.sin(p.psi)), smooth(0, 0.7, p.tief)); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n); }
+    if (unter > 0) { n.lerp(new THREE.Vector3(0, 1, 0), smooth(0, 0.7, unter)).normalize(); h.lerp(new THREE.Vector3(Math.cos(p.psi), 0, Math.sin(p.psi)), smooth(0, 0.7, unter)); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n); }
     const blick = h.clone();                                                    // vor dem Seegang, sonst nickt der Kopf bei jeder kleinen Welle
     const X = p.f.x + m[0], Z = p.z + m[1], w = ruecken(p.f.x, p.f.n[1], this.see), D = p.u === null ? 0 : p.wave.versatz(p.u, p.f.s, p.f.mx), e = 0.6,
       B = p.wave.wind.basis, WS = p.wave.windsee(p.f, p.u, w),
       sw = p.wave.seite, H = (a, b) => (1 - w) * chop(X + D + a, sw * (Z + b), t, this.see, B) + w * chop(X + a, sw * (Z + b), t, this.see, B) + (WS ? WS(a, b) : 0),      // dieselben zwei Muster wie im Shader
       sx = (H(e, 0) - H(-e, 0)) / (2 * e), sz = (H(0, e) - H(0, -e)) / (2 * e);
     pos.addScaledVector(n, (H(0, 0) + 0.03) * ab); n.addScaledVector(new THREE.Vector3(1, 0, 0), -sx * ab).addScaledVector(new THREE.Vector3(0, 0, 1), -sz * ab).normalize(); h.addScaledVector(n, -h.dot(n)).normalize(); right.crossVectors(h, n);      // das Brett liegt auf dem Seegang
-    // Brett: im Sitzen taucht das Heck ein, beim Duckdive zeigt die Nase erst nach unten, dann nach oben
-    const kipp = 0.22 * p.sitz + (p.zustand === 'tauchen' ? (p.weg ? 0.4 : -0.45) * Math.sin(Math.PI * clamp(p.tief)) : 0), roll = p.roll * 0.9 + (p.rolle && !unten ? Math.PI * smooth(0.1, 0.9, p.tief) : 0);
-    const up = n.clone().multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll)), nose = h.clone().multiplyScalar(Math.cos(kipp)).addScaledVector(n, Math.sin(kipp)).normalize(), bx = nose.clone().cross(up).normalize(), by = bx.clone().cross(nose), b = pos.clone().addScaledVector(n, -0.12 * p.sitz);
+    // Brett: im Sitzen taucht das Heck ein, beim Duckdive bewegt es das Wasser
+    const kipp = 0.22 * p.sitz + G.nick, roll = p.roll * 0.9 + G.roll + G.um, vorn = h.clone().multiplyScalar(Math.cos(G.gier)).addScaledVector(right, Math.sin(G.gier)), seit = vorn.clone().cross(n);
+    const up = n.clone().multiplyScalar(Math.cos(roll)).addScaledVector(seit, Math.sin(roll)), nose = vorn.clone().multiplyScalar(Math.cos(kipp)).addScaledVector(n, Math.sin(kipp)).normalize(), bx = nose.clone().cross(up).normalize(), by = bx.clone().cross(nose), b = pos.clone().addScaledVector(n, -0.12 * p.sitz).addScaledVector(h, G.laengs).addScaledVector(right, G.quer);
     this.board.matrixAutoUpdate = false; this.board.matrix.makeBasis(bx, by, nose.clone().negate()).setPosition(b.x, b.y, b.z); this.wechsel('wasser', oz, dt); this.board.matrixWorldNeedsUpdate = true; this.anDerLeine(dt, oz);
     this.spiegel.set(n.x, n.y, n.z, -n.dot(pos) + 0.03 * ab + liegt.heb);      // Wasserspiegel am Brett als Ebene, für alles, was darunter durchscheint
 
     this.body.lerp(n.clone().lerp(new THREE.Vector3(0, 1, 0), 0.5).normalize(), 1 - Math.exp(-dt / 0.15)).normalize();
-    const eye = pos.clone().addScaledVector(n, lerp(0.40, 0.36, p.tief) * (1 - p.sitz)).addScaledVector(this.body, 0.84 * p.sitz).addScaledVector(h, lerp(0.22, -0.25, p.sitz) + 0.10 * p.tief * p.tief);      // beim Duckdive drücken die Arme das Brett weg, der Kopf bleibt darüber. Quadratisch, sonst springen beim Auftauchen nach dem Closeout die Hände
+    // Beim Tauchen hängt der Kopf mit den Armen am Brett und kommt ihm träge nach: in der Neigung, zur Seite und bei der Turtle Roll um das Brett herum bis darunter
+    const lN = G.leibN, lR = G.leibR + G.um, vorL = h.clone().multiplyScalar(Math.cos(lN)).addScaledVector(n, Math.sin(lN)), hochL = n.clone().multiplyScalar(Math.cos(lN)).addScaledVector(h, -Math.sin(lN)).multiplyScalar(Math.cos(lR)).addScaledVector(right, Math.sin(lR));
+    const eye = pos.clone().addScaledVector(hochL, G.arm * (1 - p.sitz)).addScaledVector(this.body, 0.84 * p.sitz).addScaledVector(vorL, lerp(G.vor, -0.25, p.sitz)).addScaledVector(h, G.leibL).addScaledVector(right, G.leibQ);
+    this.neigung = G.ruht ? 0 : clamp(G.blick + 0.25 * lN - G.nick, -0.8, 0.8);      // so weit schaut er gegenüber dem Brett hinauf oder hinunter
     const vor = Math.cos(p.psi), bx0 = vor > 0 ? Math.max(blick.x, 0.3 * vor) : Math.min(blick.x, 0.3 * vor);      // an einer überhängenden Wand zeigt die Nase nach hinten, der Kopf schaut trotzdem weiter nach vorn
     let yaw = Math.atan2(bx0, -blick.z); this.um += ((input.um && !unten ? 1 : 0) - this.um) * (1 - Math.exp(-dt / 0.1)); if (input.um && !unten) yaw = Math.atan2(-1, -0.25);      // umschauen: aufs Meer, dorthin, wo sie bricht
     while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI; while (yaw - this.yaw < -Math.PI) yaw += 2 * Math.PI;
-    const pitch = -0.10 + 0.05 * p.sitz + clamp(blick.y, -0.7, 0.7) * 0.75 * (1 - this.um) + 0.06 * this.um + (p.zustand === 'tauchen' ? 0.35 * kipp - 0.13 * smooth(0.3, 0.9, p.tief) : 0);      // unter Wasser schaut er etwas nach unten, dort liegt das Riff
+    const pitch = -0.10 + 0.05 * p.sitz + clamp(blick.y, -0.7, 0.7) * 0.75 * (1 - this.um) + 0.06 * this.um;
     if (this.first) { this.yaw = yaw; this.pitch = pitch; this.first = false; }
     spring(this, 'yaw', yaw, 7 + 4 * this.um, dt); spring(this, 'pitch', pitch, 7, dt); spring(this, 'fov', 74 + 8 * clamp((p.w - 2.5) / 4), 3, dt); this.back = this.flight = 0;
     this.tumble = unten ? this.tumble + dt : 0; const q = Math.min(1, this.tumble * 3) * clamp(p.untenT, 0, 1), a = p.armT, schwung = (Math.exp(-((a[1] - 0.18) ** 2) / 0.02) - Math.exp(-((a[0] - 0.18) ** 2) / 0.02)) * 0.035 * ab;
     this.uebergang('wasser', eye, oz, dt); this.kopf.copy(eye); { const g = this.schau[0], k = smooth(1.0, 2.3, Math.abs(g)) * ab; eye.addScaledVector(right, Math.sign(g) * 0.13 * k).addScaledVector(n, 0.12 * k).addScaledVector(h, 0.05 * k); }      // Blick zurück: Kopf und Schulter drehen auf, man schaut an sich entlang
-    const [y, pi] = this.umsehen(dt, eye, this.yaw + Math.sin(t * 3.1) * 0.9 * q, this.pitch + Math.sin(t * 2.3 + 1) * 0.7 * q);
-    const d = new THREE.Vector3(Math.sin(y) * Math.cos(pi), Math.sin(pi), -Math.cos(y) * Math.cos(pi)), kopf = new THREE.Vector3(0, 1, 0).lerp(this.body, 0.35).normalize().applyAxisAngle(d, schwung + p.roll * 0.25 + Math.sin(t * 2.7) * 1.6 * q);
-    this.unter = Math.max(smooth(0.3, 0.7, p.tief), (1 - smooth(-0.05, 0.05, eye.clone().sub(oben).dot(nOben) - H(0, 0))) * smooth(0.3, 0.7, nOben.y)); const c = this.cam;      // Auge unter der Oberfläche? An der steilen Wand taugt der Vergleich mit der Ebene nicht
+    const [y, pi] = this.umsehen(dt, eye, this.yaw + G.dreh + Math.sin(t * 3.1) * 0.9 * q, this.pitch + G.blick + 0.25 * lN - 0.08 * unter + Math.sin(t * 2.3 + 1) * 0.7 * q);      // unter Wasser schaut er etwas nach unten, dort liegt das Riff
+    const d = new THREE.Vector3(Math.sin(y) * Math.cos(pi), Math.sin(pi), -Math.cos(y) * Math.cos(pi)), kopf = new THREE.Vector3(0, 1, 0).lerp(this.body, 0.35).normalize().applyAxisAngle(d, schwung + p.roll * 0.25 + 0.65 * G.leibR + 0.35 * Math.sin(G.um) + Math.sin(t * 2.7) * 1.6 * q);
+    this.unter = lerp(smooth(0.3, 0.7, p.tief), 1 - smooth(-0.05, 0.10, eye.clone().sub(oben).dot(nOben) - H(0, 0)), smooth(0.3, 0.7, nOben.y)); const c = this.cam;      // Auge unter der Oberfläche? An der steilen Wand taugt der Vergleich mit der Ebene nicht, dort zählt, wie tief er ist
      c.position.copy(eye); c.up.copy(kopf); c.lookAt(eye.clone().add(d)); c.fov = this.fov; c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
 

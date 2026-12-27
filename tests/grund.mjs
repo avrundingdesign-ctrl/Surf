@@ -4,7 +4,7 @@ import { WAVE, buildProfile } from '../src/profile.js'; import { Wave } from '..
 import { FLACH, Tiefe, leseGrund, mittlerer } from '../src/tiefe.js'; import { GRUND, leseRiff } from '../src/riff.js';
 const pfad = (n) => new URL('../public/' + n, import.meta.url), datei = (n) => { const b = readFileSync(pfad(n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 let bad = 0; const check = (n, ok, info = '') => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${n}  (${info})`); if (!ok) bad++; }, m1 = (x) => x.toFixed(1).replace('.', ',');
-const Z = [-8, -25, -45, -70], E = [-60, -30, -12, 0, 12, 30, 60], AUGE = 0.49, BRETT = 0.85;      // so tief liegen Auge und Brett beim Duckdive (rig.js, paddler.js)
+const Z = [-8, -25, -45, -70], E = [-60, -30, -12, 0, 12, 30, 60], AUGE = 0.64, BRETT = 1.0;      // tiefer kommen Auge und Brettspitze beim Duckdive nie (tauchgang.js, geprüft in tauchgang.mjs)
 
 // Ist die Tiefe überall sinnvoll und ohne Sprung? Gibt die Tiefe an der Bruchlinie zurück
 function pruefe(T) {

@@ -134,4 +134,6 @@ export const EN = {
   'Nias': 'Nias', 'Uluwatu': 'Uluwatu', 'Frankreich': 'France', 'Portugal': 'Portugal', 'Oʻahu, Hawaii': 'Oʻahu, Hawaii', 'La Réunion': 'Réunion Island', 'Indonesien': 'Indonesia', 'Bali, Indonesien': 'Bali, Indonesia', 'für den Anfang': 'to get started',
   'Sandbank vor dem Strand. Jede Welle bricht anders, nach links und nach rechts.': 'Sandbar off the beach. Every wave breaks differently, left and right.', 'Wände bis 20 Meter. Der Jetski zieht dich hinein.': 'Faces up to 20 metres. The jet ski tows you in.', 'Kurze, hohle Linke über flachem Riff.': 'Short, hollow left over shallow reef.',
   'Lange Linke am Riff, gut 300 Meter bis in den Pass.': 'Long reef left, a good 300 metres to the pass.', 'Rechte vom Riffeck bis in den Kanal der Bucht.': 'Right-hander from the corner of the reef to the channel in the bay.', 'Lange, offene Linke unter der Klippe, bis 320 Meter.': 'Long, open left below the cliff, up to 320 metres.', 'Ein erfundenes Riff. Gut, um die Tasten zu lernen.': 'A made-up reef. Good for learning the keys.',
+  // Duckdive
+  'Unten bleiben, bis es über dir durch ist. <kbd>A</kbd> oder <kbd>D</kbd> lenkt': 'Stay down until it has passed over you. Steer with <kbd>A</kbd> or <kbd>D</kbd>',
 };

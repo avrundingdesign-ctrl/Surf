@@ -61,7 +61,7 @@ export class Sound {
   update(s, yaw, an, tempo = 1) {
     if (!this.ctx) return; const t = this.ctx.currentTime, dt = clamp(t - this.tAlt, 0, 0.1) * tempo; this.tAlt = t;
     this.master.gain.setTargetAtTime(an ? this.laut ** 1.5 * 0.95 : 0, t, 0.12); if (!an) return;
-    const wasser = s.armT !== undefined, tief = s.status === 'wipeout' ? 1 : s.tief || 0, W = s.wave, frisch = this.wer !== s; if (frisch) { this.wer = s; this.alt = { air: s.air, tief, arm: wasser ? [...s.armT] : null, treffer: s.treffer }; } const A = this.alt;
+    const wasser = s.armT !== undefined, tief = s.status === 'wipeout' ? 1 : s.tief || 0, W = s.wave, frisch = this.wer !== s; if (frisch) { this.wer = s; this.alt = { air: s.air, tief, arm: wasser ? [...s.armT] : null, treffer: s.treffer, platsch: s.gang?.platsch }; } const A = this.alt;
     // Wie nah bricht es? Im Wasser zählt auch, wie weit die Welle weg ist
     const fern = wasser ? Math.exp(-Math.max(0, Math.abs(s.x) - 6) / 30) : 1, mz = W.mz ?? 1, Z = W.Z * mz ** 0.7, near = Math.exp(-Math.max(0, -s.f.s) / (13 * W.Z * mz)) * fern, pan = Math.sin(Math.PI - yaw) * 0.8, rohr = !wasser && (s.inTube || s.roof < 5) ? 1 : 0, wogt = 1 + 0.18 * Math.sin(t * 1.9) + 0.12 * Math.sin(t * 4.7 + 1), art = { hohl: 1.15, zu: 1.3, steil: 0.9, weich: 0.45 }[W.idAt(s.z)] ?? 0.9;
     this.set('donner', (0.20 + near * 0.42 * wogt) * (1 + 0.35 * rohr) * W.Z / mz ** 0.5, (170 + near * 300) / Z, pan); if (mz > 1) this.riesig(t, near, wogt, pan);
@@ -76,7 +76,7 @@ export class Sound {
     // Die Lippe schlägt nicht gleichmäßig ein, sondern in Schüben
     if ((this.lippeT -= dt) <= 0) { this.lippeT = lerp(0.95, 0.50, near) * (0.5 + 1.1 * R()); const k = near * art * (0.35 + 0.65 * R() ** 1.5) * (1 + 0.25 * rohr); if (k > 0.04) this.lippe(Math.min(k, 1.2) * 1.15 / mz ** 0.75, pan * (1 - 0.5 * rohr) + (R() - 0.5) * 0.3, Z); }
     if (A.air && !s.air && !wasser) this.aufsetzen(clamp(0.25 + (s.impact || 0) / 9, 0.25, 1)); A.air = s.air;
-    if (wasser) { [0, 1].forEach((i) => { if (s.armT[i] < A.arm[i]) this.armzug(i ? 0.5 : -0.5); A.arm[i] = s.armT[i]; }); if (s.treffer !== A.treffer) { A.treffer = s.treffer; this.aufsetzen(0.45); } }
+    if (wasser) { [0, 1].forEach((i) => { if (s.armT[i] < A.arm[i]) this.armzug(i ? 0.5 : -0.5); A.arm[i] = s.armT[i]; }); if (s.treffer !== A.treffer) { A.treffer = s.treffer; this.aufsetzen(0.45); } if (s.gang.platsch !== A.platsch) { A.platsch = s.gang.platsch; if (s.gang.klatsch > 0.1) this.aufsetzen(0.12 + 0.28 * s.gang.klatsch); } }      // nach dem Duckdive klatscht das Brett flach aufs Wasser
     if (tief > 0.15 && A.tief <= 0.15) this.tauchen(s.zustand === 'unten' ? 1 : 0.6); if (tief < 0.35 && A.tief >= 0.35) this.auftauchen(); A.tief = tief;
     if (tief > 0.4) { this.blasen += dt * (s.zustand === 'unten' ? 26 : 9); while (this.blasen > 1) { this.blasen--; this.blase(); } }
   }

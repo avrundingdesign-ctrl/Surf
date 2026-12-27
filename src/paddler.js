@@ -6,6 +6,7 @@
 import { WAVE, dot, cross, add, len, norm } from './wave.js';
 import { clamp, lerp, smooth } from './profile.js';
 import { BOARDS, rideValues, dragRatio } from './boards.js';
+import { Tauchgang } from './tauchgang.js';
 
 export const PADDEL = {
   zug: 0.42,             // Tempo je Armzug, m/s
@@ -24,7 +25,7 @@ export const PADDEL = {
 const G = WAVE.g, tangent = (a, n) => norm(add(a, n, -dot(a, n))), VOL = rideValues(BOARDS.shortboard).measured.vol;
 
 export class Paddler {
-  constructor(wave, lineup, board = BOARDS.shortboard) { this.wave = wave; this.lineup = lineup; this.setBoard(board); }
+  constructor(wave, lineup, board = BOARDS.shortboard) { this.wave = wave; this.lineup = lineup; this.gang = new Tauchgang(); this.setBoard(board); }
 
   setBoard(b) {
     this.board = b; const T = this.T = rideValues(b), v = T.measured.vol / VOL;
@@ -32,11 +33,12 @@ export class Paddler {
     this.wasser = 0.155 * (1.83 / b.length) ** 0.35 / v ** 0.2;              // lange, volle Bretter gleiten beim Paddeln besser
     this.rolle = v > 1.6;                                                    // so viel Auftrieb drückt niemand unter Wasser: Turtle Roll
     this.schutz = this.rolle ? 0.72 : 0.97 - 0.25 * Math.max(0, v - 1);      // so viel vom Schaum geht über einen hinweg
+    this.gang.brett(b.length, v);
   }
 
   neu() {
     Object.assign(this, { zustand: 'liegen', status: 'paddeln', zug: 0, armT: [9, 9], armZ: 0, letzter: 0, seit: 9, halt: [0, 0], tief: 0, tauchT: 0, sperre: 0, sitz: 0, griff: 1, untenT: 0, gleitT: 0, gleitet: false, kopf: 0, wunsch: 0, fertig: false,
-      event: null, time: this.time ?? 0, air: false, side: 0, skid: 0, load: G, lean: 0, w: 0, roll: 0, imSchaum: false, getaucht: false, alt: {}, u: null, weich: 0, p: null, imKamm: false, nass: 0, spritzer: 0, treffer: 0, getragen: 0 });
+      event: null, time: this.time ?? 0, air: false, side: 0, skid: 0, load: G, lean: 0, w: 0, roll: 0, imSchaum: false, getaucht: false, alt: {}, u: null, weich: 0, p: null, imKamm: false, nass: 0, spritzer: 0, treffer: 0, getragen: 0, fest: [false, false], festT: 0 }); this.gang.neu();
   }
 
   // An eine Stelle am Riff legen. blick: 0 = zum Strand, PI = aufs Meer
@@ -48,7 +50,7 @@ export class Paddler {
   vonSurfer(s, sturz) {
     this.neu(); this.z = s.z; this.x = s.p[0]; this.u = s.u; this.v = [...s.v]; this.psi = Math.atan2(s.h[2], s.h[0]); this.muster = [this.x, this.z];
     // Durchgetaucht: Er ist noch unter Wasser, die Welle ist schon über ihn weg, und an der Leash kommt das Brett. Jetzt nur noch hoch
-    if (s.tief > 0 && !sturz) { Object.assign(this, { zustand: 'tauchen', tief: s.tief, tauchT: 9, weg: true, armZ: 0.8, psi: Math.atan2(s.nb[2], s.nb[0]), v: [s.v[0], 0, s.v[2]], alt: { tauch: true } }); this.flaeche(true); this.p = [...s.p]; this.weich = 0.6; this.lage(); return; }
+    if (s.tief > 0 && !sturz) { Object.assign(this, { zustand: 'tauchen', tief: s.tief, tauchT: 9, weg: true, armZ: 0.8, psi: Math.atan2(s.nb[2], s.nb[0]), v: [s.v[0], 0, s.v[2]], alt: { tauch: true } }); this.gang.drunter(); this.flaeche(true); this.p = [...s.p]; this.weich = 0.6; this.lage(); return; }
     if (!sturz && this.wave.zu && s.z < this.wave.zuAb + 3) this.getragen = 3.3 * this.wave.Z;                 // vor dem Closeout raus: Er legt sich hin und lässt sich vom Schaum tragen
     this.flaeche(true); this.p = [...s.p]; if (sturz) this.reissen(2.0); this.weich = 0.6; this.lage();
   }
@@ -56,7 +58,7 @@ export class Paddler {
   // Die Welle hat die Seite gewechselt (Ablauf.wende): derselbe Platz, dieselbe Bewegung, nur gespiegelt gerechnet
   wende() {
     const um = (a) => a && [a[0], a[1], -a[2]], { a, d } = this.alt; this.z = -this.z; this.psi = -this.psi; this.v = um(this.v); this.p = um(this.p); this.muster = [this.muster[0], -this.muster[1]]; this.dreh = -(this.dreh || 0); this.roll = -this.roll; this.letzter = -this.letzter;
-    this.armT.reverse(); this.halt.reverse(); this.alt = { ...this.alt, a: d, d: a }; this.flaeche(false); this.lage();
+    this.armT.reverse(); this.halt.reverse(); this.fest.reverse(); this.gang.wende(); this.alt = { ...this.alt, a: d, d: a }; this.flaeche(false); this.lage();
   }
 
   get e() { return this.lineup.eAt(this.x, this.z); }
@@ -85,13 +87,13 @@ export class Paddler {
     const f = this.f; const k = Math.cos(this.psi); this.h = tangent([-f.up[0] * k, -f.up[1] * k, Math.sin(this.psi)], f.n);      // dem Hang nach, auch an der Senkrechten
     this.right = cross(this.h, f.n); this.nb = f.n;
     this.weich = this.zustand === 'unten' || this.zustand === 'tauchen' ? 0.6 : Math.max(0, (this.weich || 0) - dt);
-    // Beim Untertauchen und Auftauchen wechselt die Fläche über einem, etwa von der Wand unter die Lippe. Die Höhe folgt dann nur so schnell, wie man sinkt
-    const ziel = lerp(f.y, Math.min(f.y, -0.85), smooth(0, 1, this.tief)), weit = this.weich > 0 && this.p ? 10 * dt : 99; this.p = [this.x, (this.p?.[1] ?? ziel) + clamp(ziel - (this.p?.[1] ?? ziel), -weit, weit), this.z];
+    // Beim Untertauchen und Auftauchen wechselt die Fläche über einem, etwa von der Wand unter die Lippe. Die Höhe folgt dann nur so schnell, wie man sinkt, und holt weich auf
+    const ziel = this.gang.hoehe(f.y), y = this.p?.[1] ?? ziel, nach = this.weich > 0 && this.p; this.p = [this.x, nach ? y + clamp((ziel - y) * (1 - Math.exp(-dt * 26 * (0.6 / this.weich) ** 2)), -10 * dt, 6.5 * dt) : ziel, this.z];
   }
 
   // Fürs Bild: Das Brett liegt auf seiner ganzen Länge auf und nicht nur auf einem Punkt. So kippt es weich über die Kante statt in einem Bild von senkrecht auf flach
   auflage() {
-    const f = this.f, W = this.wave, frei = { n: f.n, h: this.h, heb: 0 }, k = this.u === null ? 0 : smooth(10 * W.L, 7 * W.L, Math.abs(f.x)) * (1 - smooth(0, 0.7, this.tief)); if (k <= 0) return frei;
+    const f = this.f, W = this.wave, frei = { n: f.n, h: this.h, heb: 0 }, k = this.u === null ? 0 : smooth(10 * W.L, 7 * W.L, Math.abs(f.x)) * (1 - smooth(0, 0.7, this.gang.unten)); if (k <= 0) return frei;
     const weit = this.board.length * 0.42, ende = (d) => { let u = this.u, l = 0, p = [f.x, f.y]; const o = [0, 0]; for (let i = 0; i < 90 && l < weit; i++) { u += d; if (u < 3 || u > W.P.nu - 5) break; W.profile(u, f.s, f.mx, o); const e = Math.hypot(o[0] - p[0], o[1] - p[1]), t = Math.min(1, (weit - l) / (e || 1)); p = [lerp(p[0], o[0], t), lerp(p[1], o[1], t)]; l += e; } return p; };
     const a = ende(-1), b = ende(1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, q = k * Math.abs(Math.cos(this.psi)), up = norm([lerp(f.up[0], (b[0] - a[0]) / l, q), lerp(f.up[1], (b[1] - a[1]) / l, q), 0]), n = norm(cross(up, f.pz)), c = Math.cos(this.psi);
     return { n, h: tangent([-up[0] * c, -up[1] * c, Math.sin(this.psi)], n), heb: q * Math.max(0, ((a[0] + b[0]) / 2 - f.x) * n[0] + ((a[1] + b[1]) / 2 - f.y) * n[1]) };       // heb: in einer Mulde liegt es nur vorn und hinten auf
@@ -109,10 +111,21 @@ export class Paddler {
     }
     this.bewegen(dt);
     const d = this.lineup.wechsel(this.x, this.f?.y); if (d) { this.x += d; this.versatz = (this.versatz || 0) + d; this.imSchaum = this.getaucht = false; this.getragen = 0; this.flaeche(true); }     // die nächste Welle übernimmt
+    const G = this.gang; if (this.zustand === 'tauchen' || this.zustand === 'unten' || !G.ruht) G.step(dt, this.zustand === 'unten' ? 'wirbel' : this.zustand !== 'tauchen' ? null : this.weg ? 'hoch' : 'ab', { rolle: this.rolle, tief: this.tief, ...this.wucht() });
     this.lage(dt); if (this.zustand !== 'unten') { this.schaum(dt); this.kabbeln(dt); }
   }
 
+  // Was die Welle unter Wasser tut, fürs Bild: Vor ihr zieht es zu ihr hin, unter ihrer Vorderseite hinauf, unter dem Kamm zurück zum Strand, dahinter hinunter. Wo sie gebrochen ist, wirbelt der Schaum. Die Fahrphysik kennt das nicht (schieben() rechnet für sich).
+  // Der Ablauf folgt der Bahn des Wassers in einer Welle, Breite und Stärke sind geschätzt. gross: 1 bei 1,8 m, die Kraft wächst mit der Höhe
+  wucht() {
+    const W = this.wave, L = W.L, f = this.f, c = Math.cos(this.psi), q = Math.sin(this.psi); if (Math.abs(f.x) > 16 * L) return {};
+    const bricht = smooth(-2, 3, f.s / W.Z), mitte = lerp(0.6, 3.4, bricht); return { gross: clamp(W.crestY(f.s, f.mx) / 1.8, 0.1, 1.6), wasser: (d) => {
+      const x = (f.x + c * d) / L, r = (x - mitte) / (x > mitte ? 2.8 : 4.2), g = Math.exp(-r * r), u = g - 0.35 * Math.exp(-(((x - mitte - 5.8) / 2.2) ** 2)); return { schaum: bricht * smooth(9, 6.5, x) * smooth(-9, -3, x), schub: c * u, quer: -q * u, hub: 2.33 * r * g, walze: bricht * Math.exp(-(((x - 3.5) / 3.2) ** 2)) }; } };
+  }
+
   liegen(dt, inp, zug, auf) {
+    // Wer A oder D vom Lenken unter Wasser noch hält, paddelt damit nicht gleich los. Hält er sie länger, will er sich weiter drehen
+    this.festT += dt; ['a', 'd'].forEach((k, i) => { if (!inp[k] || this.festT > 0.8) this.fest[i] = false; }); if (this.fest[0] || this.fest[1]) inp = { ...inp, a: inp.a && !this.fest[0], d: inp.d && !this.fest[1] };
     const f = this.f, T = this.T; this.sitz = clamp(this.sitz + (inp.sitz && !this.gleitet ? dt : -dt) / 0.35); this.zustand = this.sitz > 0.5 ? 'sitzen' : 'liegen';
     // Arme: abwechselnd gibt Tempo, einseitig dreht
     let dreh = 0; const arm = this.sitz < 0.2 && !this.armZ;
@@ -158,7 +171,10 @@ export class Paddler {
   // Nase runter, unter dem Schaum durch. Mit viel Volumen stattdessen umdrehen und festhalten
   tauchen(dt, inp) {
     this.tauchT += dt; if (!inp.tauch || this.tauchT > PADDEL.luft * (this.rolle ? 1.3 : 1)) this.weg = true;
-    this.tief = clamp(this.tief + (this.weg ? -dt / 0.5 : dt / (PADDEL.tauchzeit * (this.rolle ? 1.45 : 1)))); this.sitz = 0; this.gleitet = false; this.kopf = 0;
+    this.tief = clamp(this.tief + (this.weg ? -dt / 0.5 : dt / (PADDEL.tauchzeit * (this.rolle ? 1.45 : 1)))); this.sitz = Math.max(0, this.sitz - dt / 0.18); this.gleitet = false; this.kopf = 0; this.roll *= Math.exp(-dt / 0.15);
+    // A und D lenken, solange er unten ist. Was er an Fahrt hat, nimmt er in die neue Richtung mit
+    const lenkt = !this.rolle && !this.weg, h0 = [Math.cos(this.psi), Math.sin(this.psi)], um = this.gang.lenken(dt, lenkt && this.tief > 0.35 ? (inp.d ? 1 : 0) - (inp.a ? 1 : 0) : 0); this.fest = [inp.a, inp.d].map((x, i) => !!x && (lenkt || this.fest[i])); this.festT = 0;
+    if (um) { this.psi += um; const g = this.vg, vor = Math.max(0, g[0] * h0[0] + g[1] * h0[1]); this.v[0] += vor * (Math.cos(this.psi) - h0[0]); this.v[2] += vor * (Math.sin(this.psi) - h0[1]); }
     const b = Math.exp(-dt * (this.rolle ? 1.6 : 0.45)), [gx, gz] = this.vg; this.v = [gx * b - WAVE.c, 0, gz * b]; this.w = Math.hypot(gx, gz);
     if (this.weg && this.tief <= 0) { this.zustand = 'liegen'; this.sperre = 0.45; this.flaeche(true); }
     else if (!this.getragen && this.tief < 0.4 && this.f.s > -4.5 && this.f.y > 0.8 && this.x > -1.2 * this.wave.L && this.x < 1.6 * this.wave.L) { this.melde('Mit der Lippe über die Kante', true); this.reissen(2.4); }
@@ -183,7 +199,7 @@ export class Paddler {
   kabbeln(dt) {
     this.nass = Math.max(0, this.nass - dt / 0.8); const w = this.wave.wind; if (!(w.form > 0.5)) return;
     const k = this.frei ? w.kamm(...this.muster) : -9; if (k < -0.3) this.imKamm = false; if (k < 0 || this.imKamm) return; this.imKamm = true;
-    const halt = smooth(0.2, 0.6, this.tief), wucht = clamp(w.H / 0.6, 0.4, 1.3), [dx, dz] = w.richtung, vorn = this.vonVorn; if (halt > 0.5) { if (vorn) this.sagt('kabbel'); return; }
+    const halt = smooth(0.2, 0.6, this.tief), wucht = clamp(w.H / 0.6, 0.4, 1.3), [dx, dz] = w.richtung, vorn = this.vonVorn; if (halt > 0.5) { if (vorn) this.sagt('kabbel'); this.gang.stoss(0.28 * wucht); return; }
     const v = PADDEL.kabbel * w.tempo * wucht * (1 - halt), b = vorn ? 0.45 : 1, [gx, gz] = this.vg; this.v[0] = gx * b + dx * v - WAVE.c; this.v[2] = gz * b + dz * v;
     this.treffer++; if (vorn) { this.armZ = Math.max(this.armZ, 0.55); this.zug = 0; this.nass = Math.max(this.nass, wucht); this.spritzer = wucht; this.sagt('klatsch'); }
   }
