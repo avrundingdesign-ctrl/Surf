@@ -126,4 +126,6 @@ export const EN = {
   'Abfahrt: {0} m, {1} km/h': 'Drop: {0} m, {1} km/h',
   'Zu früh losgelassen, die Welle war noch nicht steil genug': 'Let go too early, the wave was not steep enough yet', 'Zu spät losgelassen, die Lippe war schon da': 'Let go too late, the lip was already there', 'Geschafft: raus über die Schulter': 'Made it: out over the shoulder',
   'Ablandig hält er die Lippe auf und weht die Gischt aufs Meer.': 'Offshore, it holds the lip up and blows the spray out to sea.', 'Er kommt von der Seite, die Wand wird holprig.': 'It comes from the side and makes the face bumpy.',
+  // Duckdive
+  'Unten bleiben, bis es über dir durch ist. <kbd>A</kbd> oder <kbd>D</kbd> lenkt': 'Stay down until it has passed over you. Steer with <kbd>A</kbd> or <kbd>D</kbd>',
 };

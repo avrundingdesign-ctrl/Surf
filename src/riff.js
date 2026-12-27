@@ -118,7 +118,7 @@ export class Riff {
     const S = this.shared, W = this.was, an = this.da && unter > 0.01; this.gruppe.visible = an;
     // Die Wolke zieht mit der Walze über einen weg, danach klart es auf, auch wenn oben noch Schaum liegt
     if (an) { this.alt += (weiss - this.alt) * (1 - Math.exp(-dt / 0.7)); const ziel = 0.28 * weiss + 0.85 * Math.max(0, weiss - this.alt); this.trueb += (ziel - this.trueb) * (1 - Math.exp(-dt / (ziel > this.trueb ? 0.12 : 0.45))); } else this.trueb = this.alt = 0;
-    const t = this.trueb, k = this.da ? unter : 0; S.uTrueb.value = t; S.uTief.value.set(...[0, 1, 2].map((i) => lerp(LUFT.fern[i], lerp(W.fern[i], W.milch[i], t ** 1.5), k)), lerp(LUFT.dicht, lerp(W.dicht, 1.3, t * t), k)); if (!an) return;
+    const t = this.trueb, k = this.da ? clamp(unter * 2.5) : 0; S.uTrueb.value = t; S.uTief.value.set(...[0, 1, 2].map((i) => lerp(LUFT.fern[i], lerp(W.fern[i], W.milch[i], t ** 1.5), k)), lerp(LUFT.dicht, lerp(W.dicht, 1.3, t * t), k)); if (!an) return;
     const U = this.u, l = Math.hypot(sonne.x, sonne.z), ux = sonne.x / l, uz = sonne.z / l, vx = seite * uz, vz = -seite * ux, T = this.k.kachel, c = camera.position, gx = Math.round((c.x + m[0]) / RASTER) * RASTER, gz = Math.round((c.z + oz + m[1]) / RASTER) * RASTER, K = [gx * ux + gz * uz, gx * vx + gz * vz], mx = gx - m[0], mz = gz - m[1] - oz;
     const rest = (a) => a - Math.floor(a / T) * T; U.uAchsen.value.set(ux, uz, vx, vz); U.uMitte.value.set(mx, mz); U.uKachel.value.set(rest(K[0]), rest(K[1])); if (this.stoff) this.stoff.side = seite < 0 ? THREE.BackSide : THREE.FrontSide;
     const wo = `${gx.toFixed(1)} ${gz.toFixed(1)}`; if (wo !== this.stand) { this.stand = wo; this.messen(mx, mz + oz); }

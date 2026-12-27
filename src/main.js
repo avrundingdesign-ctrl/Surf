@@ -27,7 +27,8 @@ import { closeoutFuer as closeoutHier, ladeSpot, masse, sonneZurWelle, spotHoehe
 import { createLand, stelleLand } from './land.js';
 import { windUniforms, fuelleUniforms } from './wind.js';
 import { WindMenu, windWunsch } from './windmenu.js'; import { RiesenMenu } from './riesenmenu.js';
-import { ladeFigur } from './figur.js'; import { Eintauchen } from './eintauchen.js';
+import { ladeFigur } from './figur.js'; import { Blasen } from './blasen.js';
+import { Eintauchen } from './eintauchen.js';
 import { Schlepp } from './schlepp.js'; import { NazareSpiel } from './nazarespiel.js';
 import { Linse } from './linse.js';
 import { Riff, GRUND } from './riff.js';
@@ -80,6 +81,7 @@ const figur = await ladeFigur(shared, await pakete.figur); if (figur) {
   // Schatten nur für Figur und Brett: ein kleines Bild, das mitfährt
   if (opt.get('schatten') !== 'aus') { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const c = sun.shadow.camera; c.left = c.bottom = -1.5; c.right = c.top = 1.5; c.near = 0.5; c.far = 9; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.006; sun.shadow.radius = 2.5; }
 }
+const blasen = new Blasen(shared, spray.mesh.material.uniforms.uPx); scene.add(blasen.mesh);      // Luftblasen beim Tauchen
 const nass = new Eintauchen(spray, shared.uHand.value), linse = new Linse(renderer, SUN);
 const wwDaten = await ladeWeisswasser(await pakete.schaum), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
@@ -322,7 +324,7 @@ function advance(dt) {
   // Schaumteppich: die alte Welle nimmt ihn beim Wechsel nicht mit, er löst sich langsam auf
   const rest = water.material.uniforms.uRest; rest.value *= Math.exp(-dt / 2.5); if (lauf.sprung) rest.value = Math.max(rest.value, teppich); teppich = see ? lauf.paddler.teppich() : 0;
   if (lauf.sprung) { spray.schieben(lauf.sprung); rig.schieben(lauf.sprung); trail.reset(); lauf.sprung = 0; }
-  if (lauf.geklappt) { for (const o of [rig, spray, trail, nass]) o.klappen(); lauf.geklappt = false; }      // Seite gewechselt und z umgedreht (gipfel.js): Bild und Tasten zieht darstellen() nach
+  if (lauf.geklappt) { for (const o of [rig, spray, trail, nass, blasen]) o.klappen(); lauf.geklappt = false; }      // Seite gewechselt und z umgedreht (gipfel.js): Bild und Tasten zieht darstellen() nach
   darstellen(dt, echt(cmd, cmdW === forcedW || selbst || forced ? {} : taste));
   linse.update(dt, see ? lauf.paddler : surfer.tief ? surfer : null, rig, camera); hud(cmd, dt);
   sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel'); gross?.klang(sound, lauf, rig.yaw, mode === 'spiel');
@@ -361,7 +363,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(gross && !see ? lauf.nachbarn(oz) : plan ? andere(plan, wer.p[0]) : []); duenung?.userData.update(plan, lauf.lineup, camera.position, wave.time, shared, oz, see ? wer : null); gross?.schnitt(!film && mode !== 'pause', lauf);
   const unten = !see && !draussen && !external && s.tief ? (0.45 + 0.41 * (s.trueb ?? 0)) * clamp((s.tief - 0.35) * 2.2) : 0;      // im Closeout durchgetaucht
   // Mit Meeresboden wird das Wasser selbst trüb, wenn Weißwasser über einen läuft. Ohne ihn (noch nicht geladen) deckt wie früher eine Farbfläche alles zu
-  riff?.update(dt, { unter: shared.uUnter.value, weiss: see ? (lauf.paddler.zustand === 'unten' ? 1 : 0.6 * clamp(lauf.paddler.teppich() * 1.2)) : 0.8 * (s.trueb ?? 0), camera, m, oz, sonne: SUN, seite: wave.seite }); linse.klar = !!riff?.da;
+  riff?.update(dt, { unter: shared.uUnter.value, weiss: see ? (lauf.paddler.zustand === 'unten' ? 1 : 0.6 * clamp(lauf.paddler.teppich() * 1.2) + 0.3 * clamp(lauf.paddler.gang.walze)) : 0.8 * (s.trueb ?? 0), camera, m, oz, sonne: SUN, seite: wave.seite }); linse.klar = !!riff?.da; blasen.update(dt, see && riff?.da ? lauf.paddler : null, rig, m, oz);
   // Unter Wasser: Brett und Körper im blaueren Licht. Küste, Gischt und die anderen Wellen sieht man von dort nicht
   { const u = riff?.da ? shared.uUnter.value : 0, weg = u > 0.6; for (const { l, a, x, b, y } of LICHT) { l.color.lerpColors(a, b, u); l.intensity = lerp(x, y, u); } if (land) land.visible = !weg; spray.mesh.visible = einschlag.visible = nachbarn.visible = !weg; if (duenung) duenung.visible = !weg; }
   $('#wipe').style.opacity = riff?.da && shared.uUnter.value > 0.01 ? 0 : see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : unten || (gross && !film ? lauf.gespuelt : 0);
@@ -420,7 +422,7 @@ function hudSee(dt) {
   else if (hints && p.zustand !== 'unten') {
     const sDa = n ? L.sVon(n.welle, p.z) + zeit * WAVE.peel : -99, bricht = sDa > -6 * wave.Z;
     if (p.gleitet) tip = wave.wende ? '<kbd>Leertaste</kbd> aufstehen, <kbd>A</kbd> oder <kbd>D</kbd> halten: links oder rechts' : '<kbd>Leertaste</kbd> aufstehen!';
-    else if (p.zustand === 'tauchen') tip = p.weg ? '' : 'Unten bleiben, bis es über dir durch ist';
+    else if (p.zustand === 'tauchen') tip = p.weg ? '' : p.rolle ? 'Unten bleiben, bis es über dir durch ist' : 'Unten bleiben, bis es über dir durch ist. <kbd>A</kbd> oder <kbd>D</kbd> lenkt';
     else if (zeit < 2.6 && bricht && !strand) tip = zeit < 1.0 ? '<kbd>Strg</kbd> halten: tauchen!' : 'Gleich mit <kbd>Strg</kbd> untertauchen';
     else if (!p.sperre && [0.4, 0.65, 0.9].some((x) => p.kabbel(x))) tip = 'Kabbelwelle: kurz mit <kbd>Strg</kbd> drunter durch';
     else if (da && zeit < 14 && !strand) tip = 'Umdrehen: <kbd>S</kbd> halten und <kbd>A</kbd> oder <kbd>D</kbd>';
