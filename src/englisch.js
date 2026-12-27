@@ -129,4 +129,9 @@ export const EN = {
   // --- Menü am Spot ---
   'Weltkarte': 'World map', 'Ein erfundenes Riff für den Anfang. Immer eine Linke.': 'A made-up reef to start on. Always a left.',
   'duckdiven, beim Tauchen mit <kbd>A</kbd> oder <kbd>D</kbd> lenken': 'duck dive, steer with <kbd>A</kbd> or <kbd>D</kbd> while under',
+  // --- Weltkarte: die Wellen auf der Erde (welt.js, weltmenu.js) ---
+  'Hinfliegen': 'Fly there', 'Zur Übungswelle': 'To the practice wave', '<kbd>↑</kbd> <kbd>↓</kbd> wählen, <kbd>Enter</kbd> los': '<kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>Enter</kbd> go', 'Bild der Erde: NASA.': 'Image of Earth: NASA.', 'Quellen': 'Sources', 'Beste Welle {0}': 'Best wave {0}',
+  'Nias': 'Nias', 'Uluwatu': 'Uluwatu', 'Frankreich': 'France', 'Portugal': 'Portugal', 'Oʻahu, Hawaii': 'Oʻahu, Hawaii', 'La Réunion': 'Réunion Island', 'Indonesien': 'Indonesia', 'Bali, Indonesien': 'Bali, Indonesia', 'für den Anfang': 'to get started',
+  'Sandbank vor dem Strand. Jede Welle bricht anders, nach links und nach rechts.': 'Sandbar off the beach. Every wave breaks differently, left and right.', 'Wände bis 20 Meter. Der Jetski zieht dich hinein.': 'Faces up to 20 metres. The jet ski tows you in.', 'Kurze, hohle Linke über flachem Riff.': 'Short, hollow left over shallow reef.',
+  'Lange Linke am Riff, gut 300 Meter bis in den Pass.': 'Long reef left, a good 300 metres to the pass.', 'Rechte vom Riffeck bis in den Kanal der Bucht.': 'Right-hander from the corner of the reef to the channel in the bay.', 'Lange, offene Linke unter der Klippe, bis 320 Meter.': 'Long, open left below the cliff, up to 320 metres.', 'Ein erfundenes Riff. Gut, um die Tasten zu lernen.': 'A made-up reef. Good for learning the keys.',
 };

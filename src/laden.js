@@ -5,8 +5,15 @@ let melde = () => {};
 export const beiFortschritt = (fn) => { melde = fn; };
 const sag = () => { let da = 0, alles = 0; for (const [n, x] of stand) { const g = Math.max(GROSS[n] ?? 1e6, x.da); alles += g; da += x.fertig ? g : x.da; } melde(alles ? da / alles : 0); };
 
+// Schon auf der Weltkarte anfordern, was gleich jeder braucht. Abgeholt wird es später mit hole(), genau einmal: Danach hält hier niemand mehr die Bytes fest.
+// Klappt es nicht, macht das nichts, dann lädt hole() ganz normal
+const vorrat = new Map();
+export function vorab(datei) { if (vorrat.has(datei)) return; const p = lade(datei); vorrat.set(datei, p); p.catch(() => { if (vorrat.get(datei) === p) vorrat.delete(datei); }); }
+export const wartend = () => [...vorrat.keys()];
+export function hole(datei) { const p = vorrat.get(datei); vorrat.delete(datei); return p ?? lade(datei); }
+
 // Gibt die Bytes zurück. null: Die Datei gibt es nicht. Bricht die Verbindung zweimal ab, gibt es einen Fehler
-export async function hole(datei) {
+async function lade(datei) {
   const x = { da: 0, fertig: false }; stand.set(datei, x);
   for (let versuch = 0; ; versuch++) {
     try {
