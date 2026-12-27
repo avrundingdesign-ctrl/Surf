@@ -117,6 +117,8 @@ Nicht im Projektarchiv: `*.szurf` und `daten/` (rund 870 MB Rohdaten zu Saint-Le
 
 ## Stand 27.12.2026
 
+Live seit dem Nachmittag des 27.12.2026 (Spiel 89ad771, Shop unverändert), vom Nutzer mit „ja ist gut“ abgenommen: Uluwatu mit Klippe und Warungs, dazu die Dünung bis zum Horizont. In Uluwatu ist er sie gefahren, an den anderen Spots hat er sie auf sein Wort ohne Probefahrt live genommen. Uluwatu hat noch keine Online-Bestenliste: Dafür erst Migration, Formel und Texte im Shop, dann `SPOTS_ONLINE`. Bildrate auf dem M4 in Chrome (0,75, 1440x900): 60 fps ohne verpasstes Bild an allen echten Spots, in Safari nur Bilder geprüft, Intel-Notebook nicht gemessen. Noch nicht gebaut: Gischtfahne vom ablandigen Wind. Bekannt: In Hossegor sieht die Lippe an einer Stelle kantig aus, das war vorher schon so.
+
 Live seit der Nacht zum 27.12.2026 (Shop unverändert): Meeresboden beim Tauchen (`riff.js`, `tiefe.js`) und die belebte Küste von Pipeline. Der Nutzer hat beides auf sein Wort ohne Probefahrt live genommen, sein Urteil steht aus. Bildrate auf dem M4 in Chrome (0,75, 1440x900): 60 fps ohne verpasstes Bild in Pipeline mit und ohne Küste und beim Tauchen in Saint-Leu und Pipeline. In Safari nur Bilder geprüft, auf dem Intel-Notebook nicht gemessen. Als Nächstes geplant: Saint-Leu mit derselben Art Küste, eigener Mischung und eigenem Licht.
 
 ## Stand 26.12.2026
