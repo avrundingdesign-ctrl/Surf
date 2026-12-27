@@ -98,7 +98,7 @@ export class Lineup {
   // set: der Plan von damals, für die Wiederholung
   merke() { return { bezug: this.bezug, wellen: this.wellen.slice(), davor: this.davor }; }
   nachbarn(x, weit = 330, set = this) {
-    const o = []; for (const w of [...set.davor, ...set.wellen]) { if (w === set.bezug) continue; const h = WAVE.c * (w.t0 - set.bezug.t0); if (h + x > weit || h + x < -140) continue; o.push({ x: -h, prog: this.prog(w, set.bezug), zu: w.zu, offen: w.offen, bahn: w.bahn }); }
+    const o = []; for (const w of [...set.davor, ...set.wellen]) { if (w === set.bezug) continue; const h = WAVE.c * (w.t0 - set.bezug.t0); if (h + x > weit || h + x < -140) continue; o.push({ x: -h, d: h + x, prog: this.prog(w, set.bezug), zu: w.zu, offen: w.offen, bahn: w.bahn }); }
     return o.sort((a, b) => Math.abs(a.x + x) - Math.abs(b.x + x));
   }
 }

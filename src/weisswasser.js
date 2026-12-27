@@ -158,7 +158,7 @@ export function createWhitewater(d, wave, shared, tS) {
           vec2 X = vec2(p.x + uXt, za); float fl = nv * smoothstep(.5, .2, h.z); vNn = normalize(mix(vNn, vec3(0., 1., 0.), fl)); p.y = mix(p.y, p.y * .15 + .04 + .10 * smoothstep(.7, 2.2, distance(p.xz, uBoard.xz)), fl); vP.y = p.y += nv * smoothstep(1.1, .2, h.z) * (chop(X) + (uWb.x > 0. ? windhoehe(vec2(X.x, z + uOz)) * uWb.x * .5 : 0.));
           vec2 Y = uBoard.xz + vec2(uXt, uOz); vBr = p.y - uBoard.y - uBoardH.y * dot(p - uBoard, uBoardH) - chop(Y * vec2(1., uSeite)) - (uWb.x > 0. ? windhoehe(Y) * uWb.x : 0.);      // Höhe über dem Brett, das auf demselben Seegang liegt
         }
-        ${shared.tUfer ? 'float land = ufer(p), flach = mix(1., .06, smoothstep(-11., 1.5, land)); vP.y = p.y = p.y * flach - .4 * smoothstep(-1., 5., land); vY *= flach;' : ''}gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+        ${shared.tUfer ? 'float land = ufer(p), flach = mix(1., .06, smoothstep(-11., 1.5, land)); vP.y = p.y = p.y * flach - .4 * smoothstep(-1., 5., land); vY *= flach;' : ''}vP.y = p.y *= uSteigt; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */`
       varying vec3 vP, vNn; varying highp float vZ; varying float vV, vY, vI, vBr; uniform sampler2D tFein, tNah; uniform float uKante, uUnter; uniform highp float uXt; uniform vec3 uBoard, uBoardH; uniform vec2 uBrett;

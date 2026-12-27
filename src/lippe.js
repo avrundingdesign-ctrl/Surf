@@ -71,7 +71,7 @@ export function createEinschlag(wasser, waveGlsl, uPx) {
         #ifdef GIPFEL
         p.x = dehne(p.x, gq); p.y *= gq;
         #endif
-        float l = alt / leben, gross = (nebel ? .22 + .32 * r.w : dunst ? .12 + .20 * r.w : .008 + .022 * q.w) * (1. + (dunst ? 1.4 : .3) * l) * uMass.x, deck = (nebel ? .46 + .30 * schub : .95) * min(1., l * 9.) * pow(1. - l, 1.2) * da * (.35 + .65 * schub);
+        p.y *= uSteigt; float l = alt / leben, gross = (nebel ? .22 + .32 * r.w : dunst ? .12 + .20 * r.w : .008 + .022 * q.w) * (1. + (dunst ? 1.4 : .3) * l) * uMass.x, deck = (nebel ? .46 + .30 * schub : .95) * min(1., l * 9.) * pow(1. - l, 1.2) * da * (.35 + .65 * schub);
         vec4 e = viewMatrix * vec4(p, 1.); vF = smoothstep(.45, 1.5, -e.z); vL = vec3(gross, deck, dunst ? fract(r.w * 13.) * .99 + .005 : 2.); gl_Position = projectionMatrix * e; vec4 vorn = projectionMatrix * (e + vec4(0., 0., min(.30 * uMass.x, -.3 * e.z), 0.)); gl_Position.z = vorn.z / vorn.w * gl_Position.w;      // etwas näher, sonst schneidet das Wasser gerade Kanten in die Wolken
         gl_PointSize = clamp(gross * uPx / max(-e.z, .1), 1.5, 150.);
         if (!dunst) vL.y *= vF; else vN = smoothstep(9., 5., -e.z) * smoothstep(7., 18., gl_PointSize) * (nebel ? .25 : 1.);

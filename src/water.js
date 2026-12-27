@@ -12,19 +12,14 @@ import { LIPPE_GLSL, PUNKT_GLSL } from './lippe.js';
 // CH liegt überall, DU ist die längere Dünung und kommt nur dazu, solange man im Wasser liegt (see = 0..1)
 const CH = [[0.022, 0.9, 0.55, 0], [0.018, -0.6, 1.3, 1.3], [0.012, 1.9, -1.1, 4], [0.009, 1.2, 2.6, 2]], DU = [[0.085, 0.30, 0.07, 0], [0.055, 0.43, -0.19, 2], [0.035, 0.60, 0.36, 4.1]];
 const omega = (kx, kz) => Math.sign(kx) * Math.sqrt(9.81 * Math.hypot(kx, kz)), summe = (L, X, z, t) => L.reduce((s, [a, kx, kz, p]) => s + a * Math.sin(X * kx + z * kz + p - omega(kx, kz) * t), 0);
-// Dünung, die gerade unter dem Paddler durchläuft (duenung.js): bis zu zwei Linien mit Platz über Grund, Höhe, fester Zahl und halber Breite. Nur im Wasser, beim Fahren kennt das Brett sie nicht
-export const SCHWELL = [[0, 0, 0, 0], [0, 0, 0, 0]];
-export const schwell = (X, z, t) => SCHWELL.reduce((s, [x, h, a, b]) => { if (!h) return s; a *= 6.2832; const e = 1 / Math.cosh(Math.max(-9, Math.min(9, ((X - x - 8 * Math.sin(z / 137 + a) - 3 * Math.sin(z / 53 - a * 2)) / b) * 0.88))); return s + h * e * e * (0.84 + 0.2 * Math.sin(z / 118 + a + t * 0.1) + 0.12 * Math.sin(z / 43 - a * 3 - t * 0.21)); }, 0);
-const SCHWELL_GLSL = `uniform highp vec4 uDu[2];
-float schwell(vec2 m){ float s = 0.; for (int i = 0; i < 2; i++) { vec4 d = uDu[i]; if (d.y <= 0.) continue; float a = d.z * 6.2832, e = 1. / cosh(clamp((m.x - d.x - 8. * sin(m.y / 137. + a) - 3. * sin(m.y / 53. - a * 2.)) / d.w * .88, -9., 9.)); s += d.y * e * e * (.84 + .20 * sin(m.y / 118. + a + uT * .10) + .12 * sin(m.y / 43. - a * 3. - uT * .21)); } return s; }`;
 // basis: bei Flaute wird auch CH glatt. Die Windsee kommt aus wind.js dazu
-export const chop = (X, z, t, see = 0, basis = 1) => basis * summe(CH, X, z, t) + (see ? see * (summe(DU, X, z, t) + schwell(X, z, t)) : 0);
+export const chop = (X, z, t, see = 0, basis = 1) => basis * summe(CH, X, z, t) + (see ? see * summe(DU, X, z, t) : 0);
 const NAH = 97, NAH_R = 22, NAH_WIND = 24;               // feines Netz rund ums Brett: Punkte je Seite, halbe Breite in m, und so viel mehr, wenn der Wind das Meer aufwühlt
 const f = (x) => (Number.isInteger(x) ? x + '.' : String(x));
 const G = ([, kx, kz, p]) => `m.x*(${f(kx)})+m.y*(${f(kz)})+${f(p)}-uT*(${f(+omega(kx, kz).toFixed(5))})`, hoehe = (L) => L.map((c) => `${f(c[0])}*sin(${G(c)})`).join('+'), steil = (L) => L.map((c) => `vec2(${f(+(c[0] * c[1]).toFixed(6))},${f(+(c[0] * c[2]).toFixed(6))})*cos(${G(c)})`).join('+');
 const DUNKEL = '.045,.175,.20';      // Farbe der fernen Dünungslinien
-const CHOP_GLSL = `${SCHWELL_GLSL}
-float chop(vec2 m){ return uWb.w * (${hoehe(CH)}) + (uSee > 0. ? uSee * (${hoehe(DU)} + schwell(m)) : 0.); }`;
+const CHOP_GLSL = `
+float chop(vec2 m){ return uWb.w * (${hoehe(CH)}) + (uSee > 0. ? uSee * (${hoehe(DU)}) : 0.); }`;
 const STEIL_GLSL = `vec2 neigung(vec2 m){ return uWb.w * (${steil(CH)})+${steil(DU)}; }`;
 // Auf der Wand klebt das Muster am Wasser, das hinaufströmt. Dadurch ist es hinter der Welle um 4 bis 30 m versetzt, je nach Stelle verschieden. Beim Paddeln
 // gilt dort das feste Muster von vor der Welle (0 = Wand, 1 = fest). Dazwischen wird überblendet und nie geschoben, sonst verschmiert das Wasser zu Strudeln
@@ -113,15 +108,17 @@ void punkt(int i, float z, out vec4 a, out vec4 b, out float s){
   gRand *= gq; s = s0; float x = dehne(a.x, gq); a = vec4(x, a.y * gq, x + (a.z - a.x) * gq, a.w); b.z *= gq;
   #endif
 }
+// uSteigt: Anteil der Höhe dieser Welle. Weit draußen steigt jede weich aus dem Wasser, sonst stünde sie auf einmal da (auftauchen). Auch die Bezugswelle: Ist eine durch, übernimmt die nächste manchmal schon 300 m vor dem Surfer
+uniform float uSteigt;
 // Übernimmt die nächste Welle, liegt der Rücken der letzten noch bis zu 12 cm hoch über dem Paddler (wechsel in lineup.js), dazu kommt der Seegang: Er deckte Brett und Augen zu. Um ihn herum sinkt er darum weich unter das Wasser
 #if defined(NACHBAR) && !defined(GROSS)
-float senke(float x, float z){ return .42 * uSee * (1. - smoothstep(8., 32., distance(vec2(x + uVor, z), uBoard.xz))); }
+float setze(float y, float x, float z){ return y - .4 * (1. - uSteigt) - .42 * uSee * (1. - smoothstep(8., 32., distance(vec2(x + uVor, z), uBoard.xz))); }
 #else
-#define senke(x, z) 0.
+#define setze(y, x, z) (y)
 #endif
 // Aus dem Punkt der Tabelle wird die Wasseroberfläche: Seegang und Brodeln dazu
 vec3 heben(vec4 a, vec4 b, float z, float s){
-  vec3 p = vec3(a.xy, z); vec2 n = normalize(b.xy + 1e-5); float w = ruecken(a.x, b.y), d = 0.;
+  vec3 p = vec3(a.x, a.y * uSteigt, z); vec2 n = normalize(b.xy + 1e-5); float w = ruecken(a.x, b.y), d = 0.;
   if (w < 1.) d = chop(vec2(a.z + uVor + uXt, uSeite * (z + uOz))) * (1. - w);      // uSeite: Muster stehen über Grund, auch auf der Rechten. Die Windsee klappt schon in wind.js
   if (w > 0.) d += chop(vec2(a.x + uVor + uXt, uSeite * (z + uOz))) * w;
   d *= form(a.x + uVor, z);
@@ -132,7 +129,7 @@ vec3 heben(vec4 a, vec4 b, float z, float s){
     vec3 q = vec3(a.x * .9, a.y * .9 + uT * 1.9 * uMass.y, uSeite * (z + uOz) * .75) / uMass.x; float r = distance(vec2(a.x + uVor, z), uBoard.xz);
     d += b.w * uMass.x * ((noise3(q) - .35) * .95 + (noise3(q * 2.7 + 5.) - .5) * .42 + (uMass.x > 1. ? (noise3(q * 7.1 + 2.) - .5) * .20 : 0.)) * (1. - .8 * tief) * (1. - uSee * max(1. - smoothstep(1., 3.5, r), smoothstep(8., 18., -a.x)));      // direkt am Brett ruhig: die Physik kennt das Brodeln nicht, es schwappte sonst darüber. Hinter der Welle beruhigt es sich
   }
-  p.xy += n * d; p.y += gRand - senke(p.x, z); p.x += uVor; return p;
+  p.xy += n * d; p.y = setze(p.y + gRand * uSteigt, p.x, z); p.x += uVor; return p;
 }
 vec3 surf(int i, float z, out vec4 a, out vec4 b, out float s){ punkt(i, z, a, b, s); return heben(a, b, z, s); }`;
 
@@ -181,7 +178,7 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
       void main(){
         int k = int(position.x + .5); float u = uSp[k], z = uBoard.z + position.z * uNah, e = .16; vec4 a, b, t1, t2; float s, s2;
         vec3 p = fein(u, z, a, b, s), u0 = fein(uSp[min(k + 1, ${NAH - 1})], z, t1, t2, s2), u1 = fein(uSp[max(k - 1, 0)], z, t1, t2, s2), z0 = fein(u, z - e, t1, t2, s2), z1 = fein(u, z + e, t1, t2, s2);      // die Spalten laufen zum Strand, u läuft zum Meer: u1 ist die Spalte davor
-        vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0)); vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uXt, uSeite * (z + uOz), a.x + uXt); vW = ruecken(a.x, b.y); vH = a.y; vF = form(a.x, z); vWs = windform(a, b, z, s); vK = 0.; vU = u;
+        vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0)); vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uXt, uSeite * (z + uOz), a.x + uXt); vW = ruecken(a.x, b.y); vH = a.y * uSteigt; vF = form(a.x, z); vWs = windform(a, b, z, s); vK = 0.; vU = u;
         ${am}gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }
       #else
@@ -193,7 +190,7 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
         vec3 u0 = surf(max(i-1,0), z, t1, t2, s2), u1 = surf(min(i+1,n-1), z, t1, t2, s2);
         vec3 z0 = surf(i, z-e, t1, t2, s2), z1 = surf(i, z+e, t1, t2, s2);
         vTu = normalize(u1 - u0); vN = normalize(cross(u1 - u0, z1 - z0));
-        vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uVor + uXt, uSeite * (z + uOz), a.x + uVor + uXt); vW = ruecken(a.x, b.y); vH = a.y - senke(a.x, z); vF = form(a.x + uVor, z); vWs = windform(a, b, z, s); vU = position.x;
+        vP = p; vA = vec4(a.w, b.z, b.w, s); vM = vec3(a.z + uVor + uXt, uSeite * (z + uOz), a.x + uVor + uXt); vW = ruecken(a.x, b.y); vH = setze(a.y * uSteigt, a.x, z); vF = form(a.x + uVor, z); vWs = windform(a, b, z, s); vU = position.x;
         vK = smoothstep(uCrest.x - 34., uCrest.x + 4., position.x) * (1. - smoothstep(uCrest.z, uCrest.z + 26., position.x));      // nur die Kante
         #ifdef WEITAB
         if (i == n - 1) { p.x -= 40000.; vP.x -= 40000.; vM.xz -= 40000.; }                     // die letzte Spalte liegt hinter dem Horizont
@@ -384,6 +381,8 @@ export function createWater(profile, shared, step = 2, gipfel = false, farbe = '
 
 // Die anderen Wellen des Sets. Das große Netz ist fern vom Kamm viel zu grob für sie, darum bekommt jede ein eigenes kleines
 // mit demselben Shader. Weißwasser nur in der einfachen Form (uWeiss = 0)
+// d: so weit draußen vor dem Surfer liegt ihr Kamm, m. Gezeigt werden sie von -140 bis 330 (nachbarn in lineup.js), an beiden Enden sind sie ganz flach
+export const auftauchen = (d) => smooth(330, 220, d) * smooth(-140, -100, d);
 export function createNachbarn(profile, water, anzahl = 4, gipfel = false) {
   const us = []; for (let i = profile.uTrough - 12; i < profile.nu - 8; i += i > profile.uFace - 10 && i < profile.uBack ? 5 : 8) us.push(i);
   const riese = profile.gross > 1, zs = [0]; for (let z = 0, d = 0.9; z < (riese ? 1800 : 640); d *= 1.035) { z += d; zs.push(z); if (z < (riese ? 1500 : gipfel ? 640 : 330)) zs.unshift(-z); }
@@ -391,9 +390,9 @@ export function createNachbarn(profile, water, anzahl = 4, gipfel = false) {
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < us.length - 1; i++) { const a = j * us.length + i, b = a + us.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); const gruppe = new THREE.Group(), m0 = water.material;
   for (let k = 0; k < anzahl; k++) {
-    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uWeiss: { value: 0 }, uRand: { value: riese ? 0.5 : 0.06 }, ...(riese ? { uGridZ: { value: 0 } } : {}), tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { ...(riese ? { GROSS: 1 } : gipfel ? { GIPFEL: 1 } : {}), ...(m0.defines.WEITAB ? { WEITAB: 1 } : {}), NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
+    const uniforms = { ...m0.uniforms, uProg: { value: 0 }, uVor: { value: 0 }, uSteigt: { value: 1 }, uWeiss: { value: 0 }, uRand: { value: riese ? 0.5 : 0.06 }, ...(riese ? { uGridZ: { value: 0 } } : {}), tS: { value: water.userData.sek[0] } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...MARKE, uniforms, side: THREE.DoubleSide, defines: { ...(riese ? { GROSS: 1 } : gipfel ? { GIPFEL: 1 } : {}), ...(m0.defines.WEITAB ? { WEITAB: 1 } : {}), NACHBAR: 1 }, vertexShader: m0.vertexShader, fragmentShader: m0.fragmentShader }));
     m.frustumCulled = false; m.visible = false; gruppe.add(m);
   }
-  gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; if (riese) m.material.uniforms.uGridZ.value = w.mitte; m.material.uniforms.tS.value = w.tafel ?? water.userData.von(w.zu, w.offen); } });
+  gruppe.userData.update = (liste) => gruppe.children.forEach((m, k) => { const w = liste[k]; m.visible = !!w; if (w) { m.material.uniforms.uProg.value = w.prog; m.material.uniforms.uVor.value = w.x; m.material.uniforms.uSteigt.value = w.auf ?? 1; if (riese) m.material.uniforms.uGridZ.value = w.mitte; m.material.uniforms.tS.value = w.tafel ?? water.userData.von(w.zu, w.offen); } });
   return gruppe;
 }

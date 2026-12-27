@@ -14,7 +14,7 @@ import { auspacken, packen } from './paket.js';
 import { Sound } from './audio.js';
 import { rippleTexture, foamTexture } from './textures.js';
 import { createSky, SUN } from './sky.js'; import { Spiegel } from './spiegel.js';
-import { createWater, createNachbarn, WAVE_GLSL } from './water.js';
+import { createWater, createNachbarn, auftauchen, WAVE_GLSL } from './water.js';
 import { DUENUNG, createDuenung, kammhoehe } from './duenung.js';
 import { createBoard } from './board.js';
 import { BOARDS } from './boards.js'; import { BoardMenu, HaltungMenu, StufenMenu } from './boardmenu.js';
@@ -61,20 +61,20 @@ $('#menu h1').textContent = t(ORTE[HIER]); $('#wo').innerHTML = spot ? spotMenue
 const wave = spot ? spot.wave : new Wave(buildProfile({ sim })), surfer = new Surfer(wave), pilot = new Autopilot(), pilotW = new PaddelPilot({ weg: opt.get('weg') ?? 'innen' }), input = new Input(), sound = new Sound();
 const mitDuenung = opt.get('duenung') !== 'aus';      // Dünung bis zum Horizont, an allen Spots
 const shared = {
-  uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uUnter: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
+  uT: { value: 0 }, uXt: { value: 0 }, uOz: { value: 0 }, uProg: { value: 0 }, uSteigt: { value: 1 }, uEnde: { value: -1e6 }, uSee: { value: 0 }, uNah: { value: 0 }, uUnter: { value: 0 }, uSun: { value: SUN }, uCoastZ: { value: 0 },
   tFoam: { value: foamTexture(aniso) }, tRip: { value: rippleTexture(aniso) },
   uBoard: { value: new THREE.Vector3() }, uBoardH: { value: new THREE.Vector3(0, 0, -1) }, uBrett: { value: new THREE.Vector2(1, 1) },      // Länge und Breite des Bretts, gemessen am Shortboard
   uMass: { value: new THREE.Vector4(wave.ml, wave.mz, wave.kanalBreit, spot?.gross ? 1 / 15000 : mitDuenung ? 1 / 2200 : 0.0013) }, uAnfang: { value: 1e6 },      // Maßstab sehr großer Wellen (Nazaré): Längen, Zeiten, Breite des Kanals, dazu die Dichte des Dunstes
-  uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uDu: { value: [new THREE.Vector4(), new THREE.Vector4()] }, ...windUniforms(wave.wind),
+  uSpray: { value: 0 }, uWeiss: { value: 0 }, uHand: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, ...windUniforms(wave.wind),
 };
 shared.uTief = { value: new THREE.Vector4(0.016, 0.135, 0.150, 0.11) }; shared.uTrueb = { value: 0 };      // Farbe und Trübung des Wassers von innen, siehe riff.js
 const spiegel = new Spiegel(renderer, camera, shared, SUN);
 const land = spot?.land && createLand(spot.land, shared, { ...spot.ort, swell: spot.swell }); if (land) { await land.userData.bereit; scene.add(land); }      // vor dem Wasser: am Beachbreak braucht das die Wasserlinie
-const water = createWater(wave.P, shared, 2, wave.gipfel, spot?.ort.wasser, mitDuenung), nachbarn = createNachbarn(wave.P, water, 4, wave.gipfel), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
+const water = createWater(wave.P, shared, 2, wave.gipfel, spot?.ort.wasser, mitDuenung), nachbarn = createNachbarn(wave.P, water, 5, wave.gipfel), board = createBoard(await pakete.logo), spray = new Spray(wave), trail = new Trail(wave, shared);
 const sun = new THREE.DirectionalLight(0xffdfb8, 3.0); sun.position.copy(SUN).multiplyScalar(50); const hemi = new THREE.HemisphereLight(0xbfd8ee, 0x1c5a60, 1.5), LICHT = [[sun, 0xffdfb8, 3.0, 0xd2e6dc, 1.9], [hemi, 0xbfd8ee, 1.5, 0xb4dbe2, 1.6]].map(([l, a, x, b, y]) => ({ l, a: new THREE.Color(a), x, b: new THREE.Color(b), y }));      // Farbe und Stärke über und unter Wasser
 const VOM_GRUND = new THREE.Color(0x93aea4);      // unter Wasser wirft der helle Boden Licht nach oben, sonst wäre das Brett bei der Turtle Roll schwarz
 const gross = spot?.gross ? await NazareSpiel.lade(shared, scene, wave, Math.max(aniso, 4)) : null;      // sehr große Wellen: Jetski statt Paddeln, eigene Küste, Kamera auf der Klippe
-const duenung = mitDuenung ? createDuenung(water, kammhoehe(spot?.swell ?? { hoehe: 1.6 }, !!spot?.gross), { gross: !!spot?.gross, strand: !!spot?.swell.strand }) : null; if (duenung) scene.add(duenung);      // Linien bis zum Horizont, ?duenung=aus lässt sie weg
+const duenung = mitDuenung ? createDuenung(water, kammhoehe(spot?.swell ?? { hoehe: 1.6 }, !!spot?.gross), { gross: !!spot?.gross, strand: spot?.swell.strand ? Math.min(...spot.swell.strand) : null }) : null; if (duenung) scene.add(duenung);      // Linien links und rechts vom Riff bis zum Horizont, ?duenung=aus lässt sie weg
 scene.add(createSky(shared, !!spot), water, nachbarn, board, spray.mesh, trail.mesh, sun, hemi);
 const rig = new Rig(camera, board); rig.maus = input.maus;
 // Der Körper des Surfers. ?figur=aus lässt ihn weg, ohne die Datei läuft das Spiel wie früher
@@ -339,7 +339,7 @@ function advance(dt) {
   sound.update(wer, aussen && !see && mode === 'spiel' ? blick() : rig.yaw, mode === 'spiel'); gross?.klang(sound, lauf, rig.yaw, mode === 'spiel');
 }
 // Die anderen Wellen des Sets, auch beim Fahren: hinter einem laufen die nächsten Linien heran, vor einem rollt der Schaum der letzten aus. plan: das Line-up, in der Wiederholung der Plan von damals
-const andere = (plan, x) => { const o = lauf.lineup.nachbarn(x, 330, plan); if (wave.gipfel) for (const w of o.slice(0, 4)) w.tafel = water.userData.tafel(wave, w.bahn, oz); return o; };
+const andere = (plan, x) => { const o = lauf.lineup.nachbarn(x, 330, plan); for (const w of o) w.auf = auftauchen(w.d); if (wave.gipfel) for (const w of o.slice(0, 5)) w.tafel = water.userData.tafel(wave, w.bahn, oz); return o; };
 // Der Stand des echten Spiels für darstellen()
 function echt(cmd = null, taste = {}) {
   const see = inSee(), klippe = gross && !external ? (mode === 'menu' ? 'start' : lauf.sicht) : null; if (klippe !== vonKlippe) { vonKlippe = klippe; live.neu(klippe ?? (gross ? 'tele' : undefined)); }
@@ -366,10 +366,11 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   if (wave.gipfel) water.userData.welle(wave, oz); else { if (secAt !== oz) { secAt = oz; water.userData.sektionen(wave, oz); } water.userData.welle(wave.zu, !!wave.tausch); }
   shared.uBoard.value.set(wer.p[0], wer.p[1], wer.p[2] - oz); shared.uBoardH.value.fromArray(wer.h);
   const mx = wave.mixAt(wer.z); water.userData.see(see || shared.uSee.value > 0.02, wer.p[0], wave.tab(wave.sAt(wer.z), mx), wave.typeAt(wer.z), mx.q);
+  shared.uSteigt.value = gross ? 1 : auftauchen(wer.p[0]);
   shared.uUnter.value = see || !(draussen || external) ? rig.unter : 0;
   shared.uSpray.value = wer.air ? 0 : clamp(Math.abs(wer.side) / 16);
   // Das Netz ist dort am feinsten, wo die Kamera steht. Von der Klippe aus sind das 900 m daneben, die Lippe hätte dann Ecken: dort liegt die Mitte beim Surfer
-  const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(gross && !see ? lauf.nachbarn(oz) : plan ? andere(plan, wer.p[0]) : []); duenung?.userData.update(plan, lauf.lineup, camera.position, wave.time, shared, oz, see ? wer : null); gross?.schnitt(!film && mode !== 'pause', lauf);
+  const fern = gross ? wer.p[2] - oz - camera.position.z : 0; water.material.uniforms.uGridZ.value = camera.position.z + fern * smooth(30, 90, Math.abs(fern)); schaum?.userData.update(oz); nachbarn.userData.update(gross && !see ? lauf.nachbarn(oz) : plan ? andere(plan, wer.p[0]) : []); duenung?.userData.update(plan, lauf.lineup, camera.position, wave.time, shared, oz, wer.p[0] - landE); gross?.schnitt(!film && mode !== 'pause', lauf);
   const unten = !see && !draussen && !external && s.tief ? (0.45 + 0.41 * (s.trueb ?? 0)) * clamp((s.tief - 0.35) * 2.2) : 0;      // im Closeout durchgetaucht
   // Mit Meeresboden wird das Wasser selbst trüb, wenn Weißwasser über einen läuft. Ohne ihn (noch nicht geladen) deckt wie früher eine Farbfläche alles zu
   riff?.update(dt, { unter: shared.uUnter.value, weiss: see ? (lauf.paddler.zustand === 'unten' ? 1 : 0.6 * clamp(lauf.paddler.teppich() * 1.2) + 0.3 * clamp(lauf.paddler.gang.walze)) : 0.8 * (s.trueb ?? 0), camera, m, oz, sonne: SUN, seite: wave.seite }); linse.klar = !!riff?.da; blasen.update(dt, see && riff?.da ? lauf.paddler : null, rig, m, oz);

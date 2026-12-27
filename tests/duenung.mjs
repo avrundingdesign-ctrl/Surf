@@ -1,7 +1,10 @@
 // node tests/duenung.mjs     Dünung bis zum Horizont an jedem Spot (duenung.js)
-// Geprüft wird: Die großen Linien sind die Wellen, die später ankommen. Keine taucht mitten auf dem Meer auf. Und dass der Fahrplan dafür weiter im Voraus feststeht, ändert an den Wellen nichts
+// Geprüft wird: Vor dem Riff, wo man paddelt und fährt, liegt keine einzige Linie, und ihre Höhe hängt nie am Platz des Surfers. Die echten nächsten Wellen steigen weich aus dem Wasser.
+// Die großen Linien sind die Wellen aus dem Fahrplan. Keine taucht mitten auf dem Meer auf. Und dass der Fahrplan dafür weiter im Voraus feststeht, ändert an den Wellen nichts
 import { readFileSync } from 'node:fs'; import { Surfer } from '../src/surfer.js'; import { Lineup } from '../src/lineup.js'; import { Schlepp } from '../src/schlepp.js'; import { WAVE, Wave } from '../src/wave.js'; import { buildProfile, leseFormen } from '../src/profile.js';
-import { DUENUNG, kammhoehe, linien } from '../src/duenung.js'; import { vorbereiten } from '../src/nazare.js'; import { SPOTS, baueSpot, closeoutFuer, verlege, waehlen } from '../src/spot.js';
+import { DUENUNG, createDuenung, kammhoehe, linien, raender, seiten } from '../src/duenung.js'; import { auftauchen } from '../src/water.js'; import { Ablauf } from '../src/ablauf.js'; import { Autopilot, PaddelPilot } from '../src/autopilot.js'; import { BOARDS } from '../src/boards.js'; import { vorbereiten } from '../src/nazare.js'; import { SPOTS, baueSpot, closeoutFuer, verlege, waehlen } from '../src/spot.js';
+// Ohne Bild: vom Wasser braucht die Dünung hier nur den Text ihres Shaders
+const WASSER = { material: { uniforms: {}, defines: {}, vertexShader: 'varying float x;\n#ifdef FLECK', fragmentShader: '' } };
 
 let bad = 0; const check = (n, ok, info) => { console.log(`${ok ? 'ok    ' : 'FEHLER'} ${n}  (${info})`); if (!ok) bad++; };
 const lies = (n) => readFileSync(new URL('../public/' + n, import.meta.url)), puffer = (n) => { const b = lies(n); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -20,6 +23,25 @@ for (const [name, titel] of [[null, 'Übungswelle'], ...Object.entries(SPOTS).fi
   // t0 und alles, was je Welle ausgelost wird, muss gleich sein, egal wie weit der Plan reicht
   const liste = (vorlauf) => { const o = new Map(); plan(bau, vorlauf, (L) => { for (const k of L.wellen) if (k.t0 < 300) o.set(k.t0, [k.off, k.nr, k.von, k.zu, k.offen, k.zwischen, k.bahn?.plan]); }); return JSON.stringify([...o]); }, a = liste(0), b = liste(DUENUNG.vorlauf);
   check(`${titel}: Es kommen dieselben Wellen wie ohne Dünung`, a === b, `${JSON.parse(a).length} Wellen in 300 s`);
+}
+
+// Fünf Minuten Kreislauf an jedem Spot: paddeln, fahren, zurück. Wer dabei wo ist, bestimmt, was man von Dünung und Nachbarwellen sieht
+for (const [name, titel] of [[null, 'Übungswelle'], ...Object.entries(SPOTS).filter(([, s]) => !s.gross).map(([n, s]) => [n, s.name.split(',')[0]])]) {
+  const w = bauer(name)(), s = new Surfer(w, BOARDS.shortboard), A = new Ablauf(w, s); A.lineup.vorlauf = DUENUNG.vorlauf; A.start({ seed: 5 }); const L = A.lineup, pw = new PaddelPilot(), pf = new Autopilot(), D = createDuenung(WASSER, 2), U = { uXt: { value: 0 }, uOz: { value: 0 } }, H = D.geometry.getAttribute('art');
+  let vorn = 0, nah = 1e9, ruck = 0, viele = 0, anders = 0, alt = new Map(), zn = 0, zf = 0; const DT = 1 / 240;
+  for (let i = 0; i < 240 * 300; i++) {
+    A.step(DT, () => pw.read(A.paddler, DT), () => pf.read(s, DT)); if (i % 4) continue; const p = A.wer, R = raender(w), z = p.z; zn = Math.min(zn, z); zf = Math.max(zf, z);
+    vorn = Math.max(vorn, seiten(z, R)); nah = Math.min(nah, z - R[0], R[1] - z);
+    const da = new Map(L.nachbarn(p.p[0]).map((n, k) => [Math.round(n.x * 1e3), [auftauchen(n.d), k]]));
+    // Am schnellsten geht es auf dem gerafften Rückweg, dort läuft alles schneller
+    // je Welle (t0) der Anteil ihrer Höhe, für die Bezugswelle wie in main.js
+    const nun = new Map(); for (const k of [...L.davor, ...L.wellen]) { const e = da.get(Math.round(-WAVE.c * (k.t0 - L.bezug.t0) * 1e3)); nun.set(k.t0, k === L.bezug ? auftauchen(p.p[0]) : e && e[1] < 5 ? e[0] : 0); if (e && e[0] > 0.01) viele = Math.max(viele, e[1] + 1); }
+    for (const [t0, h] of nun) if (alt.has(t0)) ruck = Math.max(ruck, Math.abs(h - alt.get(t0))); alt = nun;
+    if (i % 960 === 0) { const bei = (x, z) => { D.userData.update(L.merke(), L, { x, z }, w.time, U, 0, 0); return [...H.array.slice(0, 4 * 8)].join(); }; if (bei(0, 0) !== bei(-60, 90)) anders++; }
+  }
+  check(`${titel}: Wo man paddelt und fährt, liegt keine Dünung`, vorn === 0 && nah >= 35 && [w.bankEnde - 70, w.bankEnde / 2, (w.bankAnfang ?? 0) + 34 * !!w.gipfel].every((z) => seiten(z, raender(w)) === 0) && seiten(w.bankEnde - 300, raender(w)) > 0.99, `z ${zn.toFixed(0)} bis ${zf.toFixed(0)}, bis zu ihr mindestens ${nah.toFixed(0)} m`);
+  check(`${titel}: Bewegt man sich, bleibt jede Linie gleich hoch`, anders === 0, `${anders} anders`);
+  check(`${titel}: Die echten nächsten Wellen steigen weich aus dem Wasser`, ruck < 0.04 && viele <= 5, `höchstens ${(ruck * 100).toFixed(1)} % ihrer Höhe je Bild, ${viele} zugleich`);
 }
 
 // Nazaré hat keinen Fahrplan. Dort laufen die Linien hinter den zwei Nachbarwellen, im Abstand der Periode
