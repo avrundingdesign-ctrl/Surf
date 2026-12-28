@@ -14,6 +14,7 @@ export const TAUCH = {
   druck: [0.30, 0.56],          // so lange drückt er die Nase hinunter, s
   heck: 0.15, hoch: 0.17,       // so viel später geht das Heck hinunter und wieder hinauf, s
   arm: [0.40, 0.80, 0.36, 0.31], vor: [0.22, 0.36, 0.11, 0.24],      // Auge über und vor der Mitte des Bretts, m: liegen, drücken, unten, auftauchen
+  haelt: [-0.02, 0.07],         // weiter zurück zieht ihn die Welle nicht: Die Hände greifen um die Kanten, und dann sind die Arme lang. Auge vor der Mitte des Bretts, m, das zweite für die Turtle Roll
   grenze: [0.25, 0.77],         // näher kommt der Kopf dem Brett nicht, und länger ist kein Arm, m
   lenk: 0.61, kurve: 0.58, kante: 0.42,      // höchstens so weit dreht er je Tauchgang (35 Grad), so schnell am Anfang, rad/s, und so weit legt er das Brett dabei auf die Kante, rad
 };
@@ -73,7 +74,7 @@ export class Tauchgang {
     const ruck = ((this.bugV - vB) + (this.heckV - vH)) / 2 / dt * A.tief, i = ab ? null : hoch ? 3 : art ? 2 : 0, soll = (a) => (i === null ? (u < 0.05 ? a[0] : lerp(a[2], a[1], p)) : a[hoch && this.raus ? 0 : i]), [nah, weit] = A.grenze, armlang = Math.min(soll(A.arm), rolle ? 0.42 : 1);      // unter dem umgedrehten Brett hängt er mit gebeugten Armen
    
     feder(this, 'arm', armlang, ab ? 10 : 8.5, 0.8, dt, 0.30 * ruck + 700 * (Math.max(0, nah + 0.04 - this.arm) - Math.max(0, this.arm - weit + 0.03)), 32); feder(this, 'vor', soll(A.vor), 8, 0.9, dt, 0, 24);
-    const folgt = lerp(5.5, 11, Math.max(p, hoch ? 0.6 : art ? 0 : 0.4)); feder(this, 'leibN', this.nick, folgt, 0.85, dt); feder(this, 'leibR', 0.75 * this.roll, 5.5, 0.8, dt); feder(this, 'leibL', 1.5 * this.laengs, 6.5, 0.8, dt); feder(this, 'leibQ', this.quer, 5.5, 0.8, dt);
+    const folgt = lerp(5.5, 11, Math.max(p, hoch ? 0.6 : art ? 0 : 0.4)); feder(this, 'leibN', this.nick, folgt, 0.85, dt); feder(this, 'leibR', 0.75 * this.roll, 5.5, 0.8, dt); feder(this, 'leibL', 1.5 * this.laengs, 6.5, 0.8, dt, art ? 900 * Math.max(0, A.haelt[+rolle] - this.vor - this.leibL + this.laengs) : 0); feder(this, 'leibQ', this.quer, 5.5, 0.8, dt);
     // Der Kopf: Er folgt der Nase hinunter, schaut unten nach vorn und beim Auftauchen hinauf ins Licht
     const blick = ab ? (u < 0.04 ? 0 : lerp(-0.02, -0.40, p) * (rolle ? 0.5 : 1)) : hoch && this.mitte * this.T > this.arm - 0.06 ? 0.42 * smooth(0.3, 0.9, this.tiefste) : 0; feder(this, 'blick', blick, ab ? 9 : 7.5, 0.9, dt, 0, 40); feder(this, 'dreh', 0.20 * this.kante + 0.5 * this.gier, 6, 0.9, dt);
     feder(this, 'huefte', ab && u > 0.03 ? p : 0, 10, 0.85, dt); feder(this, 'fuss', ab && u > 0.07 && u < 0.72 ? 1 : 0, 12, 1, dt); feder(this, 'bein', ab ? (u > 0.09 ? lerp(0.45, 1.25, p) : 0.5) + 0.40 * wh * this.welle(9, t, 4.3, 7.1) + 0.08 * ruhig * this.welle(9, t, 1.4, 2.5) : hoch ? 0.25 : art ? 0.5 : 0, 9, 0.75, dt);

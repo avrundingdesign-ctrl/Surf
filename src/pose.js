@@ -53,6 +53,10 @@ export const GRIFF = {
   vor: 0.53, tief: 0.28,                         // Mitte des Griffs vom Auge aus, zum Jetski hin und am Körper hinunter [Augenmaß]
 };
 
+// Griff an der Brettkante im Duckdive (Wunsch des Nutzers, 28.12.2026: „die Hände müssen die Rails greifen“): Der Handballen liegt auf dem Rand des Decks, die Finger gehen außen herum
+// und unten wieder hinein, der Daumen liegt oben. Richtungen gegenüber der Kante, geschätzt nach dem Bild. spreiz: so weit drehen die Finger zur Kante hin, rad. ort: so weit greift er vor der Stelle, an der er früher auflag. dick: so weit liegt jedes Fingergelenk vom Brett weg, m
+export const KANTE = { ort: 0.07, aussen: 0.66, vorn: 0.70, spreiz: 0.24, runter: 0.28, innen: 0.30, drauf: 0.017, daneben: 0.006, dick: [0.0125, 0.0105, 0.0095], hoechstens: [1.45, 1.7, 1.2], ellbogen: [0.45, 0.70, 0.70] };
+
 export class Koerper {
   // wurzel: Object3D mit dem Skelett darin, auge: Ort der Augen in der Ruhelage
   constructor(wurzel, auge) {
@@ -87,6 +91,29 @@ export class Koerper {
     D.forEach((q, g) => { dreh[`thumb_0${g + 1}_${s}`] = q; });
     return { vorn, quer, innen: m.m.clone(), mitte, dreh, weit: Math.hypot(a, c), flaeche: v().addScaledVector(vorn, a).addScaledVector(quer, b).addScaledVector(m.m, GRIFF.flaeche) };
   }
+  // Die Hand an der Kante des Bretts, einmal je Brett gerechnet: Ort und Drehung im Raum des Bretts, dazu jedes Fingerglied gegenüber der Hand.
+  // Ein Finger krümmt sich Gelenk für Gelenk, bis er am Brett anliegt. Ist die Kante zu dick (Fish 3× dick), liegen sie nur außen an
+  umKante(s, i) {
+    const F = this.brett, B = this.b, m = this.mass[i], P = (n) => B[n].p0, h = P('hand_' + s), sgn = i ? 1 : -1, z = F.griff - KANTE.ort, n = v(sgn, 0, -(F.breit(z + 0.04) - F.breit(z - 0.04)) / 0.08).normalize(), dreh = {};
+    const f = n.clone().multiplyScalar(KANTE.aussen).add(v(0, -KANTE.runter, -KANTE.vorn)).normalize(), in_ = v(0, -1, 0).addScaledVector(n, -KANTE.innen); in_.addScaledVector(f, -in_.dot(f)).normalize(); const d = von(m.f, m.m, f, in_), seit = f.clone().cross(n).dot(in_) > 0 ? 1 : -1, spreiz = new Q4().setFromAxisAngle(m.m, seit * KANTE.spreiz), fg = (w) => spreiz.clone().multiply(new Q4().setFromAxisAngle(m.kr, w)), q = (w) => d.clone().multiply(fg(w)), vorher = [0, 0, 0];
+    const w = F.breit(z), oben = F.hoch(w * 0.75, z), p = v(sgn * w, oben, z).addScaledVector(n, KANTE.daneben).add(v(0, KANTE.drauf, 0)).sub(P('middle_01_' + s).clone().sub(h).applyQuaternion(d));
+    // Handballen und Handfläche liegen auf dem Deck, nicht darin
+    for (let mal = 0; mal < 12; mal++) { let hoch = 0; for (const [x, y, r] of [[0, 0, 0.026], [0.045, 0.022, 0.021], [0.045, -0.022, 0.021], [0.075, 0.03, 0.015], [0.075, -0.03, 0.015]]) { const o = p.clone().addScaledVector(f, x).addScaledVector(f.clone().cross(in_), y), c = this.frei(o, r); if (c) hoch = Math.max(hoch, c.y); } if (hoch < 5e-4) break; p.y += hoch; }
+    for (const [j, n1] of FINGER.entries()) {
+      const R = [1, 2, 3].map((g) => P(`${n1}_0${g}_${s}`)); let ort = R[0].clone().sub(h).applyQuaternion(d).add(p), summe = 0;
+      for (let g = 0; g < 3; g++) {
+        const glied = g < 2 ? R[g + 1].clone().sub(R[g]) : R[2].clone().sub(R[1]).multiplyScalar(0.8), r = KANTE.dick[g] * (j === 3 ? 0.88 : 1), ende = (w) => glied.clone().applyQuaternion(q(summe + w)).add(ort), liegt = (w) => { const b = ende(w); return this.frei(b, r) || this.frei(b.clone().lerp(ort, 0.45), r * 0.9); };
+        let w = g ? -0.1 : -0.45; while (w < KANTE.hoechstens[g] && !liegt(w + 0.02)) w += 0.02; if (w >= KANTE.hoechstens[g] && j) w = vorher[g];      // nichts berührt: krumm wie der Nachbar
+        vorher[g] = w; summe += w; ort = ende(0); dreh[`${n1}_0${g + 1}_${s}`] = fg(summe);
+      }
+    }
+    // Daumen: flach auf dem Deck, nach vorn und etwas nach innen
+    const T = [1, 2, 3].map((g) => P(`thumb_0${g}_${s}`).clone().sub(h).applyQuaternion(d).add(p)), D = T.map(() => new Q4()); T.push(T[2].clone().addScaledVector(T[2].clone().sub(T[1]), 0.85)); const lang = T[0].distanceTo(T[1]) + T[1].distanceTo(T[2]) + T[2].distanceTo(T[3]);
+    const hin = T[0].clone().add(v(0, 0, -1).addScaledVector(n, -0.55).normalize().multiplyScalar(lang * 0.93)); hin.y = F.hoch(Math.abs(hin.x), hin.z) + 0.011;
+    for (let mal = 0; mal < 40; mal++) for (const g of [2, 1, 0]) { const c = new Q4().setFromUnitVectors(T[3].clone().sub(T[g]).normalize(), hin.clone().sub(T[g]).normalize()); c.slerp(new Q4(), g ? 0.8 : 0.4); for (let k = g; k < 3; k++) D[k].premultiply(c); for (let k = g + 1; k < 4; k++) T[k].sub(T[g]).applyQuaternion(c).add(T[g]); }
+    const zur = d.clone().invert(); D.forEach((c, g) => { dreh[`thumb_0${g + 1}_${s}`] = zur.clone().multiply(c).multiply(d); });
+    return { p, d, f, m: in_, dreh };
+  }
   // Mitte und Richtung der beiden Fäuste aus den fertigen Knochen, im Raum des Bretts. Genau dort sitzt der Griff
   faeuste() { return S.map((s, i) => { const h = this.b['hand_' + s], f = this.faust[i]; return { p: f.mitte.clone().applyQuaternion(h.d).add(h.p), achse: f.quer.clone().applyQuaternion(h.d).multiplyScalar(i ? -1 : 1), flaeche: f.flaeche.clone().applyQuaternion(h.d).add(h.p) }; }); }
 
@@ -95,6 +122,7 @@ export class Koerper {
   setBrett(b) {
     const f = shape(b), L = b.length, W = b.width / 2, hoch = (x, z) => { const t = clamp(0.46 - z / L), w = f.width(t) / 2, th = b.thick / 2 * Math.min(1, w / W + 0.12) ** 0.8; return f.rocker(t) + th * Math.max(0, 1 - Math.min(1, Math.abs(x) / w) ** 3.2) ** 0.55; };
     const hinten = Math.min(0.325 * L, 0.60); this.brett = { hoch, L, W, griff: -clamp(0.54 * L - 0.62, 0.30, 0.37), fuss: [hinten, hinten - 0.80], breit: (z) => f.width(clamp(0.46 - z / L)) / 2, unten: (z) => { const t = clamp(0.46 - z / L), w = f.width(t) / 2; return f.rocker(t) - 0.36 * b.thick * Math.min(1, w / W + 0.12) ** 0.8; } };
+    this.kante = S.map((s, i) => this.umKante(s, i));
   }
 
   // --- Haltungen ---
@@ -157,10 +185,10 @@ export class Koerper {
       // zuletzt gezogen, gehalten oder Pause: dann liegt die Hand vorn auf dem Brett
       const u = e.armT[i] / this.takt[i], p = this.zug(u, v()), ruhe = smooth(0, 1, this.ruh[i] += clamp(smooth(1.35, 2.2, e.armT[i]) - this.ruh[i], -e.dt / 0.17, e.dt / 0.5)), halt = smooth(0.28, 0.45 + 0.25 * ruhe, e.halt[i]), n = smooth(0.46, 0.56, u) * (1 - smooth(0.66, 0.86, u));
       p.x += B.breit(p.z); p.lerp(v(0.155, B.hoch(0.155, -0.44) + 0.052, -0.44), ruhe).y += 0.28 * ruhe * (1 - ruhe); p.lerp(v(0.40, -0.24, -0.12), halt).y += 0.22 * halt * (1 - halt) * ruhe; const ein = smooth(0.80, 0.98, u) * (1 - ruhe) * (1 - halt), imZug = smooth(0.03, 0.20, u) * (1 - smooth(0.44, 0.56, u)) * (1 - ruhe) * (1 - halt) + smooth(0.5, 1, halt);
-      p.lerp(v(B.breit(B.griff - 0.04) - 0.005, B.hoch(0, B.griff - 0.04) + 0.035, B.griff), tief); if (wirr) p.add(v(Math.sin(e.t * 4.3 + i * 2) * 0.16 + 0.1, Math.sin(e.t * 3.7 + i) * 0.2 + 0.1, Math.sin(e.t * 5.3 + i * 3) * 0.2));
+      const K = this.kante[i], an = (x) => v(x.x * s, x.y, x.z); p.lerp(an(K.p), tief); if (wirr) p.add(v(Math.sin(e.t * 4.3 + i * 2) * 0.16 + 0.1, Math.sin(e.t * 3.7 + i) * 0.2 + 0.1, Math.sin(e.t * 5.3 + i * 3) * 0.2));
       // In Ruhe liegt die Hand flach auf dem Deck, das zur Nase hin ansteigt
-      const deck = (Math.max(B.hoch(0.13, -0.62), B.hoch(0.08, -0.62)) + 0.022 - B.hoch(0.155, -0.44) - 0.052) / 0.18, f = v(-0.10, lerp(-0.12, deck, ruhe), -1).lerp(v(0.02, -0.62, -1), u < 0.5 ? (1 - ruhe) * (1 - halt) : ein).lerp(v(0.04, -1, -0.05), imZug).lerp(v(0.22, -0.95, -0.30), n).lerp(v(-0.25, -0.25, -1), tief), m = v(0, -1, 0.15).lerp(v(-0.15, -0.1, 1), imZug).lerp(v(-0.35, -0.9, 0), tief);
-      h.arm[i] = { w: 0, p: p.setX(p.x * s), o: v(), f: f.setX(f.x * s), m: m.setX(m.x * s), ell: v(s * lerp(0.8, 0.9, imZug), lerp(0.55, 0.85, n) - 0.3 * ruhe, 0.45 - 0.25 * imZug), faust: lerp(lerp(lerp(-0.20, 0.03, ruhe), -0.06, imZug), 0.62, tief) };
+      const deck = (Math.max(B.hoch(0.13, -0.62), B.hoch(0.08, -0.62)) + 0.022 - B.hoch(0.155, -0.44) - 0.052) / 0.18, f = v(-0.10, lerp(-0.12, deck, ruhe), -1).lerp(v(0.02, -0.62, -1), u < 0.5 ? (1 - ruhe) * (1 - halt) : ein).lerp(v(0.04, -1, -0.05), imZug).lerp(v(0.22, -0.95, -0.30), n).lerp(an(K.f), tief), m = v(0, -1, 0.15).lerp(v(-0.15, -0.1, 1), imZug).lerp(an(K.m), tief);
+      h.arm[i] = { w: 0, p: p.setX(p.x * s), o: v(), f: f.setX(f.x * s), m: m.setX(m.x * s), ell: v(s * lerp(0.8, 0.9, imZug), lerp(0.55, 0.85, n) - 0.3 * ruhe, 0.45 - 0.25 * imZug).lerp(v(s * KANTE.ellbogen[0], KANTE.ellbogen[1], KANTE.ellbogen[2]), tief), faust: lerp(lerp(lerp(-0.20, 0.03, ruhe), -0.06, imZug), 0.62, tief) };
     }
     return h;
   }
@@ -388,12 +416,13 @@ export class Koerper {
       u.d.copy(von(r1, m.ell, g.mitte.clone().sub(u.p), g.n)); u.q.copy(u.d).multiply(u.q0); this.ort(l); const unter = g.ende.clone().sub(g.mitte).normalize(); l.d.copy(von(r2, m.ell, unter, g.n)); void li;
       { const f = a.f.clone().applyQuaternion(kipp).normalize(); if (a.w > 0) f.lerp(unter, 0.62 * a.w); hd.d.copy(halt ? halt.d : von(m.f, m.m, f, a.m.clone().applyQuaternion(kipp))); }
       // Das Handgelenk knickt höchstens so weit, wie es ein echtes kann. Drehen tut sich der ganze Unterarm
-      const fd = m.f.clone().applyQuaternion(hd.d), w = fd.angleTo(unter), max = 0.95; if (w > max && !halt) hd.d.premultiply(new Q4().setFromAxisAngle(fd.clone().cross(unter).normalize(), w - max));
+      const fd = m.f.clone().applyQuaternion(hd.d), w = fd.angleTo(unter), fest = see ? smooth(0.45, 0.95, fasst(e)) * (1 - clamp(this.wirr)) : 0, max = 0.95;
+      if (w > max && !halt) hd.d.premultiply(new Q4().setFromAxisAngle(fd.clone().cross(unter).normalize(), (w - max) * (1 - fest)));      // an der Kante bleibt die Hand liegen, der Arm richtet sich nach ihr
       const rel = hd.d.clone().multiply(l.d.clone().invert()), tw = new Q4(unter.x * (rel.x * unter.x + rel.y * unter.y + rel.z * unter.z), unter.y * (rel.x * unter.x + rel.y * unter.y + rel.z * unter.z), unter.z * (rel.x * unter.x + rel.y * unter.y + rel.z * unter.z), rel.w); if (tw.lengthSq() > 1e-6) { tw.normalize(); l.d.premultiply(new Q4().slerp(tw, 0.6)); }
       l.q.copy(l.d).multiply(l.q0); this.ort(hd); hd.q.copy(hd.d).multiply(hd.q0);
       // Finger krümmen. Läge eine Spitze im Brett, streckt sich der Finger so weit, bis sie aufliegt
       const heikel = see && fasst(e) < 0.3 && this.sitz < 0.5; [...FINGER, 'thumb'].forEach((n, j) => { const daumen = j === 4; let fa = lerp(a.faust, -0.24, smooth(0, 0.6, this.offen)) * (daumen ? 0.35 : 0.85 + 0.12 * j); for (let mal = 0; mal < 7; mal++) {
-        let d = hd.d; for (let g2 = 1; g2 <= 3; g2++) { const k = B[`${n}_0${g2}_${s}`]; this.ort(k); k.d.copy(d).multiply(new Q4().setFromAxisAngle(m.kr, fa * (daumen ? 1 : g2 === 1 ? 0.55 : 1.0))); if (this.zu > 0) k.d.slerp(hd.d.clone().multiply(fa0.dreh[`${n}_0${g2}_${s}`]), smooth(0, 1, this.zu)); k.q.copy(k.d).multiply(k.q0); d = k.d; }
+        let d = hd.d; for (let g2 = 1; g2 <= 3; g2++) { const k = B[`${n}_0${g2}_${s}`]; this.ort(k); k.d.copy(d).multiply(new Q4().setFromAxisAngle(m.kr, fa * (daumen ? 1 : g2 === 1 ? 0.55 : 1.0))); if (this.zu > 0) k.d.slerp(hd.d.clone().multiply(fa0.dreh[`${n}_0${g2}_${s}`]), smooth(0, 1, this.zu)); if (fest > 0) k.d.slerp(hd.d.clone().multiply(this.kante[i].dreh[`${n}_0${g2}_${s}`]), fest); k.q.copy(k.d).multiply(k.q0); d = k.d; }
         if (!heikel) break; const k3 = B[`${n}_03_${s}`], k2 = B[`${n}_02_${s}`], sp = k3.p.clone().add(k3.p0.clone().sub(k2.p0).applyQuaternion(k3.d)); if (!this.frei(sp, 0.007) && !this.frei(k3.p, 0.008)) break; fa -= 0.13; }
         // Strecken reicht beim Daumen nicht immer, wenn die Hand über eine dicke Kante ins Wasser gleitet: um den fehlenden Weg herausdrehen
         const k1 = daumen && B[`thumb_01_${s}`], k3 = daumen && B[`thumb_03_${s}`], w = heikel && daumen && this.frei(k3.p, 0.008); if (w) { const raus = new Q4().setFromUnitVectors(k3.p.clone().sub(k1.p).normalize(), k3.p.clone().add(w).sub(k1.p).normalize()); for (let g2 = 1; g2 <= 3; g2++) { const k = B[`thumb_0${g2}_${s}`]; this.ort(k); k.d.premultiply(raus); k.q.copy(k.d).multiply(k.q0); } } });
