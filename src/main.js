@@ -21,7 +21,7 @@ import { BOARDS } from './boards.js'; import { BoardMenu, HaltungMenu, StufenMen
 import { STUFEN, STUFEN_IDS } from './stufen.js';
 import { Spray, Trail } from './spray.js';
 import { ladeWeisswasser, createWhitewater } from './weisswasser.js';
-import { createEinschlag } from './lippe.js';
+import { createEinschlag, createFahne } from './lippe.js';
 import { clamp, lerp, smooth, TYPES, WAVE } from './profile.js';
 import { closeoutFuer as closeoutHier, ladeSpot, masse, sonneZurWelle, spotHoehe, spotMenue, wellentempo } from './spot.js';
 import { createLand, stelleLand } from './land.js';
@@ -88,6 +88,7 @@ const nass = new Eintauchen(spray, shared.uHand.value), linse = new Linse(render
 const wwDaten = await ladeWeisswasser(await pakete.schaum), schaum = wwDaten && createWhitewater(wwDaten, wave, shared, water.material.uniforms.tS);
 if (schaum) { shared.uWeiss.value = 1; scene.add(schaum); spray.sim = schaum.userData.gischt; }
 const einschlag = createEinschlag(water, WAVE_GLSL, spray.mesh.material.uniforms.uPx); scene.add(einschlag);      // Gischt dort, wo die Lippe aufs Wasser trifft
+const fahne = gross ? null : createFahne(water, WAVE_GLSL, spray.mesh.material.uniforms.uPx); if (fahne) scene.add(fahne);      // und dort, wo der Wind sie von der Kante reißt
 await atmen();
 { const m = water.material, [loch, fleck] = water.userData.stoffe; for (const k of [loch, m]) { water.material = k; fleck.visible = nachbarn.children[0].visible = k === loch; renderer.compile(scene, camera); } }      // alles vorab übersetzen, sonst hakt es beim ersten Paddeln
 
@@ -360,7 +361,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   if (figur) { figur.userData.kopf(!!external || draussen); figur.userData.update(dt, see, s, lauf.paddler, rig, wave.time); const e = board.matrix.elements; sun.target.position.set(e[12], e[13] + 0.6, e[14]); sun.position.copy(SUN).multiplyScalar(5).add(sun.target.position); }
   gross?.leine(dt, { lauf, rig, figur, oz, film, kamera: camera, hoehe: renderer.domElement.height });
   nass.update(dt, figur && see && figur.visible ? figur.userData.koerper : null, figur?.matrix, rig, m, oz);
-  spray.update(dt, wer, oz); trail.update(dt, wer, oz);
+  spray.update(dt, wer, oz); trail.update(dt, wer, oz); fahne?.userData.wind(wave.wind);
   shared.uT.value = wave.time; shared.uXt.value = m[0]; shared.uOz.value = oz + m[1]; shared.uProg.value = wave.prog; shared.uEnde.value = Math.max(wave.ende, -1e6) - oz; shared.uAnfang.value = Math.min(wave.anfang, 1e6) - oz; shared.uCoastZ.value = wer.z; if (schaum) schaum.userData.mz = m[1];
   if (land) stelleLand(land, spot.land, wave, wer.z, oz, wer.p[0] - landE);
   if (wave.gipfel) water.userData.welle(wave, oz); else { if (secAt !== oz) { secAt = oz; water.userData.sektionen(wave, oz); } water.userData.welle(wave.zu, !!wave.tausch); }
@@ -375,7 +376,7 @@ function darstellen(dt, { see, wer, s, m, eingabe, kamera }) {
   // Mit Meeresboden wird das Wasser selbst trüb, wenn Weißwasser über einen läuft. Ohne ihn (noch nicht geladen) deckt wie früher eine Farbfläche alles zu
   riff?.update(dt, { unter: shared.uUnter.value, weiss: see ? (lauf.paddler.zustand === 'unten' ? 1 : 0.6 * clamp(lauf.paddler.teppich() * 1.2) + 0.3 * clamp(lauf.paddler.gang.walze)) : 0.8 * (s.trueb ?? 0), camera, m, oz, sonne: SUN, seite: wave.seite }); linse.klar = !!riff?.da; blasen.update(dt, see && riff?.da ? lauf.paddler : null, rig, m, oz);
   // Unter Wasser: Brett und Körper im blaueren Licht. Küste, Gischt und die anderen Wellen sieht man von dort nicht
-  { const u = riff?.da ? shared.uUnter.value : 0, weg = u > 0.6; for (const { l, a, x, b, y } of LICHT) { l.color.lerpColors(a, b, u); l.intensity = lerp(x, y, u); } hemi.groundColor.setHex(0x1c5a60).lerp(VOM_GRUND, u); if (land) land.visible = !weg; spray.mesh.visible = einschlag.visible = nachbarn.visible = !weg; if (duenung) duenung.visible = !weg; }
+  { const u = riff?.da ? shared.uUnter.value : 0, weg = u > 0.6; for (const { l, a, x, b, y } of LICHT) { l.color.lerpColors(a, b, u); l.intensity = lerp(x, y, u); } hemi.groundColor.setHex(0x1c5a60).lerp(VOM_GRUND, u); if (land) land.visible = !weg; spray.mesh.visible = einschlag.visible = nachbarn.visible = !weg; if (fahne) fahne.visible = !weg; if (duenung) duenung.visible = !weg; }
   $('#wipe').style.opacity = riff?.da && shared.uUnter.value > 0.01 ? 0 : see ? Math.max(0.86 * clamp((lauf.paddler.tief - 0.35) * 2.2), 0.42 * clamp(lauf.paddler.nass) ** 2) : unten || (gross && !film ? lauf.gespuelt : 0);
 }
 

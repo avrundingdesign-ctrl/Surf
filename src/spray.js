@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WAVE, dot } from './wave.js';
 import { smooth } from './profile.js';
 import { SUN } from './sky.js';
+import { Faecher } from './faecher.js';
 
 const VIELE = 6400, GROSS = 9000, R = Math.random;       // so viele Tropfen gleichzeitig, das zweite auf sehr großen Wellen
 
@@ -49,6 +50,7 @@ export class Spray {
       fragmentShader: GISCHT_FS,
     });
     this.mesh = new THREE.Points(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
+    this.faecher = new Faecher(m.uniforms.uPx); this.mesh.add(this.faecher.mesh);      // vom Brett
   }
 
   add(x, y, z, vx, vy, vz, size, alpha, life, grow = 1, ruht = 0, art = 0, fall = 1) {
@@ -66,10 +68,10 @@ export class Spray {
   }
 
   // die Bezugswelle hat gewechselt: alles, was in der Luft ist, bleibt über Grund, wo es war
-  schieben(dx) { for (let i = 0; i < this.max; i++) this.p[i * 3] += dx; }
+  schieben(dx) { for (let i = 0; i < this.max; i++) this.p[i * 3] += dx; this.faecher.schieben(dx); }
 
-  klappen() { for (let i = 2; i < this.p.length; i += 3) { this.p[i] *= -1; this.v[i] *= -1; } }      // z ist jetzt sein Gegenteil, siehe rig.js
-  leeren() { for (let i = 0; i < this.max; i++) this.a[i * 4 + 3] = 0; }
+  klappen() { for (let i = 2; i < this.p.length; i += 3) { this.p[i] *= -1; this.v[i] *= -1; } this.faecher.klappen(); }      // z ist jetzt sein Gegenteil, siehe rig.js
+  leeren() { for (let i = 0; i < this.max; i++) this.a[i * 4 + 3] = 0; this.faecher.leeren(); }
 
   rate(key, perSec, dt, fn) { let c = (this.carry[key] || 0) + perSec * dt; while (c >= 1) { c--; fn(); } this.carry[key] = c; }
 
@@ -83,9 +85,9 @@ export class Spray {
     // Ablandig weht sie als Fahne über den Rücken der Welle und regnet dahinter herunter, auflandig bleibt sie an der Lippe
     const wi = w.wind, ab = Math.max(smooth(3.5, 10.5, -wi.auf) * wi.boe, ml > 1 ? 0.22 : 0), auf = wi.auflandig, U = wi.U;
     along('lip', 13 - 5 * auf, (z, s) => { if (s < -10 * mz || s > mz) return; at(P.uTip - 6 + R() * 12, z, s); this.add(o[0], o[1] + 0.05, z, (-2.5 - R() * 3) * mz + auf * 5, (1.2 + R() * 2.2) * mz, (R() - 0.5) * mz, (0.10 + R() * 0.16) * G, 0.20, (0.7 + R() * 0.7) * mz, 3); });
-    // Die Fahne: dicht an der Kante, wo die Lippe gerade wirft, und schubweise mit den Böen
-    if (ab > 0.02) along('fahne', 150 * ab, (z, s) => { s /= mz; const d = smooth(-17, -5, s) * smooth(2.5, -0.5, s) * (0.55 + 0.45 * Math.sin(z * 0.9 + w.time * 1.7) * Math.sin(z * 0.37 - w.time * 0.8)); if (R() > d) return; at(P.uTip - 12 + R() * 14, z, s * mz); const k = R(); this.add(o[0], o[1] + 0.06, z, (-4 - k * 4) * mz - U * 0.3, (1.6 + R() * 3.4) * mz, (R() - 0.5) * 1.4 * mz, (0.16 + k * 0.34) * G, 0.50, (0.8 + R() * 1.3) * mz, 4.2); });
-    if (ab > 0.05) along('regen', 22 * ab, (z, s) => { if (s < -14 * mz || s > 0.5 * mz) return; at(P.uTip - 4 + R() * 8, z, s); this.add(o[0], o[1] + 0.08, z, -3 - R() * 3 - U * 0.3, 1.8 + R() * 3.2, (R() - 0.5) * 1.5, 0.015 + R() * 0.03, 0.75, 1.5 + R() * 0.8, 0.3); });
+    // Die Fahne: dicht an der Kante, wo die Lippe gerade wirft, und schubweise mit den Böen. Nur noch in Nazaré, sonst rechnet sie die Grafikkarte (createFahne in lippe.js)
+    if (ab > 0.02 && ml > 1) along('fahne', 150 * ab, (z, s) => { s /= mz; const d = smooth(-17, -5, s) * smooth(2.5, -0.5, s) * (0.55 + 0.45 * Math.sin(z * 0.9 + w.time * 1.7) * Math.sin(z * 0.37 - w.time * 0.8)); if (R() > d) return; at(P.uTip - 12 + R() * 14, z, s * mz); const k = R(); this.add(o[0], o[1] + 0.06, z, (-4 - k * 4) * mz - U * 0.3, (1.6 + R() * 3.4) * mz, (R() - 0.5) * 1.4 * mz, (0.16 + k * 0.34) * G, 0.50, (0.8 + R() * 1.3) * mz, 4.2); });
+    if (ab > 0.05 && ml > 1) along('regen', 22 * ab, (z, s) => { if (s < -14 * mz || s > 0.5 * mz) return; at(P.uTip - 4 + R() * 8, z, s); this.add(o[0], o[1] + 0.08, z, -3 - R() * 3 - U * 0.3, 1.8 + R() * 3.2, (R() - 0.5) * 1.5, 0.015 + R() * 0.03, 0.75, 1.5 + R() * 0.8, 0.3); });
     if (ml > 1) this.riesig(along, at, o, mz, G);
     // Von brechenden Kämmen der Windsee reißt der Wind Tropfen ab
     if (wi.stark > 0.5 && wi.form > 0.5 && wi.schwelle < 2.4) this.rate('kamm', 1500 * smooth(2.4, 1.6, wi.schwelle), dt, () => {
@@ -107,15 +109,7 @@ export class Spray {
     this.tief = tief;
     // Board
     if (surfer.status === 'ride' && !surfer.air && !tief) {
-      const s = surfer, side = Math.abs(s.side), dir = Math.sign(s.side) || 1, f = s.f, power = Math.max(0, side + 9 * s.skid - 5.5) * Math.min(1.4, s.w / 8) * mz;
-      const emit = (n, str) => this.rate('b' + n, str, dt, () => {
-        const l = 0.09 - 0.46 * s.board.length + R() * 0.7, e = s.board.width / 2 - 0.025, k = R();
-        const out = (0.8 + side * 0.20 * (0.4 + k)) * mz, up = (0.7 + side * 0.13 * (0.3 + R())) * mz;
-        const q = (c) => s.p[c] + s.h[c] * l - s.right[c] * dir * e + f.n[c] * 0.04;
-        const vv = (c) => s.v[c] * 0.55 + f.up[c] * f.q * 0.35 - s.right[c] * dir * out + f.n[c] * up + (R() - 0.5) * 1.1;
-        this.add(q(0), q(1), q(2), vv(0), vv(1), vv(2), (0.035 + R() * 0.13) * mz, 0.62, (0.35 + R() * 0.65) * mz, 2.4);
-      });
-      emit(1, 40 + power * 85);
+      const s = surfer, f = s.f;
       // Strg + S: Das eingesunkene Heck schiebt Wasser zu beiden Seiten weg und wirft es nach hinten hoch
       this.rate('heck', 260 * s.stall * Math.min(1.3, s.w / 7), dt, () => {
         const l = 0.12 - 0.5 * s.board.length + R() * 0.45, e = (R() < 0.5 ? -1 : 1) * s.board.width * (0.28 + R() * 0.2), k = R();
@@ -124,6 +118,7 @@ export class Spray {
         this.add(q(0), q(1), q(2), vv(0), vv(1), vv(2), 0.03 + R() * 0.11, 0.55, 0.3 + R() * 0.5, 2.2);
       });
     }
+    this.faecher.update(dt, surfer, oz, wi);
     const { p, v, a, k, out, look, ruht, fall } = this, [wx, wz] = wi.stark || !wi.ruhig ? wi.mehr : [0, 0], zug = dt * 1.4;      // Wind nimmt die Tropfen mit, gerechnet als Unterschied zum gewohnten Wind
     for (let i = 0; i < this.max; i++) {
       const i3 = i * 3, i4 = i * 4;
